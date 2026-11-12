@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mlops"
+version = "0.1.0"
+description = "Private combined distribution of DVC and MLflow"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+    "dvc",
+    "mlflow",
+]
+
+[project.optional-dependencies]
+# Pass-through extras for the common remotes / backends.
+s3 = ["dvc[s3]"]
+gs = ["dvc[gs]"]
+azure = ["dvc[azure]"]
+all = ["dvc[all]", "mlflow[extras]"]
+
+[tool.uv.sources]
+dvc = { path = "packages/dvc", editable = true }
+mlflow = { path = "packages/mlflow", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mlops"]

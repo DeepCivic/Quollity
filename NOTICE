@@ -1,0 +1,15 @@
+MLOps
+Private combined distribution of DVC and MLflow.
+
+This product bundles source code from the following projects,
+each licensed under the Apache License, Version 2.0. Their original license files
+are retained in packages/dvc/LICENSE and packages/mlflow/LICENSE.txt.
+
+- DVC, Copyright Iterative / Treeverse and contributors
+  https://github.com/iterative/dvc  (forked at b59add99ee667f2b352cc1be337619f965fe3fea)
+- MLflow, Copyright Databricks and contributors (Linux Foundation project)
+  https://github.com/mlflow/mlflow  (forked at 645e9d8844afa7fd5bdc198a1def7f407c624d3b)
+- MLflow Skills, Copyright Databricks and contributors
+  https://github.com/mlflow/skills  (vendored at 630316930230d971e3c555c0be0279506a91c069)
+
+Local modifications are listed in PROVENANCE.md.
