@@ -20,6 +20,8 @@ _SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("tools", "mlops.eval.tools"),
     ("eval", "mlops.eval.run"),
     ("generate", "mlops.eval.generate"),
+    ("merge", "mlops.train.merge"),
+    ("compare", "mlops.eval.compare"),
 )
 
 
@@ -41,7 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.versions or args.command is None:
         print(json.dumps({"versions": mlops.versions(), "upstream": mlops.UPSTREAM}, indent=2))
         return 0
-    return int(args.func(args) or 0)
+    # Subcommands return an id or path for scripting; only an int is an exit status.
+    rc = args.func(args)
+    return rc if isinstance(rc, int) else 0
 
 
 if __name__ == "__main__":
