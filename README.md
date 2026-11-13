@@ -21,3 +21,10 @@ the source tree. To build it:
 ```sh
 cd packages/mlflow/mlflow/server/js && yarn install && yarn build
 ```
+
+## Where this is going
+
+`docs/architecture-review-2026-11.md` is the peer review of the intended model engineering,
+training and evaluation capability (MLflow as the experimental record, DVC for provenance,
+Inspect AI for MCP/tool-use evaluation). The commitments it makes are recorded as decisions
+4–9 in `docs/decisions.yaml`; `src/mlops/` is where the engineering layer is built.

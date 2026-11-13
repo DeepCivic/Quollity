@@ -69,3 +69,152 @@ decisions:
     alternatives_considered:
       - Scan packages/ too — not done; upstream code, and edits there are tracked
         modifications (see AGENTS.md Don't touch).
+
+  # Records 4-9 were written on 2026-11-13 from docs/architecture-review-2026-11.md (an
+  # external peer review the owner says broadly reflects their intention) and from the
+  # owner's answers during planning the same day.
+  - id: 4
+    title: This repository is the engineering layer, not only a fork distribution
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The architecture review recommends keeping custom integration code (MLflow glue,
+      evaluation tasks and scorers, conventions) outside the forked upstream projects so a
+      fork can be changed extensively or replaced without rebuilding the platform. The
+      alternative was a second repository depending on this one.
+    decision: >-
+      Grow src/mlops/ into the engineering layer: training runners, provenance capture,
+      the evaluation harness and the result contract live there. packages/ remains the
+      vendored upstream code and never receives integration code.
+    consequences: >-
+      One repository, one lifecycle. The fork/integration boundary is a directory boundary
+      (packages/ versus src/) rather than a repository boundary, so AGENTS.md Don't-touch
+      rules carry the whole weight of keeping them apart. Dependencies for training and
+      evaluation are added as optional extras so the base install stays DVC + MLflow.
+    reason_recorded: true  # owner's choice, 2026-11-13
+    alternatives_considered:
+      - Separate engineering repository depending on this one — cleaner separation, two
+        repositories to maintain; rejected by the owner for now.
+
+  - id: 5
+    title: MLflow is the experimental record; DVC is dataset provenance; lineage is explicit
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      Review section 4 sets four rules: every dataset revision identifiable and
+      retrievable; every model configuration with explicit lineage (base, fine-tuned,
+      quantised); every experiment capturing its execution conditions; every evaluation
+      retaining sample-level evidence. MLflow need not own every object, only the
+      authoritative record and references.
+    decision: >-
+      MLflow runs are the record. Datasets are DVC-tracked and their content hash is logged
+      as a run input. Models are MLflow LoggedModels tagged mlops.lineage.kind
+      (base|finetuned|quantised) and mlops.lineage.parent. Execution conditions (code
+      revision, lockfile hash, vendored upstream SHAs, config, model revision, hardware,
+      runtime versions, resource and energy measures) are captured by src/mlops/provenance.py.
+      Energy is recorded as not measured when no instrument is readable, never omitted.
+    consequences: >-
+      No additional experiment tracker, model registry or data platform. The vendored
+      MLflow's own git_versioning, LoggedModel and dataset APIs are reused rather than
+      re-implemented. Lineage tags are a convention we own and must document.
+    reason_recorded: true
+    alternatives_considered: unrecorded  # the review names none; the owner did not add any
+
+  - id: 6
+    title: Inspect AI, pinned from PyPI, is the initial MCP/tool-use evaluation framework
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      MCP/tool-use evaluation is the primary initial research objective. The review calls
+      Inspect AI a sensible starting point, not an irrevocable choice, and allows forking
+      it later. inspect-mlflow (third party, MIT, PyPI 0.7.0, requires mlflow>=3.0,<4.0)
+      bridges Inspect logs into MLflow runs and traces.
+    decision: >-
+      Depend on inspect-ai and inspect-mlflow as exact pins; do not fork either until a
+      demonstrated gap justifies it. Our own writer (src/mlops/eval/record.py) produces
+      the result-contract artefact on the MLflow run, so the record of truth does not
+      depend on inspect-mlflow's coverage and the bridge is replaceable.
+    consequences: >-
+      inspect-mlflow is a single-maintainer package running against a dev-version MLflow
+      fork; breakage is plausible and is absorbed by our writer. Additional evaluation
+      tooling is introduced only against a specific requirement the stack cannot meet.
+    reason_recorded: true
+    alternatives_considered:
+      - Fork Inspect AI now — no demonstrated need; re-evaluate when customisation is required.
+      - Rely on inspect-mlflow alone for the record — rejected; see decision text.
+
+  - id: 7
+    title: Evaluation result contract v1
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The review says a consistent result contract matters more than the choice of
+      evaluation framework, and lists nine things every evaluation must record. It gives
+      no schema.
+    decision: >-
+      Define the contract as pydantic models in src/mlops/eval/contract.py with
+      schema_version = 1 and an exported JSON schema under docs/schemas/. Fields: model
+      identity and configuration; dataset and test-case identity (DVC hash); tool registry
+      and schema revision (from MLflow's MCP server registry); evaluation framework and
+      version; scorer and scoring version; per-sample results; execution trace reference;
+      failure classification (closed, extendable enumeration); aggregate results with
+      uncertainty.
+    consequences: >-
+      Any evaluation engine can contribute comparable evidence by producing this shape.
+      Changing a field means a new schema_version and a new decision record, not an edit
+      to v1.
+    reason_recorded: true
+    alternatives_considered: unrecorded
+
+  - id: 8
+    title: First-milestone platform scope
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The review's first milestone is one base model, one controlled fine-tune, one
+      DVC-versioned dataset, one MCP evaluation suite and a recorded baseline. The owner
+      runs the experiments; this repository provides the tooling.
+    decision: >-
+      Tooling targets CPU first (device is configuration, not code). The first tool
+      environments are two real MCP servers run locally and pinned by release or commit:
+      olgasafonova/gleif-mcp-server (Go, stdio, live GLEIF API) and
+      sambit04126/abs-mcp-server (Python, live ABS SDMX API). Initial test sets are
+      drafted by an API-hosted frontier model from owner-supplied prompts; every generated
+      case is marked unadjudicated and the evaluation command refuses such sets unless
+      explicitly overridden. Four of the review's ten evaluation dimensions are scored
+      first (tool selection, argument construction, task completion, abstention).
+    consequences: >-
+      Evaluations need network access and results can drift with the live APIs; traces
+      are kept in full and a record/replay layer is deferred. The generation prompts are
+      inputs to the platform, never embedded in it. The remaining six dimensions are added
+      when a test set exists that measures them.
+    reason_recorded: true  # owner's choices, 2026-11-13
+    alternatives_considered:
+      - A controlled synthetic MCP server for exact, offline scoring — not chosen for the
+        first milestone; may return as the record/replay layer.
+      - A local GPU or AWS GPU instance first — deferred until the pipeline works on CPU.
+
+  - id: 9
+    title: Explicitly deferred capabilities and what reopens each
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      Review section 6 lists areas that must not become initial implementation
+      requirements, while capturing enough information now that they can be introduced
+      without invalidating previous work.
+    decision: >-
+      Deferred, with the trigger that reopens each: multiple evaluation frameworks (a
+      requirement Inspect AI cannot meet); multi-model statistical infrastructure (more
+      than pairwise comparison needed); bit-for-bit cross-hardware reproducibility (a
+      result disputed on those grounds); exhaustive quantisation coverage (the first
+      INT8/INT4 comparison done); distributed performance benchmarking (a GPU target
+      chosen); the custom FastAPI/React surface (the command-line workflows used in anger
+      and found wanting); automated upstream synchronisation (never, per decision 1);
+      approval and promotion workflows (a second person needing to promote a model).
+      Argilla versus MLflow's own labeling and review queues is decided in the first
+      data-quality phase with real test sets in hand.
+    consequences: >-
+      Each deferred item opens with its own decision record when its trigger occurs. The
+      MLflow UI and Inspect's log viewer are the interfaces until then.
+    reason_recorded: true
+    alternatives_considered: unrecorded
