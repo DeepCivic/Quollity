@@ -22,9 +22,46 @@ gs = ["dvc[gs]"]
 azure = ["dvc[azure]"]
 all = ["dvc[all]", "mlflow[extras]"]
 
+# Engineering-layer extras (decision 4). Exact pins; each was the newest release on PyPI
+# that was at least two weeks old on 2026-11-13. The base install stays DVC + MLflow.
+train = [
+    "torch==2.15.0",
+    "transformers==5.22.1",
+    "trl==1.17.1",
+    "peft==0.21.2",
+    "datasets==5.1.0",
+    "accelerate==1.15.0",
+    "safetensors==0.8.0",
+]
+eval = [
+    "inspect-ai==0.3.286",
+    "inspect-mlflow==0.9.0",
+    # inspect-ai imports mcp lazily and only lists it under its own dev extra.
+    "mcp==2.3.0",
+]
+
+[project.scripts]
+mlops = "mlops.cli:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+# CPU wheels only (decision 8: CPU first). A GPU target changes this index, nothing else.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
 dvc = { path = "packages/dvc", editable = true }
 mlflow = { path = "packages/mlflow", editable = true }
+torch = { index = "pytorch-cpu" }
+
+[tool.uv]
+# inspect-mlflow requires mlflow-skinny, which upstream generates from the same tree we
+# vendor as `mlflow` (packages/mlflow/dev/pyproject.py). Installing it from PyPI would put a
+# second MLflow on sys.path, so the requirement is dropped; `mlflow` satisfies it.
+override-dependencies = ["mlflow-skinny ; sys_platform == 'never'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mlops"]

@@ -1,0 +1,42 @@
+"""``mlops`` command line. Subcommands are registered by the module that implements them.
+
+Each subcommand module exposes ``register(subparsers)`` so this file never imports torch,
+transformers or inspect_ai at startup: the base install (DVC + MLflow) must keep working
+without the ``train`` or ``eval`` extras.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import sys
+
+import mlops
+
+# (subcommand, module) pairs. The module is imported only when its subcommand is used.
+_SUBCOMMANDS: tuple[tuple[str, str], ...] = ()
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="mlops", description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--versions", action="store_true", help="print bundled package versions and exit"
+    )
+    subparsers = parser.add_subparsers(dest="command")
+    for name, module in _SUBCOMMANDS:
+        importlib.import_module(module).register(subparsers, name)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.versions or args.command is None:
+        print(json.dumps({"versions": mlops.versions(), "upstream": mlops.UPSTREAM}, indent=2))
+        return 0
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
