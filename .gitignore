@@ -12,3 +12,6 @@ mlflow.db
 mlruns/
 runs/
 
+# Fetched MCP tool environments (tools/mcp/*.yaml are the pins; these are the bytes).
+tools/mcp/bin/
+tools/mcp/vendor/

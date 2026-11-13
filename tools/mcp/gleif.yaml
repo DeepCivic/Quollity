@@ -1,0 +1,20 @@
+# GLEIF MCP server: Legal Entity Identifier lookups over the public GLEIF API (live network).
+# Registered in MLflow's MCP registry under `name`/`version`; the tool schemas captured at
+# registration are the "tool registry and schema revision" in the result contract.
+key: gleif
+name: io.github.olgasafonova/gleif-mcp-server
+version: 0.9.0
+source: https://github.com/olgasafonova/gleif-mcp-server
+license: MIT
+network: live            # calls https://api.gleif.org; results can drift over time
+pin:
+  kind: release-asset
+  tag: v0.9.0
+  commit: 3ae59c4a45cb6af3f49c439d1312ab1b7b9190fa  # pragma: allowlist secret -- git commit pin, not a secret
+  url: https://github.com/olgasafonova/gleif-mcp-server/releases/download/v0.9.0/gleif-mcp-server-linux-amd64.mcpb
+  sha256: 608c29f17a3ef557d2b17bfdbb9ba89f64a2525e3cd2988965f0bd9100ad3e42  # pragma: allowlist secret -- release checksum, not a secret
+  # The .mcpb is a zip of the Go binary plus manifest.json; only the binary is extracted.
+  member: gleif-mcp-server
+command: tools/mcp/bin/gleif/gleif-mcp-server
+args: []
+env: {}
