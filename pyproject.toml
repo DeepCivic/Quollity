@@ -46,6 +46,12 @@ mlops = "mlops.cli:main"
 [dependency-groups]
 dev = ["pytest==9.2.0"]
 
+# Our tests only. Without this a bare `pytest` also walks packages/ (upstream suites with
+# their own fixtures and conftests) and the fetched checkouts under tools/mcp/vendor/, and
+# fails at collection before running anything of ours.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 # CPU wheels only (decision 8: CPU first). A GPU target changes this index, nothing else.
 [[tool.uv.index]]
 name = "pytorch-cpu"
