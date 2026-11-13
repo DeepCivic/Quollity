@@ -379,3 +379,36 @@ decisions:
         model tables when RAPL is unreadable, which this record must not contain.
       - An external power meter - not available; would replace RAPL as the instrument, not
         the record shape.
+
+  - id: 17
+    title: Reviewer annotations are appended to the evaluation run; a wrong case reopens its set
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      Review phase 9 is annotation write-back and advanced reporting. Decision 12 kept
+      adjudication in the case set and left trace expectations as write-back only. Reading a
+      failed sample ends in one of three findings: the score is right, the scorer is wrong,
+      or the case is wrong. The contract artefact must not be edited after the fact.
+    decision: >-
+      `mlops annotate add` (and the surface's evaluation page) appends {sample, judgement
+      agree|scorer_wrong|case_wrong, reviewer, note, time, the failure and scores as
+      recorded} to evaluation/annotations.json on the run and sets mlops.eval.annotations to
+      the count. case_wrong also applies a flag verdict to the case in the set named by the
+      contract, which clears adjudicated in meta.yaml, and the annotation records whether
+      that happened. When a trace id is given the judgement is also logged on the MLflow
+      trace as human feedback named mlops.review.
+    consequences: >-
+      result-v1.json stays exactly as the evaluation wrote it; scores are never changed by
+      review, only disputed beside them. A scorer_wrong finding is evidence for a scorer
+      version bump, which is a code change. The flag reaches the set only when the run's
+      dataset path still exists on this machine. Trace feedback needs the caller to supply
+      the trace id: the contract's trace_ref is an Inspect log location, and mapping samples
+      to inspect-mlflow traces has not been verified against a real run.
+    reason_recorded: true
+    alternatives_considered:
+      - Overwrite scores in the contract after review - rejected; it destroys the evidence
+        of what the scorer said.
+      - MLflow trace assessments as the only store - rejected; traces are optional per
+        evaluation (decision 12).
+      - Edit the case in place from the evaluation page - rejected; edits belong to
+        adjudication, where the reviewer sees the whole case and the set is re-finalised.
