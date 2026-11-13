@@ -349,3 +349,33 @@ decisions:
       - transformers + torchao in-process — rejected; saved checkpoints are pickle.
       - optimum-quanto — rejected; last release March 2025, written against transformers 4.x.
 
+
+  - id: 14
+    title: Performance is GenAI-Perf as an isolated tool; energy is RAPL, sampled by us
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The review names GenAI-Perf plus hardware measurements and asks for energy from the
+      beginning, with joules per generated token and per successful task. genai-perf pulls
+      NVIDIA's perf_analyzer and its own pins; the first target is one CPU machine.
+    decision: >-
+      `mlops perf` runs genai-perf==0.0.16 from its own uv tool environment under .tools/
+      against any OpenAI-compatible endpoint and records its export as perf.* metrics on a
+      run in experiment perf. A background sampler (src/mlops/perf/energy.py) reads RAPL
+      package counters, and NVML when pynvml is importable, over the same window and samples
+      the server's RSS. Joules per output token is recorded on the perf run; joules,
+      tokens, tool calls and seconds per successful task are recorded on the evaluation
+      run, because success is defined there. Unreadable energy is tagged not measured.
+    consequences: >-
+      Energy is whole-package, so it includes the harness and anything else running, and is
+      comparable only between runs on the same quiet machine. RAPL needs a deliberate
+      permission change on most distributions; `mlops energy` says which. The execution
+      block of the result contract gains an optional `resource` key, which v1 permits
+      (execution is an open mapping). No wall-socket or per-process attribution.
+    reason_recorded: true
+    alternatives_considered:
+      - genai-perf in the project environment - rejected; decision 11's reasoning applies.
+      - CodeCarbon or a similar estimator - rejected; it falls back to estimates from CPU
+        model tables when RAPL is unreadable, which this record must not contain.
+      - An external power meter - not available; would replace RAPL as the instrument, not
+        the record shape.

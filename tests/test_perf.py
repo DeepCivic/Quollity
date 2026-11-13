@@ -43,6 +43,8 @@ def test_sampler_reports_not_measured_without_an_instrument(tmp_path: Path, monk
     assert s.peak_rss_bytes and s.peak_rss_bytes > 0  # our own process, from /proc
 
 
+# Root reads a mode-000 file, so "present, not readable" cannot be staged as uid 0.
+@pytest.mark.skipif(os.geteuid() == 0, reason="not applicable as root: permission bits do not bind")
 def test_instrument_report_names_a_fix(tmp_path: Path, monkeypatch):
     dom = _fake_rapl(tmp_path, monkeypatch)
     (dom / "energy_uj").chmod(0o000)
