@@ -3,3 +3,6 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+
+# Local DVC remote (decision 8); blobs only, never committed.
+.dvcstore/
