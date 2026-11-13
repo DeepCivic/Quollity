@@ -55,3 +55,21 @@ a verdict per line in the tracked file is the whole requirement, and it is alrea
 versioned, diffable and in the evaluation record (`dataset.meta`). Decision 12 names what
 would reopen the question: a second reviewer whose agreement must be measured, or sets
 large enough that a file is no longer reviewable.
+
+## Annotation: review after an evaluation
+
+Adjudication happens before a set is used. Reading the failures of an evaluation is the
+second look, and its findings are written back with `mlops annotate` (decision 17):
+
+```sh
+uv run mlops annotate add <eval run id> <sample id> --judgement agree --reviewer you
+uv run mlops annotate add <eval run id> <sample id> --judgement scorer_wrong --reviewer you --note "answer was right"
+uv run mlops annotate add <eval run id> <sample id> --judgement case_wrong --reviewer you --note "expected answer is stale"
+uv run mlops annotate list <eval run id>
+```
+
+Each judgement is appended to `evaluation/annotations.json` on the run, with the failure
+class and scores as they were recorded. `result-v1.json` is never edited. `case_wrong`
+also flags the case in its set, so the set is no longer adjudicated and `mlops eval`
+refuses it until the case is accepted, edited or rejected and the set finalised again.
+`--trace-id` additionally logs the judgement on that MLflow trace as human feedback.

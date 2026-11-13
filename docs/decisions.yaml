@@ -349,3 +349,131 @@ decisions:
       - transformers + torchao in-process — rejected; saved checkpoints are pickle.
       - optimum-quanto — rejected; last release March 2025, written against transformers 4.x.
 
+
+  - id: 14
+    title: Performance is GenAI-Perf as an isolated tool; energy is RAPL, sampled by us
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The review names GenAI-Perf plus hardware measurements and asks for energy from the
+      beginning, with joules per generated token and per successful task. genai-perf pulls
+      NVIDIA's perf_analyzer and its own pins; the first target is one CPU machine.
+    decision: >-
+      `mlops perf` runs genai-perf==0.0.16 from its own uv tool environment under .tools/
+      against any OpenAI-compatible endpoint and records its export as perf.* metrics on a
+      run in experiment perf. A background sampler (src/mlops/perf/energy.py) reads RAPL
+      package counters, and NVML when pynvml is importable, over the same window and samples
+      the server's RSS. Joules per output token is recorded on the perf run; joules,
+      tokens, tool calls and seconds per successful task are recorded on the evaluation
+      run, because success is defined there. Unreadable energy is tagged not measured.
+    consequences: >-
+      Energy is whole-package, so it includes the harness and anything else running, and is
+      comparable only between runs on the same quiet machine. RAPL needs a deliberate
+      permission change on most distributions; `mlops energy` says which. The execution
+      block of the result contract gains an optional `resource` key, which v1 permits
+      (execution is an open mapping). No wall-socket or per-process attribution.
+    reason_recorded: true
+    alternatives_considered:
+      - genai-perf in the project environment - rejected; decision 11's reasoning applies.
+      - CodeCarbon or a similar estimator - rejected; it falls back to estimates from CPU
+        model tables when RAPL is unreadable, which this record must not contain.
+      - An external power meter - not available; would replace RAPL as the instrument, not
+        the record shape.
+
+  - id: 15
+    title: The surface is a FastAPI BFF over MLflow and a React app; it stores nothing and binds to loopback
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The review's surface is React, shadcn/ui and a FastAPI BFF over Runs, Models,
+      Evaluation, Quantisation and Performance, placed late so pages follow workflows that
+      exist. Decision 9 deferred it until the command-line workflows had been used in anger
+      and found wanting. That trigger has not been observed: the owner asked for the
+      screens on 2026-11-13 with phases 4 to 6 built, and that instruction is what opens
+      this. Decision 12 already promised adjudication from a page.
+    decision: >-
+      `mlops surface` serves src/mlops/surface: JSON endpoints that read MLflow (runs,
+      LoggedModels, the contract artefact) and the case sets on each request, with no
+      database or cache of their own, and two writes that call the same functions as the
+      CLI (adjudication verdicts, reviewer annotations). FastAPI and uvicorn are already
+      MLflow's dependencies, so the Python side adds none. The pages are a Vite + React +
+      TypeScript app under web/ with Tailwind and shadcn/ui-style components kept as source
+      in web/src/components/ui; npm dependencies are pinned exactly and locked. web/dist is
+      built locally and not committed. There is no authentication: the server refuses a
+      non-loopback bind unless --allow-remote is given.
+    consequences: >-
+      A page can never hold a fact MLflow does not. Run kind is inferred from what a command
+      left on the run, because no kind tag was written by earlier phases. Node is needed to
+      build the pages but not to run the API or anything else. Nothing here starts a
+      training, evaluation or quantisation job: the pages read and review; commands run on
+      the command line. The page designs were made against a synthetic record
+      (tests/fixtures/record.py), not against workflows in use, which is the risk the
+      review named; expect them to change.
+    reason_recorded: true
+    alternatives_considered:
+      - Extend the vendored MLflow UI - rejected; integration code stays out of packages/
+        (decision 4), and that UI is a large app that is not built in this tree.
+      - A server-rendered UI (Jinja, HTMX) with no Node toolchain - simpler to ship; not
+        chosen because the review names React and shadcn/ui and the owner asked for it.
+      - Commit web/dist so no build step is needed - rejected; generated output in review
+        diffs, and it would drift from web/src silently.
+      - Launch jobs from the pages - deferred; needs a job runner and, with it,
+        authentication.
+
+  - id: 17
+    title: Reviewer annotations are appended to the evaluation run; a wrong case reopens its set
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      Review phase 9 is annotation write-back and advanced reporting. Decision 12 kept
+      adjudication in the case set and left trace expectations as write-back only. Reading a
+      failed sample ends in one of three findings: the score is right, the scorer is wrong,
+      or the case is wrong. The contract artefact must not be edited after the fact.
+    decision: >-
+      `mlops annotate add` (and the surface's evaluation page) appends {sample, judgement
+      agree|scorer_wrong|case_wrong, reviewer, note, time, the failure and scores as
+      recorded} to evaluation/annotations.json on the run and sets mlops.eval.annotations to
+      the count. case_wrong also applies a flag verdict to the case in the set named by the
+      contract, which clears adjudicated in meta.yaml, and the annotation records whether
+      that happened. When a trace id is given the judgement is also logged on the MLflow
+      trace as human feedback named mlops.review.
+    consequences: >-
+      result-v1.json stays exactly as the evaluation wrote it; scores are never changed by
+      review, only disputed beside them. A scorer_wrong finding is evidence for a scorer
+      version bump, which is a code change. The flag reaches the set only when the run's
+      dataset path still exists on this machine. Trace feedback needs the caller to supply
+      the trace id: the contract's trace_ref is an Inspect log location, and mapping samples
+      to inspect-mlflow traces has not been verified against a real run.
+    reason_recorded: true
+    alternatives_considered:
+      - Overwrite scores in the contract after review - rejected; it destroys the evidence
+        of what the scorer said.
+      - MLflow trace assessments as the only store - rejected; traces are optional per
+        evaluation (decision 12).
+      - Edit the case in place from the evaluation page - rejected; edits belong to
+        adjudication, where the reviewer sees the whole case and the set is re-finalised.
+
+  - id: 18
+    title: Reports are Markdown derived from the record, with caveats ahead of results
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      Review phase 9 pairs annotation write-back with advanced reporting, and section 6
+      defers comprehensive dashboards and reporting. What exists to report on is one
+      evaluation run, optionally against a baseline, with its lineage and review.
+    decision: >-
+      `mlops report <run> [--baseline <run>]` renders Markdown from the contract artefact,
+      the LoggedModel lineage, the annotations and `compare`. It opens with what limits the
+      result (unadjudicated or untracked case set, energy not measured, failures nobody
+      reviewed, scores a reviewer disputes) before any rate. --attach logs it on the run as
+      evaluation/report.md. Rates are as recorded; review never adjusts them.
+    consequences: >-
+      A report can be regenerated at any time and can go stale against later annotations;
+      the record, not the report, is the evidence. No multi-run or trend reporting: decision
+      9's deferral of multi-model statistics stands.
+    reason_recorded: true
+    alternatives_considered:
+      - HTML or PDF output - not needed yet; Markdown diffs, pastes into a PR and renders
+        in the forge.
+      - A reporting page on the surface - deferred; the evaluation page already shows the
+        same facts, and a document is what gets sent to someone else.

@@ -101,3 +101,18 @@ Set `MLFLOW_INSPECT_TRACING=false` or pass `--no-tracing` to skip MLflow traces.
 
 Both first servers call public APIs, so an evaluation needs network and an answer can
 change when the upstream data does. The traces keep what the tools actually returned.
+
+## Reporting
+
+```sh
+uv run mlops report <eval run id>                                  # print
+uv run mlops report <eval run id> --baseline <eval run id> --out report.md --attach
+```
+
+One evaluation's evidence as Markdown, derived from the record (decision 18): what limits
+the result first (unadjudicated or untracked case set, energy not measured, failures
+nobody reviewed, scores a reviewer disputes), then scorer rates, cost per successful
+task, model lineage back to the base, the comparison against a baseline, and each failed
+sample with its reviewer judgement. Rates are as recorded; `mlops annotate` judgements are
+shown beside them and never change them. `--attach` logs it on the run as
+`evaluation/report.md`.

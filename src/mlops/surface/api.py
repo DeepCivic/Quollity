@@ -1,0 +1,140 @@
+"""The BFF: JSON over the record for the pages, and the two writes a reviewer makes.
+
+Reads come from MLflow and the case sets through `queries` and `evalsets`. The only writes
+are adjudication verdicts into a case set (decision 12) and reviewer annotations onto an
+evaluation run (decision 17), both through the same functions the CLI uses. There is no
+authentication: `mlops surface` binds to loopback and says so (decision 15).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+import mlops
+from mlops import tracking
+from mlops.surface import evalsets, queries
+
+
+class VerdictIn(BaseModel):
+    id: str
+    verdict: Literal["accept", "edit", "reject", "flag"]
+    note: str | None = None
+    expected: dict[str, Any] | None = None
+    input: str | None = None
+
+
+class VerdictsIn(BaseModel):
+    reviewer: str = Field(min_length=1)
+    verdicts: list[VerdictIn] = Field(min_length=1)
+
+
+class ReviewerIn(BaseModel):
+    reviewer: str = Field(min_length=1)
+
+
+class AnnotationIn(BaseModel):
+    sample_id: str
+    epoch: int = 1
+    judgement: Literal["agree", "scorer_wrong", "case_wrong"]
+    reviewer: str = Field(min_length=1)
+    note: str | None = None
+    trace_id: str | None = None
+
+
+def _not_found(fn, *args, **kwargs):
+    """Map "no such run / set / sample" from the layers below onto 404, bad input onto 400."""
+    from mlflow.exceptions import MlflowException
+
+    try:
+        return fn(*args, **kwargs)
+    except (FileNotFoundError, KeyError) as e:
+        raise HTTPException(404, str(e).strip("'\"")) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except MlflowException as e:
+        raise HTTPException(404 if "RESOURCE_DOES_NOT_EXIST" in str(e.error_code) else 400, e.message) from e
+
+
+def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = None) -> FastAPI:
+    uri = tracking.configure()
+    sets_root = Path(evalsets_dir) if evalsets_dir else evalsets.default_root()
+    app = FastAPI(title="mlops surface", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {"versions": mlops.versions(), "upstream": mlops.UPSTREAM, "tracking_uri": uri, "evalsets_dir": str(sets_root),
+                "ui_built": bool(static_dir and (static_dir / "index.html").is_file())}
+
+    @app.get("/api/runs")
+    def runs(kind: str | None = None) -> list[dict[str, Any]]:
+        return queries.list_runs(kind)
+
+    @app.get("/api/runs/{run_id}")
+    def run(run_id: str) -> dict[str, Any]:
+        return _not_found(queries.get_run, run_id)
+
+    @app.get("/api/models")
+    def models() -> list[dict[str, Any]]:
+        return queries.list_models()
+
+    @app.get("/api/evaluations/{run_id}")
+    def evaluation(run_id: str) -> dict[str, Any]:
+        return _not_found(queries.get_evaluation, run_id)
+
+    @app.get("/api/compare")
+    def compare(a: str, b: str) -> dict[str, Any]:
+        return _not_found(queries.compare_runs, a, b)
+
+    @app.post("/api/evaluations/{run_id}/annotations")
+    def annotate(run_id: str, body: AnnotationIn) -> dict[str, Any]:
+        from mlops.eval import annotate as A
+
+        return _not_found(A.annotate, run_id, body.sample_id, judgement=body.judgement, reviewer=body.reviewer,
+                          note=body.note, epoch=body.epoch, trace_id=body.trace_id)
+
+    @app.get("/api/evalsets")
+    def sets() -> list[dict[str, Any]]:
+        return evalsets.list_sets(sets_root)
+
+    @app.get("/api/evalsets/{name}")
+    def one_set(name: str, registry: bool = False) -> dict[str, Any]:
+        return _not_found(evalsets.get_set, sets_root, name, registry)
+
+    @app.post("/api/evalsets/{name}/verdicts")
+    def verdicts(name: str, body: VerdictsIn) -> dict[str, Any]:
+        from mlops.eval import adjudicate
+
+        path = _not_found(evalsets.resolve, sets_root, name)
+        st = _not_found(adjudicate.apply_verdicts, path, [v.model_dump(exclude_none=True) for v in body.verdicts], body.reviewer)
+        return st.as_dict()
+
+    @app.post("/api/evalsets/{name}/finalise")
+    def finalise(name: str, body: ReviewerIn) -> dict[str, Any]:
+        from mlops.eval import adjudicate
+
+        path = _not_found(evalsets.resolve, sets_root, name)
+        try:
+            return adjudicate.finalise(path, body.reviewer).as_dict()
+        except ValueError as e:  # cases still pending: a conflict with the set's state, not bad input
+            raise HTTPException(409, str(e)) from e
+
+    @app.get("/api/{rest:path}", include_in_schema=False)
+    def api_404(rest: str) -> None:
+        raise HTTPException(404, f"no such endpoint: /api/{rest}")
+
+    if static_dir and (static_dir / "index.html").is_file():
+        app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+
+        # Client-side routes (/evaluation/<id>) must load the app, so anything that is not
+        # the API or a built asset gets index.html.
+        @app.get("/{rest:path}", include_in_schema=False)
+        def spa(rest: str) -> FileResponse:
+            return FileResponse(static_dir / "index.html")
+
+    return app
