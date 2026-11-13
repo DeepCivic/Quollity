@@ -274,7 +274,7 @@ decisions:
     alternatives_considered:
       - Add the scanners to the lock as a dependency group — rejected; it would hold MLflow's
         OpenTelemetry back to what one scanner pins, or fail to resolve.
-      - `uv tool run --from <pin>` on every call, no install step — rejected for pre-commit,
+      - Running `uv tool run --from <pin>` on every call, no install step — rejected for pre-commit,
         whose generated hook script records the interpreter it was installed from, which
         would then live in the prunable uv cache. Used as the stop-gap for scans on
         2026-11-13 and works for semgrep alone.
