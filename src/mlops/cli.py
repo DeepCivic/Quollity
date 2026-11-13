@@ -23,6 +23,8 @@ _SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("merge", "mlops.train.merge"),
     ("compare", "mlops.eval.compare"),
     ("adjudicate", "mlops.eval.adjudicate"),
+    ("quantise", "mlops.quant.quantise"),
+    ("serve", "mlops.quant.serve"),
 )
 
 

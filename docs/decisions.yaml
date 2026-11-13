@@ -314,3 +314,38 @@ decisions:
       - Expectations on MLflow traces as the adjudication record — rejected as the record of
         truth (traces are optional and per evaluation); used as write-back only (decision 17).
 
+  - id: 13
+    title: Quantisation goes through llama.cpp GGUF first; LLM Compressor waits for a GPU target
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The review names LLM Compressor and llama.cpp. The first milestone is CPU-only
+      (decision 8), the evaluation runs through Inspect against an OpenAI-compatible
+      endpoint or a local HF directory, and quantised weights must be loadable without
+      pickle. llmcompressor 0.15.0 requires torch<=2.14.1 and transformers<=5.21.0, below
+      this repo's pins, and its compressed-tensors checkpoints run quantised only under
+      vLLM. transformers' torchao path serialises with torch.save (pickle). llama.cpp
+      quantises to GGUF, runs the quantised model on CPU, and serves tool calling through
+      an OpenAI-compatible API.
+    decision: >-
+      `mlops quantise` converts a safetensors HF directory to GGUF with the pinned llama.cpp
+      converter and quantises it with llama-quantize; the result is a LoggedModel with
+      kind=quantised and the parent set. `mlops serve` runs llama-server on it, and
+      evaluation uses Inspect's openai-api provider against that endpoint, so the same case
+      set and scorers measure full-precision and quantised models. One release build is
+      pinned in tools/llama.cpp/spec.yaml by archive sha256 and source commit; the converter
+      runs from its own environment built from its requirements (decision 10 pattern).
+    consequences: >-
+      Quality-versus-compression evidence comes from `mlops compare` between an hf/ run and
+      an openai-api/llamacpp/ run of the same model and case set; the serving path differs
+      between the two, which is part of what is measured and is recorded in the contract.
+      Calibration-based methods (imatrix, GPTQ, AWQ) and INT8/INT4 activation quantisation
+      are not wired. The sandbox that wrote this could not execute the fetched binaries,
+      so the end-to-end proof is an opt-in test the owner runs.
+    reason_recorded: true
+    alternatives_considered:
+      - LLM Compressor now — rejected; dependency pins conflict with the training stack and
+        the output targets vLLM on GPU. Reopen when a GPU target is chosen (decision 9).
+      - transformers + torchao in-process — rejected; saved checkpoints are pickle.
+      - optimum-quanto — rejected; last release March 2025, written against transformers 4.x.
+

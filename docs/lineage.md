@@ -10,8 +10,9 @@ Every model in the record is an MLflow LoggedModel with two tags (decision 5):
 `mlops train` creates the base as an external LoggedModel (`mlops.hf.id`,
 `mlops.hf.revision`) and the adapter as a LoggedModel whose parent is the base
 (`mlops.hf.base_id`, `mlops.hf.base_revision`, `mlops.dataset.hash`). The run that
-produced them carries `mlops.model_id` and `mlops.base_model_id`. A quantised model
-(phase 5) will point its parent at the adapter or base it was derived from.
+produced them carries `mlops.model_id` and `mlops.base_model_id`. `mlops quantise` creates
+a quantised LoggedModel (`mlops.lineage.kind=quantised`) whose parent is the adapter whose
+merge went in, or the base when quantising a base directly (docs/quantisation.md).
 
 ## From adapter to evaluation
 
