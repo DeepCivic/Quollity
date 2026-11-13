@@ -28,6 +28,7 @@ _SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("perf", "mlops.perf.bench"),
     ("energy", "mlops.perf.energy"),
     ("annotate", "mlops.eval.annotate"),
+    ("report", "mlops.eval.report"),
     ("surface", "mlops.surface.serve"),
 )
 

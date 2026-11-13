@@ -452,3 +452,28 @@ decisions:
         evaluation (decision 12).
       - Edit the case in place from the evaluation page - rejected; edits belong to
         adjudication, where the reviewer sees the whole case and the set is re-finalised.
+
+  - id: 18
+    title: Reports are Markdown derived from the record, with caveats ahead of results
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      Review phase 9 pairs annotation write-back with advanced reporting, and section 6
+      defers comprehensive dashboards and reporting. What exists to report on is one
+      evaluation run, optionally against a baseline, with its lineage and review.
+    decision: >-
+      `mlops report <run> [--baseline <run>]` renders Markdown from the contract artefact,
+      the LoggedModel lineage, the annotations and `compare`. It opens with what limits the
+      result (unadjudicated or untracked case set, energy not measured, failures nobody
+      reviewed, scores a reviewer disputes) before any rate. --attach logs it on the run as
+      evaluation/report.md. Rates are as recorded; review never adjusts them.
+    consequences: >-
+      A report can be regenerated at any time and can go stale against later annotations;
+      the record, not the report, is the evidence. No multi-run or trend reporting: decision
+      9's deferral of multi-model statistics stands.
+    reason_recorded: true
+    alternatives_considered:
+      - HTML or PDF output - not needed yet; Markdown diffs, pastes into a PR and renders
+        in the forge.
+      - A reporting page on the surface - deferred; the evaluation page already shows the
+        same facts, and a document is what gets sent to someone else.

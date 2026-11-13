@@ -41,6 +41,7 @@ uv run mlops quantise --model-path runs/merged/<name> --method Q8_0 --out runs/q
 uv run mlops serve --model-id <quantised id>                 # then, in another shell:
 uv run mlops perf --port 8080                                # GenAI-Perf + energy
 uv run mlops annotate add <eval run> <sample> --judgement scorer_wrong --reviewer <you>
+uv run mlops report <eval run> --baseline <eval run> --attach # evidence as Markdown
 uv run mlops surface                                         # the pages, http://127.0.0.1:8600
 ```
 

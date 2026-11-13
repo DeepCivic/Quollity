@@ -10,7 +10,8 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   reporter: "list",
-  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "off" },
+  // Screenshots for a person (MLOPS_SHOTS) are taken at 2x; assertions do not depend on it.
+  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "off", deviceScaleFactor: process.env.MLOPS_SHOTS ? 2 : 1 },
   webServer: {
     cwd: "..",
     command:
