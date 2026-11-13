@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from mlops import data, tracking
+from mlops import data, provenance, tracking
 from mlops.eval import cases as C
 from mlops.eval import record, tools
 from mlops.eval.contract import ToolEnvironment
@@ -74,14 +74,20 @@ def evaluate(
     from mlops.eval.tasks.mcp_tooluse import mcp_tooluse
 
     task = mcp_tooluse(dataset=dataset, servers=servers, message_limit=message_limit, allow_unadjudicated=allow_unadjudicated)
-    logs = inspect_eval(
-        task, model=model, model_args=model_args or {}, limit=limit, epochs=epochs, log_dir=log_dir, display="plain"
-    )
+    # Energy and resource use of the whole evaluation (model, harness and any local tool or
+    # model server on this machine, since RAPL is package-wide); decision 5 and phase 6.
+    from mlops.perf.energy import EnergySampler
+
+    with provenance.ResourceMeter() as meter, EnergySampler() as sampler:
+        logs = inspect_eval(
+            task, model=model, model_args=model_args or {}, limit=limit, epochs=epochs, log_dir=log_dir, display="plain"
+        )
     log = logs[0]
     if log.status != "success":
         raise RuntimeError(f"inspect eval ended with status {log.status}: {log.error.message if log.error else ''}")
     result = record.build(
-        log, dataset_path=dataset, identity=identity, cases=case_list, tools=envs, mlflow_model_id=mlflow_model_id
+        log, dataset_path=dataset, identity=identity, cases=case_list, tools=envs, mlflow_model_id=mlflow_model_id,
+        resource=record.resource_block(meter, sampler),
     )
     run_id = record.attach(result, experiment)
     print(f"run_id={run_id} eval_id={log.eval.eval_id} samples={len(result.samples)} failures={result.failure_counts()}")

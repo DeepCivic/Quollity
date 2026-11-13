@@ -132,6 +132,40 @@ def model_identity(log: EvalLog, mlflow_model_id: str | None) -> ModelIdentity:
     )
 
 
+def resource_block(meter: Any, sampler: Any) -> dict[str, Any]:
+    """Resource and energy use of the evaluation, for `execution.resource` in the contract."""
+    return {
+        "wall_seconds": meter.wall_seconds,
+        "cpu_seconds": meter.cpu_seconds,
+        "peak_rss_bytes": meter.peak_rss_bytes,
+        "energy_joules": sampler.joules,
+        "gpu_energy_joules": sampler.gpu_joules,
+        "energy_measured": sampler.measured,
+        "energy_instrument": sampler.instrument,
+    }
+
+
+def cost_metrics(result: EvalResult) -> dict[str, float]:
+    """Per-successful-task costs: a task succeeded when no scorer assigned a failure class.
+
+    Tokens and tool calls are always available; joules only when energy was measured.
+    A model that retries or calls tools needlessly pays here even if it is faster per token.
+    """
+    ok = [s for s in result.samples if s.failure == FailureClass.none]
+    n = len(ok)
+    m: dict[str, float] = {"eval.successful_tasks": float(n), "eval.samples": float(len(result.samples))}
+    if not n:
+        return m
+    m["eval.tokens_per_successful_task"] = sum(s.tokens.get("total", 0) for s in result.samples) / n
+    m["eval.tool_calls_per_successful_task"] = sum(s.tool_calls for s in result.samples) / n
+    res = result.execution.get("resource") or {}
+    if res.get("energy_joules") is not None:
+        m["eval.joules_per_successful_task"] = float(res["energy_joules"]) / n
+    if res.get("wall_seconds") is not None:
+        m["eval.seconds_per_successful_task"] = float(res["wall_seconds"]) / n
+    return m
+
+
 def build(
     log: EvalLog,
     *,
@@ -140,6 +174,7 @@ def build(
     cases: list[C.Case],
     tools: list[ToolEnvironment],
     mlflow_model_id: str | None = None,
+    resource: dict[str, Any] | None = None,
 ) -> EvalResult:
     aggregates = []
     if log.results:
@@ -163,7 +198,7 @@ def build(
         scorers=scorer_ids,
         samples=[sample_result(s, log.location) for s in (log.samples or [])],
         aggregates=aggregates,
-        execution=json.loads(provenance.as_json(provenance.capture())),
+        execution={**json.loads(provenance.as_json(provenance.capture())), **({"resource": resource} if resource else {})},
     )
 
 
@@ -191,6 +226,12 @@ def attach(result: EvalResult, experiment: str) -> str:
         if rows:
             mlflow.log_table(data={k: [r.get(k) for r in rows] for k in rows[0]}, artifact_file=SAMPLES_TABLE)
         mlflow.log_metrics({f"eval.{a.scorer}.{a.metric}": a.value for a in result.aggregates})
+        mlflow.log_metrics(cost_metrics(result))
+        res = result.execution.get("resource") or {}
+        if res:
+            mlflow.log_metrics({f"resource.{k}": float(v) for k, v in res.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
+            mlflow.set_tags({"mlops.energy_measured": str(bool(res.get("energy_measured"))).lower(),
+                             "mlops.energy_instrument": str(res.get("energy_instrument") or "none")})
         tags = {
             "mlops.schema_version": str(result.schema_version),
             "mlops.dataset.path": result.dataset.path,
