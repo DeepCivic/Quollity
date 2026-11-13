@@ -6,3 +6,9 @@ build/
 
 # Local DVC remote (decision 8); blobs only, never committed.
 .dvcstore/
+
+# Local experimental record and training outputs; the record of truth is MLflow.
+mlflow.db
+mlruns/
+runs/
+

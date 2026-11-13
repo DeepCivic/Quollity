@@ -1,0 +1,2 @@
+{"messages": [{"role": "user", "content": "Look up the LEI for Example Bank AG."}, {"role": "assistant", "content": "I will call search_entity with name=\"Example Bank AG\"."}]}
+{"messages": [{"role": "user", "content": "What is Australia's CPI dataset id?"}, {"role": "assistant", "content": "I will call search_datasets with query=\"CPI\"."}]}

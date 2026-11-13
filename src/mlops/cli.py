@@ -15,7 +15,10 @@ import sys
 import mlops
 
 # (subcommand, module) pairs. The module is imported only when its subcommand is used.
-_SUBCOMMANDS: tuple[tuple[str, str], ...] = ()
+_SUBCOMMANDS: tuple[tuple[str, str], ...] = (
+    ("train", "mlops.train.sft"),
+    ("tools", "mlops.eval.tools"),
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -25,7 +28,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command")
     for name, module in _SUBCOMMANDS:
-        importlib.import_module(module).register(subparsers, name)
+        mod = importlib.import_module(module)
+        getattr(mod, "register_cli", getattr(mod, "register", None))(subparsers, name)
     return parser
 
 
