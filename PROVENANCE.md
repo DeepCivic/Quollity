@@ -46,7 +46,18 @@ library is otherwise unchanged.
 ## Added by this package
 
 `pyproject.toml`, `src/mlops/`, `README.md`, `NOTICE`, `LICENSE` (copy of Apache-2.0),
-`.gitignore`, and this file.
+`.gitignore`, `AGENTS.md`, `CLAUDE.md`, `Makefile`, `docs/decisions.yaml`,
+`.github/pull_request_template.md`, `.github/workflows/ci.yml`, `.pre-commit-config.yaml`,
+`controls/.secrets.baseline`, and this file.
+
+Derived from another project (not vendored upstream code):
+
+| Path | Derived from | Commit | License | Changes |
+|---|---|---|---|---|
+| `controls/rules/deserialisation.yaml`, `controls/tests/deserialisation.py` | https://github.com/DeepCivic/runwAI (`controls/rules/`, `controls/tests/`) | `d73d92294492607443892cd41351b97ef5832581` | Apache-2.0 | Python rules only; rule ids renamed `runwai-*` to `mlops-*`; control/ISM metadata removed |
+
+The agent guidance, Makefile layout, PR template and decision-log shape follow practices in
+the same repository (structure and ideas, text rewritten for this project).
 
 ## Pulling in upstream changes
 

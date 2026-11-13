@@ -1,0 +1,31 @@
+# Commit-time checks. Local machine only, and bypassable with `git commit --no-verify` —
+# the CI workflow re-runs the same hooks over the whole tree for that reason, and it
+# reports rather than blocks (merge protection is a forge setting, not a file).
+#
+# Every version is pinned exactly; an unpinned scanner is a non-deterministic control.
+# Install:  make setup-tools && make hook
+#
+# packages/ is vendored upstream code and is excluded from both scanners: secret-like
+# strings in upstream test fixtures would bury real findings, and we do not edit that code.
+minimum_pre_commit_version: "4.0.0"
+
+repos:
+  - repo: local
+    hooks:
+      - id: detect-secrets
+        name: secret scan
+        entry: detect-secrets-hook --baseline controls/.secrets.baseline
+        language: python
+        additional_dependencies: ["detect-secrets==1.5.0"]
+        exclude: ^(packages/|uv\.lock$|controls/\.secrets\.baseline$)
+
+      # --error is what makes this enforce anything: without it semgrep reports findings
+      # and exits zero.
+      - id: semgrep-deserialisation
+        name: unsafe deserialisation (src/)
+        entry: >-
+          semgrep scan --error --metrics=off --quiet
+          --config controls/rules/deserialisation.yaml
+        language: python
+        additional_dependencies: ["semgrep==1.171.0"]
+        files: ^src/.*\.py$

@@ -1,0 +1,59 @@
+# Unsafe deserialisation and pickle-backed model loading, for our own code under src/.
+#
+# Derived from DeepCivic/runwAI controls/rules/deserialisation.yaml at commit
+# d73d92294492607443892cd41351b97ef5832581 (Apache-2.0). Changes: Python rules only, rule
+# ids renamed to mlops-*, control/ISM metadata removed. See PROVENANCE.md.
+#
+# Why this exists here: DVC and MLflow both load serialised artefacts, and a model file in
+# these formats is executable code. This ruleset scans src/ only. It is NOT pointed at
+# packages/, which is upstream code we do not edit (see AGENTS.md "Don't touch").
+#
+# KNOWN FALSE-POSITIVE CLASSES — documented so the rule is not suppressed wholesale:
+#   pickle used for a local cache the application itself wrote
+#     The sink match ignores provenance. Suppress that line with a reason.
+#   joblib.load of a checkpoint produced in the same pipeline
+#     Same. Suppress with a reason, or move to a non-executable format.
+# Suppress individually with a reason after `--`; a bare `# nosemgrep` should fail review.
+rules:
+  - id: mlops-python-unsafe-pickle
+    languages: [python]
+    severity: ERROR
+    message: >-
+      pickle and marshal execute arbitrary code during deserialisation. Validate the
+      source, or use a data-only format such as JSON.
+    patterns:
+      - pattern-either:
+          - pattern: pickle.load(...)
+          - pattern: pickle.loads(...)
+          - pattern: cPickle.load(...)
+          - pattern: cPickle.loads(...)
+          - pattern: marshal.load(...)
+          - pattern: marshal.loads(...)
+          - pattern: shelve.open(...)
+
+  - id: mlops-python-unsafe-yaml
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load without SafeLoader can instantiate arbitrary Python objects. Use
+      yaml.safe_load.
+    patterns:
+      - pattern-either:
+          - pattern: yaml.load($D)
+          - pattern: yaml.load($D, Loader=yaml.Loader)
+          - pattern: yaml.load($D, Loader=yaml.UnsafeLoader)
+          - pattern: yaml.load($D, Loader=yaml.FullLoader)
+          - pattern: yaml.unsafe_load(...)
+
+  - id: mlops-python-model-pickle-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Loading a model from a pickle-backed format executes code at load time. Use a
+      non-executable format such as safetensors, or torch.load(..., weights_only=True).
+    patterns:
+      - pattern-either:
+          - pattern: torch.load($P)
+          - pattern: torch.load($P, weights_only=False, ...)
+          - pattern: joblib.load(...)
+      - pattern-not: torch.load($P, weights_only=True, ...)

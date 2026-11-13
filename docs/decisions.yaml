@@ -1,0 +1,68 @@
+# Why this project is the way it is. One record per decision; newest last.
+# id: stable, never reused    status: accepted | superseded | withdrawn
+# Records are history: supersede, never rewrite.
+#
+# Records 1 and 2 were reconstructed on 2026-11-13 from PROVENANCE.md, not written at the
+# time of the decision. They state what the repository does; the reasons and alternatives
+# are marked unrecorded where the original author has not confirmed them.
+version: 1
+decisions:
+  - id: 1
+    title: Vendor DVC and MLflow as plain source with no upstream git link
+    status: accepted
+    date: "2026-11-12"
+    context: >-
+      A private combined distribution of DVC and MLflow, per README.md. PROVENANCE.md
+      records that the sources were copied as plain files with no git history, tags,
+      submodules or remotes.
+    decision: >-
+      Copy both projects into packages/, pinned to full commit SHAs recorded in
+      PROVENANCE.md, NOTICE and src/mlops/__init__.py. Install them editable via uv.
+    consequences: >-
+      The tree is self-contained and has no connection to upstream. Upstream changes
+      must be pulled in by hand (PROVENANCE.md recipe), and every local change must be
+      listed in PROVENANCE.md or the record is false.
+    reason_recorded: false  # the author's own reason for vendoring has not been written down
+    alternatives_considered: unrecorded
+
+  - id: 2
+    title: Static version strings instead of setuptools_scm
+    status: accepted
+    date: "2026-11-12"
+    context: >-
+      DVC derived its version at build time with setuptools_scm, which needs git
+      metadata. The vendored tree has none (PROVENANCE.md: changes were made "to remove
+      dependencies on git metadata").
+    decision: >-
+      Remove setuptools_scm from DVC's build requirements and set the static
+      version = "3.67.2.dev0+mlops" with a tracked dvc/_version.py.
+    consequences: >-
+      The build needs no git metadata. The version string must be bumped by hand when
+      re-vendoring. Listed as a local modification in PROVENANCE.md.
+    reason_recorded: true  # stated in PROVENANCE.md
+    alternatives_considered: unrecorded
+
+  - id: 3
+    title: Add commit-time secret and deserialisation scans, scoped to our own code
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      We reviewed DeepCivic/runwAI for practices to adopt. This repo had no hooks, no CI
+      and no checks. DVC and MLflow load serialised artefacts, so unsafe loaders are the
+      relevant risk class for any code we add under src/.
+    decision: >-
+      pre-commit with detect-secrets 1.5.0 and semgrep 1.171.0 (exact pins), a three-rule
+      semgrep ruleset derived from runwAI with fixtures asserted in both directions
+      (make verify), and a CI workflow re-running the same hooks plus make provenance.
+      Both scanners exclude packages/ (vendored upstream, not ours to edit). CI actions
+      are pinned to full commit SHAs. The three upstream commit SHAs sit in
+      controls/.secrets.baseline as known non-secrets.
+    consequences: >-
+      Secrets and unsafe loaders in src/ are caught at commit and in CI. The hook is
+      bypassable and CI does not block a merge, so branch protection must be enabled on
+      the forge to enforce anything. Scanners and actions must be bumped by hand. The
+      scan sees almost nothing today, since src/ is one small module.
+    reason_recorded: true
+    alternatives_considered:
+      - Scan packages/ too — not done; upstream code, and edits there are tracked
+        modifications (see AGENTS.md Don't touch).

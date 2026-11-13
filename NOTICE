@@ -12,4 +12,8 @@ are retained in packages/dvc/LICENSE and packages/mlflow/LICENSE.txt.
 - MLflow Skills, Copyright Databricks and contributors
   https://github.com/mlflow/skills  (vendored at 630316930230d971e3c555c0be0279506a91c069)
 
+- runwAI semgrep rules and fixtures (controls/rules/deserialisation.yaml, controls/tests/deserialisation.py),
+  Copyright DeepCivic, Apache-2.0
+  https://github.com/DeepCivic/runwAI  (derived at d73d92294492607443892cd41351b97ef5832581)
+
 Local modifications are listed in PROVENANCE.md.

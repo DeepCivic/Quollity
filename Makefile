@@ -1,0 +1,74 @@
+# MLOps — command surface.
+#
+# Each target wraps one documented step (README.md, PROVENANCE.md) and adds nothing of its
+# own. There is deliberately no `test` or `lint` target: this repo has no test suite of its
+# own, and the vendored projects keep theirs under packages/. `smoke` only proves the
+# packages import and the CLIs start — it is not a substitute.
+
+# bash, because `provenance` uses process substitution.
+SHELL := bash
+UV ?= uv
+VENV ?= .venv
+
+# .venv/bin goes on PATH so targets find the installed CLIs without activation. A missing
+# directory is a no-op to prepend.
+export PATH := $(CURDIR)/$(VENV)/bin:$(PATH)
+
+.PHONY: sync smoke provenance upstream-diff setup-tools hook check verify scan
+
+# Exact pins, matching .pre-commit-config.yaml and the CI workflow. All three were
+# confirmed to exist on PyPI on 2026-11-13.
+TOOLS := pre-commit==4.6.1 semgrep==1.171.0 detect-secrets==1.5.0
+
+setup-tools: ## Install the pinned check tooling into .venv/ (needs the network)
+	$(UV) pip install $(TOOLS)
+
+hook: ## Install the commit hook (bypassable with --no-verify; CI re-runs the same checks)
+	pre-commit install
+
+check: ## Run every commit-time hook over the whole tree
+	pre-commit run --all-files
+
+verify: ## Prove each rule fires on its vulnerable fixtures and stays silent on the safe ones
+	semgrep --test --metrics=off --config controls/rules controls/tests
+
+scan: ## Scan our own code (src/) for unsafe deserialisation. Never packages/.
+	semgrep scan --error --metrics=off --quiet --config controls/rules/deserialisation.yaml src/
+
+sync: ## Editable install of mlops, dvc and mlflow from packages/ (needs the network)
+	$(UV) sync
+
+smoke: ## Prove the CLIs start and the package imports. Not a test suite.
+	dvc --version
+	mlflow --version
+	python -c "import mlops; print(mlops.versions())"
+
+# Compares the set of 40-hex SHAs for the *vendored* upstreams across the three places that
+# state them. Each file is narrowed to the lines that name vendored code, because
+# PROVENANCE.md and NOTICE also carry the SHA of content merely derived from runwAI, which
+# is a different kind of commit and legitimately absent from src/mlops/__init__.py.
+# Comparing sets rather than per-project lines keeps this stable if a file is reformatted.
+provenance: ## Check vendored upstream SHAs agree across PROVENANCE.md, NOTICE and __init__.py
+	@set -eu; \
+	ref=$$(grep -E '"commit"' src/mlops/__init__.py | grep -Eo '\b[0-9a-f]{40}\b' | sort -u); \
+	[ -n "$$ref" ] || { echo "FAIL: no vendored SHAs found in src/mlops/__init__.py"; exit 1; }; \
+	for spec in 'PROVENANCE.md|^\| `packages/' 'NOTICE|(forked|vendored) at'; do \
+	  f=$${spec%%|*}; pat=$${spec#*|}; \
+	  got=$$(grep -E "$$pat" "$$f" | grep -Eo '\b[0-9a-f]{40}\b' | sort -u); \
+	  if [ "$$got" != "$$ref" ]; then \
+	    echo "FAIL: $$f names different vendored commits than src/mlops/__init__.py"; \
+	    diff <(printf '%s\n' "$$ref") <(printf '%s\n' "$$got") || true; exit 1; \
+	  fi; \
+	done; \
+	echo "OK: $$(printf '%s\n' "$$ref" | wc -l) vendored upstream SHAs agree across PROVENANCE.md, NOTICE, src/mlops/__init__.py"
+
+# Recipe is PROVENANCE.md "Pulling in upstream changes". Clones at the *current* tip, so a
+# non-empty diff includes upstream drift since the pinned SHA, not just our own changes —
+# read it as "what differs from upstream today", and see PROVENANCE.md for what is ours.
+UP_TMP ?= $(or $(TMPDIR),/tmp)/mlops-upstream
+upstream-diff: ## Shallow-clone dvc and mlflow and diff against packages/ (needs the network)
+	@set -eu; rm -rf "$(UP_TMP)"; mkdir -p "$(UP_TMP)"; \
+	git clone --depth 1 https://github.com/iterative/dvc "$(UP_TMP)/dvc"; \
+	git clone --depth 1 https://github.com/mlflow/mlflow "$(UP_TMP)/mlflow"; \
+	diff -ru --exclude=.git packages/dvc "$(UP_TMP)/dvc" || true; \
+	diff -ru --exclude=.git packages/mlflow "$(UP_TMP)/mlflow" || true
