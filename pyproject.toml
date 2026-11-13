@@ -62,6 +62,9 @@ torch = { index = "pytorch-cpu" }
 # vendor as `mlflow` (packages/mlflow/dev/pyproject.py). Installing it from PyPI would put a
 # second MLflow on sys.path, so the requirement is dropped; `mlflow` satisfies it.
 override-dependencies = ["mlflow-skinny ; sys_platform == 'never'"]
+# inspect-ai 0.3.286 imports acp.helpers, which agent-client-protocol 1.0.0 (2026-11-09)
+# removed; 0.12.1 is the last release of the line it was written against.
+constraint-dependencies = ["agent-client-protocol==0.12.1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mlops"]
