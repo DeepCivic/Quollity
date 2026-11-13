@@ -218,3 +218,31 @@ decisions:
       MLflow UI and Inspect's log viewer are the interfaces until then.
     reason_recorded: true
     alternatives_considered: unrecorded
+
+  - id: 10
+    title: Run the ABS MCP server from a constrained environment built by us, not its own packaging
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      sambit04126/abs-mcp-server at the pinned commit cannot be installed as published:
+      its pyproject.toml has a duplicate `authors` key that current uv rejects, and it
+      targets the mcp 1.x API (FastMCP) that mcp 2.x, which this repo pins for Inspect,
+      removed. Its lock also pulls Streamlit, OpenAI and Gemini clients the server never
+      imports.
+    decision: >-
+      `mlops tools fetch` creates a separate interpreter under tools/mcp/env/abs and
+      installs only the server's runtime packages (mcp, requests, urllib3), with every
+      version constrained to the checkout's own uv.lock, then runs the server from that
+      interpreter with the checkout on PYTHONPATH. The checkout itself is never edited.
+    consequences: >-
+      The server runs at the pinned commit with the dependency versions its author
+      locked, minus the unused extras. The spec (tools/mcp/abs.yaml) carries the package
+      list and must be updated if the server's runtime imports change. GLEIF needs none of
+      this: it is a static binary pinned by checksum.
+    reason_recorded: true
+    alternatives_considered:
+      - Pin this repo's mcp to 1.x — rejected; it would hold our evaluation stack back for
+        one third-party server.
+      - Patch the checkout's pyproject — rejected; an edit to a pinned upstream tree,
+        the kind of silent divergence PROVENANCE.md exists to prevent.
+      - Use `uv run` in the checkout with its own lock — not possible; uv refuses the file.
