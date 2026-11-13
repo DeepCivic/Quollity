@@ -281,3 +281,36 @@ decisions:
       - Install the tools into the user's global uv tool dir — rejected; the pin is then a
         property of the machine, not the clone, and `make setup-tools` could silently
         change another repository's tooling.
+
+  # Records 12-17 open the phases the architecture review numbered 4-9 (its section 7),
+  # written on 2026-11-13 when the owner asked for the remainder of the phases.
+  - id: 12
+    title: Adjudication is recorded in the case set itself; no Argilla, no MLflow review app
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      Decision 9 left "Argilla versus MLflow's own labeling and review queues" to the first
+      data-quality phase. In the vendored MLflow, mlflow.genai.labeling and review_queues
+      are Databricks-only (they import databricks.agents). Argilla 2.8 needs its own server
+      with Elasticsearch and a database. The current need is one reviewer reading generated
+      sets of tens of cases and recording accept, edit, reject.
+    decision: >-
+      `mlops adjudicate` writes verdicts into the case set: metadata.adjudication on each
+      case, rejected cases moved to rejected.jsonl, and adjudicated: true in meta.yaml only
+      when every remaining case has an accept or edit verdict (finalise). `check` runs the
+      structural and registry-consistency checks that count as dataset quality controls.
+      The surface (decision 15) drives the same functions from a page. A flag verdict from
+      an evaluation reviewer reopens the set.
+    consequences: >-
+      The adjudication record is versioned with the data by DVC and appears in the
+      evaluation record through dataset.meta. No service to run, no export/import step.
+      Inter-annotator agreement is not measurable with one verdict per case.
+    reason_recorded: true
+    alternatives_considered:
+      - Argilla — rejected for now; a server stack for a one-reviewer workflow. Reopen when a
+        second reviewer's agreement must be measured or sets exceed what a file review bears.
+      - MLflow labeling sessions / review queues — not available outside Databricks in the
+        vendored tree.
+      - Expectations on MLflow traces as the adjudication record — rejected as the record of
+        truth (traces are optional and per evaluation); used as write-back only (decision 17).
+
