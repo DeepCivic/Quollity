@@ -29,7 +29,12 @@ def serve(*, host: str, port: int, evalsets_dir: str | None, allow_remote: bool)
     # to the network, so it has to be asked for by name.
     if not _is_loopback(host) and not allow_remote:
         raise SystemExit(f"refusing to bind {host}: the surface has no authentication. Pass --allow-remote to do it anyway.")
+    import os
+
     import uvicorn
+
+    # Each contract read downloads one artefact; MLflow's progress bar per request buries the log.
+    os.environ.setdefault("MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR", "false")
 
     from mlops.surface.api import create_app
 

@@ -24,7 +24,7 @@ cd packages/mlflow/mlflow/server/js && yarn install && yarn build
 
 ## Engineering layer
 
-`src/mlops/` is the engineering layer the architecture review describes (decisions 4–10):
+`src/mlops/` is the engineering layer the architecture review describes (decisions 4–17):
 training, MCP tool-use evaluation and the record they leave in MLflow. The walkthrough for
 the first complete experiment is `docs/first-experiment.md`.
 
@@ -36,6 +36,12 @@ uv run mlops generate --prompt <file> --out data/evalsets/<name> --model <provid
 uv run mlops eval --dataset data/evalsets/<name> --model hf/<id>
 uv run mlops merge --model-id <adapter> --out runs/merged/<name>
 uv run mlops compare <run a> <run b>
+uv run mlops adjudicate check|status|accept|reject|finalise data/evalsets/<name>
+uv run mlops quantise --model-path runs/merged/<name> --method Q8_0 --out runs/quant/<name>-q8
+uv run mlops serve --model-id <quantised id>                 # then, in another shell:
+uv run mlops perf --port 8080                                # GenAI-Perf + energy
+uv run mlops annotate add <eval run> <sample> --judgement scorer_wrong --reviewer <you>
+uv run mlops surface                                         # the pages, http://127.0.0.1:8600
 ```
 
 | Doc | Covers |
@@ -44,6 +50,10 @@ uv run mlops compare <run a> <run b>
 | `docs/evaluation.md` | case format, scorers, refusals, where the record lives |
 | `docs/tool-environments.md` | the pinned MCP servers and their quirks |
 | `docs/lineage.md` | model lineage tags, merge, compare |
+| `docs/adjudication.md` | verdicts on a case set, quality checks, annotation after an evaluation |
+| `docs/quantisation.md` | GGUF quantisation, the llama.cpp pin, serving |
+| `docs/performance.md` | GenAI-Perf, energy instruments, what each number is |
+| `docs/surface.md` | the BFF and pages, what they write, how to test them |
 | `docs/schemas/eval-result-v1.json` | the evaluation result contract |
 
 ## Where this is going

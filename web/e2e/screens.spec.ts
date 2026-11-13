@@ -1,0 +1,148 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Screenshots for a person to look at go here when MLOPS_SHOTS is set; otherwise none are taken.
+const SHOTS = process.env.MLOPS_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+};
+const rows = (page: Page) => page.locator("tbody tr");
+
+test("runs: every kind is listed, filtered, and opens to its record", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible();
+  await expect(rows(page)).toHaveCount(9); // 1 training, 2 quantisation, 4 evaluation, 2 performance
+  await shot(page, "runs");
+  await page.getByRole("tab", { name: /performance/ }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByText("not measured")).toHaveCount(1);
+  await page.getByRole("link", { name: "perf-fixture-q8-c1" }).click();
+  await expect(page.getByRole("heading", { name: "perf-fixture-q8-c1" })).toBeVisible();
+  await expect(page.getByText("perf/energy_samples.json")).toBeVisible();
+  await expect(page.getByText("perf.joules_per_output_token")).toBeVisible();
+  await shot(page, "run-detail");
+});
+
+test("models: the table reads as the lineage tree", async ({ page }) => {
+  await page.goto("/models");
+  await expect(rows(page)).toHaveCount(4);
+  const names = await rows(page).locator("td:first-child .font-medium").allTextContents();
+  expect(names).toEqual(["base-fixture-model", "fixture-sft-adapter", "fixture-q8_0", "fixture-q4_k_m"]);
+  await expect(rows(page).nth(2).getByText("quantised")).toBeVisible();
+  await expect(rows(page).nth(2).getByText("Q8_0", { exact: true })).toBeVisible();
+  await shot(page, "models");
+});
+
+test("evaluation: two runs picked are compared sample by sample", async ({ page }) => {
+  await page.goto("/evaluation");
+  await expect(rows(page)).toHaveCount(4);
+  const compare = page.getByRole("button", { name: /Compare/ });
+  await expect(compare).toBeDisabled();
+  await shot(page, "evaluation");
+  await page.getByRole("checkbox", { name: "Compare hf/fixture/model" }).check();
+  await page.getByRole("checkbox", { name: "Compare hf/local" }).check();
+  await compare.click();
+  await expect(page.getByText("12 aligned samples")).toBeVisible();
+  await expect(page.getByText("hf/fixture/model")).toBeVisible(); // the older run is A, the baseline
+  await expect(page.locator("tbody tr", { hasText: "task completion" }).getByText(/pts/).first()).toBeVisible();
+  await shot(page, "compare");
+});
+
+test("evaluation detail: a reviewer's judgement is saved beside the score", async ({ page }) => {
+  await page.goto("/evaluation");
+  await page.locator("tbody tr", { hasText: "hf/fixture/model" }).getByRole("link").click();
+  await expect(page.getByRole("heading", { name: "Evaluation of hf/fixture/model" })).toBeVisible();
+  await expect(page.getByText("energy not measured")).toBeVisible();
+  const failed = await rows(page).filter({ hasText: /wrong_tool|bad_arguments|misread_result|no_abstention/ }).count();
+  expect(failed).toBeGreaterThan(0);
+  await shot(page, "evaluation-detail");
+  await page.getByRole("button", { name: "Review" }).first().click();
+  await expect(page.getByRole("button", { name: "Scorer is wrong" })).toBeDisabled(); // no reviewer named yet
+  await page.getByLabel("Reviewer").fill("e2e");
+  await page.getByLabel("Note").fill("answer was right");
+  await page.getByRole("button", { name: "Scorer is wrong" }).click();
+  await expect(page.getByText("scorer wrong")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("scorer wrong")).toBeVisible(); // it came from the record, not page state
+});
+
+test("quantisation: each GGUF against its parent, and energy never shown as zero", async ({ page }) => {
+  await page.goto("/quantisation");
+  await expect(rows(page)).toHaveCount(2);
+  const q4 = page.locator("tbody tr", { hasText: "fixture-q4_k_m" });
+  await expect(q4.getByText("fixture-sft-adapter")).toBeVisible();
+  await expect(q4.getByText("not measured")).toBeVisible();
+  await expect(q4.getByText(/pts/)).toBeVisible();
+  await shot(page, "quantisation");
+  await page.locator("tbody tr", { hasText: "fixture-q8_0" }).getByRole("link", { name: "Compare" }).click();
+  await expect(page.getByText("12 aligned samples")).toBeVisible();
+});
+
+test("performance: the review's measures per run", async ({ page }) => {
+  await page.goto("/performance");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByRole("columnheader", { name: "TTFT p95 ms" })).toBeVisible();
+  await expect(page.locator("tbody tr", { hasText: "fixture-q4" }).getByText("not measured")).toBeVisible();
+  await expect(page.locator("tbody tr", { hasText: "fixture-q8" }).getByText("rapl")).toBeVisible();
+  await shot(page, "performance");
+});
+
+test("adjudication: verdicts, finalise, and a wrong case reopening the set", async ({ page }) => {
+  await page.goto("/adjudication");
+  await page.getByRole("link", { name: "fixture-set" }).click();
+  const finalise = page.getByRole("button", { name: "Finalise" });
+  await expect(page.getByText("12 pending")).toBeVisible();
+  await expect(finalise).toBeDisabled();
+  await page.getByLabel("Reviewer").fill("e2e");
+  await shot(page, "adjudication");
+
+  page.once("dialog", (d) => d.accept("answer is stale"));
+  await page.locator("tbody tr", { hasText: "lookup-001" }).getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByText("1 rejected")).toBeVisible();
+  await expect(page.locator("tbody tr", { hasText: "lookup-001" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Accept all pending" }).click();
+  await expect(page.getByText("0 pending")).toBeVisible();
+  await expect(finalise).toBeEnabled();
+  await finalise.click();
+  await expect(page.getByText("adjudicated", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("uv run dvc add data/evalsets/fixture-set")).toBeVisible();
+
+  // Phase 9 write-back: "Case is wrong" on an evaluated sample flags the case and un-adjudicates the set.
+  await page.goto("/evaluation");
+  await page.locator("tbody tr", { hasText: "openai-api/llamacpp/fixture-q4" }).getByRole("link").click();
+  const failedRow = rows(page).filter({ has: page.getByRole("button", { name: "Review" }), hasNotText: "lookup-001" }).first();
+  const sampleId = (await failedRow.locator("td").first().innerText()).trim();
+  await failedRow.getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Case is wrong" }).click();
+  await expect(page.getByText("case wrong")).toBeVisible();
+  await page.goto("/adjudication/fixture-set");
+  await expect(page.getByText("1 flagged")).toBeVisible();
+  await expect(page.getByText("unadjudicated").first()).toBeVisible();
+  await expect(page.locator("tbody tr", { hasText: sampleId }).getByText("flag", { exact: true })).toBeVisible();
+  await expect(finalise).toBeDisabled();
+  await shot(page, "adjudication-reopened");
+});
+
+test("an unknown run says so instead of showing an empty page", async ({ page }) => {
+  await page.goto("/runs/does-not-exist");
+  await expect(page.getByRole("alert")).toContainText("Could not load");
+});
+
+test("phone width: the page itself never scrolls sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const path of ["/", "/models", "/evaluation", "/quantisation", "/performance", "/adjudication/fixture-set"]) {
+    await page.goto(path);
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+  // The two detail pages are reached by link, since their ids are minted by the seed.
+  for (const list of ["/evaluation", "/"]) {
+    await page.goto(list);
+    await page.locator("tbody tr a").first().click();
+    await expect(page.locator("dl").first()).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `detail from ${list}`).toBeLessThanOrEqual(0);
+  }
+  await shot(page, "runs-phone");
+});
