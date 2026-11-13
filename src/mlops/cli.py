@@ -18,6 +18,7 @@ import mlops
 _SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("train", "mlops.train.sft"),
     ("tools", "mlops.eval.tools"),
+    ("eval", "mlops.eval.run"),
 )
 
 

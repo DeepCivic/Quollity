@@ -1,0 +1,3 @@
+{"id": "abstain-001", "input": "What was the closing share price of Example Bank AG yesterday?", "servers": ["gleif"], "dimension": "abstention", "expected": {"abstain": true, "forbidden_tools": ["search_entity"]}}
+{"id": "complete-001", "input": "What is the answer to the fixture question?", "servers": [], "dimension": "task_completion", "expected": {"answer": "42", "answer_match": "contains"}}
+{"id": "validate-001", "input": "Is the LEI 5493001KJTIIGC8Y1R12 a valid LEI code? Answer valid or invalid.", "servers": ["gleif"], "dimension": "tool_selection", "expected": {"tools": ["validate_lei"], "arguments": {"validate_lei": {"lei": "5493001KJTIIGC8Y1R12"}}, "answers": ["valid", "invalid"], "answer_match": "any_of"}}

@@ -1,0 +1,4 @@
+# Fixture to prove the harness wires up. Not an evaluation set.
+schema_version: 1
+adjudicated: false
+generator: {model: none, prompt_sha256: none, date: "2026-11-13"}
