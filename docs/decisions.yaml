@@ -380,6 +380,46 @@ decisions:
       - An external power meter - not available; would replace RAPL as the instrument, not
         the record shape.
 
+  - id: 15
+    title: The surface is a FastAPI BFF over MLflow and a React app; it stores nothing and binds to loopback
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      The review's surface is React, shadcn/ui and a FastAPI BFF over Runs, Models,
+      Evaluation, Quantisation and Performance, placed late so pages follow workflows that
+      exist. Decision 9 deferred it until the command-line workflows had been used in anger
+      and found wanting. That trigger has not been observed: the owner asked for the
+      screens on 2026-11-13 with phases 4 to 6 built, and that instruction is what opens
+      this. Decision 12 already promised adjudication from a page.
+    decision: >-
+      `mlops surface` serves src/mlops/surface: JSON endpoints that read MLflow (runs,
+      LoggedModels, the contract artefact) and the case sets on each request, with no
+      database or cache of their own, and two writes that call the same functions as the
+      CLI (adjudication verdicts, reviewer annotations). FastAPI and uvicorn are already
+      MLflow's dependencies, so the Python side adds none. The pages are a Vite + React +
+      TypeScript app under web/ with Tailwind and shadcn/ui-style components kept as source
+      in web/src/components/ui; npm dependencies are pinned exactly and locked. web/dist is
+      built locally and not committed. There is no authentication: the server refuses a
+      non-loopback bind unless --allow-remote is given.
+    consequences: >-
+      A page can never hold a fact MLflow does not. Run kind is inferred from what a command
+      left on the run, because no kind tag was written by earlier phases. Node is needed to
+      build the pages but not to run the API or anything else. Nothing here starts a
+      training, evaluation or quantisation job: the pages read and review; commands run on
+      the command line. The page designs were made against a synthetic record
+      (tests/fixtures/record.py), not against workflows in use, which is the risk the
+      review named; expect them to change.
+    reason_recorded: true
+    alternatives_considered:
+      - Extend the vendored MLflow UI - rejected; integration code stays out of packages/
+        (decision 4), and that UI is a large app that is not built in this tree.
+      - A server-rendered UI (Jinja, HTMX) with no Node toolchain - simpler to ship; not
+        chosen because the review names React and shadcn/ui and the owner asked for it.
+      - Commit web/dist so no build step is needed - rejected; generated output in review
+        diffs, and it would drift from web/src silently.
+      - Launch jobs from the pages - deferred; needs a job runner and, with it,
+        authentication.
+
   - id: 17
     title: Reviewer annotations are appended to the evaluation run; a wrong case reopens its set
     status: accepted
