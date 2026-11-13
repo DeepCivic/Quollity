@@ -22,7 +22,10 @@ decisions:
       The tree is self-contained and has no connection to upstream. Upstream changes
       must be pulled in by hand (PROVENANCE.md recipe), and every local change must be
       listed in PROVENANCE.md or the record is false.
-    reason_recorded: false  # the author's own reason for vendoring has not been written down
+    reason: >-
+      I will want to make modifications that diverge from the origins' intent, and will
+      only selectively adopt future features.
+    reason_recorded: true  # stated by the repository owner, 2026-11-13
     alternatives_considered: unrecorded
 
   - id: 2
