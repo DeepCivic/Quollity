@@ -22,3 +22,6 @@ tools/mcp/vendor/
 tools/llama.cpp/bin/
 tools/llama.cpp/src/
 tools/llama.cpp/env/
+
+#fix this later
+.github/workflows/ci.yml
