@@ -246,3 +246,38 @@ decisions:
       - Patch the checkout's pyproject — rejected; an edit to a pinned upstream tree,
         the kind of silent divergence PROVENANCE.md exists to prevent.
       - Use `uv run` in the checkout with its own lock — not possible; uv refuses the file.
+
+  - id: 11
+    title: Check tooling is installed as isolated uv tools under .tools/, never into .venv/
+    status: accepted
+    date: "2026-11-13"
+    context: >-
+      `make setup-tools` ran `uv pip install` of pre-commit, semgrep and detect-secrets into
+      .venv/. semgrep 1.171.0 pins opentelemetry-api, -sdk and -exporter to ~=1.37 while the
+      lock resolves MLflow's requirement to 1.45.2, so the install downgraded them and
+      `import mlflow` failed. The next `uv sync` restored MLflow and removed the tools, so
+      the hook stopped running. CI is unaffected: it installs the tools into a Python that
+      never imports MLflow.
+    decision: >-
+      `make setup-tools` runs `uv tool install <pin>` once per tool with UV_TOOL_DIR and
+      UV_TOOL_BIN_DIR pointed at the gitignored .tools/ in the repo. Each tool gets its own
+      interpreter, so no scanner pin can reach the project environment, and `uv sync` never
+      sees them. The Makefile puts .tools/bin ahead of .venv/bin on PATH; targets,
+      .pre-commit-config.yaml and the CI workflow are otherwise unchanged. The pins stay in
+      the Makefile, the hook config and ci.yml, all exact.
+    consequences: >-
+      `make hook` must be re-run once after this change, since the hook script written
+      earlier names the .venv/ interpreter. The tool directory is per clone, not per user,
+      so two checkouts can carry different pins without colliding. `uv tool install` is a
+      no-op when the pin is already present, so the target is safe to repeat.
+    reason_recorded: true
+    alternatives_considered:
+      - Add the scanners to the lock as a dependency group — rejected; it would hold MLflow's
+        OpenTelemetry back to what one scanner pins, or fail to resolve.
+      - `uv tool run --from <pin>` on every call, no install step — rejected for pre-commit,
+        whose generated hook script records the interpreter it was installed from, which
+        would then live in the prunable uv cache. Used as the stop-gap for scans on
+        2026-11-13 and works for semgrep alone.
+      - Install the tools into the user's global uv tool dir — rejected; the pin is then a
+        property of the machine, not the clone, and `make setup-tools` could silently
+        change another repository's tooling.

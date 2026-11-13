@@ -10,9 +10,18 @@ SHELL := bash
 UV ?= uv
 VENV ?= .venv
 
-# .venv/bin goes on PATH so targets find the installed CLIs without activation. A missing
+# The check tooling lives outside .venv/ (decision 11): semgrep pins opentelemetry-* to
+# ~=1.37, which downgrades the MLflow install, and `uv sync` removes anything not in the
+# lock. `uv tool install` gives each tool its own interpreter under $(TOOLS_DIR)/envs with
+# a shim in $(TOOLS_DIR)/bin; the two are separate because uv treats every entry of the
+# tool directory as a tool. Both are gitignored.
+TOOLS_DIR ?= .tools
+export UV_TOOL_DIR := $(CURDIR)/$(TOOLS_DIR)/envs
+export UV_TOOL_BIN_DIR := $(CURDIR)/$(TOOLS_DIR)/bin
+
+# Tool shims first, then .venv/bin, so targets find the CLIs without activation. A missing
 # directory is a no-op to prepend.
-export PATH := $(CURDIR)/$(VENV)/bin:$(PATH)
+export PATH := $(UV_TOOL_BIN_DIR):$(CURDIR)/$(VENV)/bin:$(PATH)
 
 .PHONY: sync smoke provenance upstream-diff setup-tools hook check verify scan
 
@@ -20,8 +29,8 @@ export PATH := $(CURDIR)/$(VENV)/bin:$(PATH)
 # confirmed to exist on PyPI on 2026-11-13.
 TOOLS := pre-commit==4.6.1 semgrep==1.171.0 detect-secrets==1.5.0
 
-setup-tools: ## Install the pinned check tooling into .venv/ (needs the network)
-	$(UV) pip install $(TOOLS)
+setup-tools: ## Install the pinned check tooling into $(TOOLS_DIR)/, one env per tool (needs the network)
+	@set -e; for t in $(TOOLS); do $(UV) tool install "$$t"; done
 
 hook: ## Install the commit hook (bypassable with --no-verify; CI re-runs the same checks)
 	pre-commit install

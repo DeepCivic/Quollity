@@ -1,4 +1,6 @@
 .venv/
+# Check tooling, one uv tool env each (decision 11); `make setup-tools` rebuilds it.
+.tools/
 __pycache__/
 *.egg-info/
 dist/

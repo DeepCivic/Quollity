@@ -15,7 +15,7 @@ adds nothing of its own. **There is no `make test` and no `make lint`** — don'
 | `make sync` | `uv sync` — editable install of mlops, dvc and mlflow | Yes |
 | `make smoke` | `dvc --version`, `mlflow --version`, `mlops.versions()` | No |
 | `make provenance` | Check the upstream commit SHAs agree across `PROVENANCE.md`, `NOTICE` and `src/mlops/__init__.py` | No |
-| `make setup-tools` | Install pinned pre-commit, semgrep and detect-secrets into `.venv/` | Yes |
+| `make setup-tools` | Install pinned pre-commit, semgrep and detect-secrets into `.tools/`, one isolated env each, never `.venv/` | Yes |
 | `make hook` | Install the commit hook (bypassable with `--no-verify`) | No |
 | `make check` | Run every hook over the whole tree (secret scan, deserialisation scan of `src/`) | No |
 | `make verify` | Prove each semgrep rule fires on its vulnerable fixtures and stays silent on the safe ones | No |
@@ -33,6 +33,7 @@ saying "tests pass" on the strength of it is a claim you have not checked.
 | `packages/*/LICENSE*`, `NOTICE`, `LICENSE` | Apache-2.0 obligations. Upstream licence files must stay with the code | Nothing |
 | `uv.lock` | Generated | `uv lock` |
 | `.venv/` | Local environment | `make sync` |
+| `.tools/` | Check tooling; `uv pip install` of a scanner into `.venv/` breaks `import mlflow` | `make setup-tools` |
 
 ## Vendoring rules
 
