@@ -9,11 +9,13 @@ is imported by the base install; `mlops quantise` and `mlops serve` call it.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -80,22 +82,45 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _sibling_link(m: tarfile.TarInfo) -> bool:
+    """A symlink to a bare file name in its own directory, e.g. libllama.so.0 -> libllama.so.0.8.0.
+
+    The release binaries load their libraries by these soname links, so they must be kept;
+    a link with a `/` or `..` could point outside *dest* and is refused instead.
+    """
+    return m.issym() and "/" not in m.linkname and m.linkname not in ("", ".", "..")
+
+
+def _links(archive: Path) -> list[tarfile.TarInfo]:
+    with tarfile.open(archive) as tar:
+        return [m for m in tar.getmembers() if m.issym()]
+
+
 def extract_flat(archive: Path, dest: Path) -> list[Path]:
-    """Extract every regular file of the archive into *dest*, dropping the top directory.
+    """Extract every regular file and sibling symlink of the archive into *dest*, dropping the top directory.
 
     Refuses members that would land outside *dest* (a path with `..` or an absolute path)
-    and anything that is not a plain file, so a tampered archive cannot write elsewhere.
+    and links that do not name a sibling file, so a tampered archive cannot write elsewhere.
+    Other member types (directories, devices) are skipped.
     """
     dest.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     with tarfile.open(archive) as tar:
         for m in tar.getmembers():
-            if not m.isfile():
+            if m.issym() and not _sibling_link(m):
+                raise RuntimeError(f"{archive.name}: refusing link {m.name!r} -> {m.linkname!r}")
+            if not (m.isfile() or m.issym()):
                 continue
             parts = Path(m.name).parts
             if m.name.startswith("/") or ".." in parts or len(parts) < 2:
                 raise RuntimeError(f"{archive.name}: refusing member {m.name!r}")
             target = dest / Path(*parts[1:])
+            if m.issym():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.unlink(missing_ok=True)
+                target.symlink_to(m.linkname)
+                written.append(target)
+                continue
             target.parent.mkdir(parents=True, exist_ok=True)
             src = tar.extractfile(m)
             assert src is not None
@@ -111,10 +136,13 @@ def fetch_binaries(spec: LlamaCppSpec) -> Path:
     """Download the release archive, verify its sha256, extract it. No-op when present."""
     asset = spec.pin["asset"]
     bin_dir = spec.root / BIN_DIR
-    if all(spec.binary(b).is_file() for b in asset["binaries"]):
-        return bin_dir
-    bin_dir.mkdir(parents=True, exist_ok=True)
     archive = bin_dir / Path(asset["url"]).name
+    if all(spec.binary(b).is_file() for b in asset["binaries"]):
+        # Builds extracted before soname links were kept have the binaries but not the
+        # links, and fail to start; re-extract those from the archive kept beside them.
+        if not archive.exists() or all((bin_dir / Path(m.name).name).is_symlink() for m in _links(archive)):
+            return bin_dir
+    bin_dir.mkdir(parents=True, exist_ok=True)
     if not archive.exists():
         with urllib.request.urlopen(asset["url"], timeout=300) as r, archive.open("wb") as f:
             shutil.copyfileobj(r, f)
@@ -181,12 +209,46 @@ def fetch(spec: LlamaCppSpec | None = None) -> LlamaCppSpec:
 
 # --- convert and quantise -------------------------------------------------------------------
 
+def stage_for_converter(hf_dir: Path, stage_root: Path) -> Path:
+    """A view of *hf_dir* the converter's transformers 4.x can read; *hf_dir* is not modified.
+
+    transformers 5 (this repo) saves `extra_special_tokens` in tokenizer_config.json as a
+    list; 4.x (pinned by the converter) expects a dict there and crashes. The list holds what
+    4.x calls `additional_special_tokens`, so it is moved there. Every other file is a
+    symlink, so weights are not copied. The view keeps the directory's name because the
+    converter derives the model name from it.
+    """
+    stage = stage_root / hf_dir.name
+    stage.mkdir(parents=True)
+    for f in hf_dir.iterdir():
+        (stage / f.name).symlink_to(f.resolve())
+    cfg = hf_dir / "tokenizer_config.json"
+    if cfg.is_file():
+        d = json.loads(cfg.read_text())
+        extra = d.get("extra_special_tokens")
+        if isinstance(extra, list):
+            add = list(d.get("additional_special_tokens") or [])
+            d["additional_special_tokens"] = add + [t for t in extra if t not in add]
+            del d["extra_special_tokens"]
+            (stage / cfg.name).unlink()
+            (stage / cfg.name).write_text(json.dumps(d, indent=2, ensure_ascii=False))
+    return stage
+
+
 def convert(spec: LlamaCppSpec, hf_dir: Path, out_gguf: Path, outtype: str = "f16") -> Path:
     """HF safetensors directory -> one GGUF file, via the pinned converter in its own env."""
     script = spec.src / spec.converter["script"]
     out_gguf.parent.mkdir(parents=True, exist_ok=True)
-    # -I: the converter must not pick up modules from the model directory or cwd.
-    cmd = [str(spec.env_python), "-I", str(script), str(hf_dir), "--outfile", str(out_gguf), "--outtype", outtype]
+    with tempfile.TemporaryDirectory(prefix="mlops-convert-") as tmp:
+        return _convert(spec, script, stage_for_converter(hf_dir, Path(tmp)), out_gguf, outtype)
+
+
+def _convert(spec: LlamaCppSpec, script: Path, hf_dir: Path, out_gguf: Path, outtype: str) -> Path:
+    # -E -s rather than -I: the converter imports its sibling `conversion` package, so the
+    # script's directory (the checkout verified against the pinned commit) must stay on
+    # sys.path, which -I removes. A script run never puts cwd on sys.path, and -E -s still
+    # keep PYTHONPATH and user site-packages out, so the model directory cannot supply code.
+    cmd = [str(spec.env_python), "-E", "-s", str(script), str(hf_dir), "--outfile", str(out_gguf), "--outtype", outtype]
     subprocess.run(cmd, check=True)
     return out_gguf
 

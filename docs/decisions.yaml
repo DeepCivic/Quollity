@@ -497,3 +497,37 @@ decisions:
     alternatives_considered:
       - Renumber 17 and 18 to close the gap - rejected; ids are stable and commits,
         code comments and docs already cite 17 and 18.
+
+  - id: 19
+    title: The llama.cpp converter reads a normalised view of the model directory
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      The first run of the slow quantisation test found three faults that kept `mlops
+      quantise` from ever completing. The converter was run with -I, which removed the
+      sibling `conversion` package it imports. The extractor kept only regular files, so
+      the release's library version links were missing and llama-quantize could not start.
+      And this repo's transformers 5.22 saves `extra_special_tokens` as a list, while the
+      converter's pinned transformers 4.57.6 requires a dict there and crashes. The last
+      one affects every model `mlops train` or `merge` saves, not only the test model.
+    decision: >-
+      The converter runs with -E -s, which keeps PYTHONPATH and user site-packages out
+      but keeps the verified checkout importable. The extractor keeps a symlink only when
+      it names a sibling file, and refuses any other link. The converter reads a temporary
+      directory of links to the model's files, in which only tokenizer_config.json is
+      rewritten: a list of extra_special_tokens is merged into additional_special_tokens,
+      the 4.x name for the same tokens. The model directory itself is never modified.
+    consequences: >-
+      Models saved by transformers 4 and 5 both convert. If a later transformers release
+      changes another tokenizer field, the converter will fail on it the same way, and the
+      fix belongs in the same view. A build extracted before this change is repaired on the
+      next fetch from the archive kept beside it.
+    reason_recorded: true
+    alternatives_considered:
+      - Install transformers 5 into the converter environment - rejected; the converter is
+        tested upstream against its own pin, and a mismatch would fail inside the
+        converter instead of before it.
+      - Move the llama.cpp pin to a release that requires transformers 5 - not chosen now;
+        a pin change is its own commit, and no such release was confirmed.
+      - Rewrite tokenizer_config.json in the model directory - rejected; it would change
+        the artefact whose digest the lineage record names.
