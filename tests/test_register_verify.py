@@ -86,10 +86,51 @@ def test_results_are_read_only_in_the_shapes_the_servers_use():
     assert C.valid(env(json.dumps({"valid": True}))) is True
     assert C.parent_lei(env(json.dumps({"relationships": [{"endNode": {"id": UNISSUED_LEI}}]}))) == UNISSUED_LEI
     assert C.parent_lei(not_found) is False
+    # sanctions-au's not_found is plain text from the SDK (observed 2026-11-15); any other error code is not absence
+    sdk_nf = env("Error executing tool lei_lookup: not_found: not found in the GLEIF database", True)
+    assert C.found(gl, sdk_nf) is False
+    assert C.found(gl, env("Error executing tool lei_lookup: network_error: could not reach the GLEIF API (ConnectError)", True)) is None
+    assert C.found(gl, env("Error executing tool lei_lookup: timeout: the GLEIF API timed out", True)) is None
+    assert C.found(gl, env("not_found: but is_error was false")) is None  # only an error can mean absent
+    rel_nf = env("Error executing tool get_relationships: not_found: no ultimate-parent relationship on file for X", True)
+    assert C.parent_lei(rel_nf) is False
     # nothing readable is None, never agreement
     assert C.judge(abr, env("???"), {"found": True}) is None
     assert C.judge(abr, env(json.dumps({"found": True})), {"found": True}) is False
     assert C.judge(abr, env(json.dumps({"found": True})), {"found": False}) is True
+
+
+def test_the_lei_validator_is_judged_on_form_never_on_valid_false():
+    env = lambda body: json.dumps({"is_error": False, "text": json.dumps(body)})  # noqa: E731
+    v = C.Call.of("gleif", "validate_lei", lei=UNISSUED_LEI)
+    plan = {(r.call.tool, r.origin): r for row_ in SAMPLE for r in C.requests_for_sample_row(row_)}
+    assert plan[("validate_lei", "lei_valid_unissued")].expect == {"format_valid": True}
+    assert plan[("validate_lei", "lei_exact")].expect == {"format_valid": True}
+    unissued = env({"valid": False, "format_valid": True, "registry_checked": True, "message": "LEI not found in GLEIF database"})
+    unreachable = env({"valid": False, "format_valid": True, "registry_checked": False, "message": "registry could not be checked"})
+    bad = env({"valid": False, "format_valid": False, "registry_checked": False, "message": "Invalid check digits"})
+    assert C.judge(v, unissued, {"format_valid": True}) is False  # agrees: well formed
+    assert C.judge(v, bad, {"format_valid": True}) is True
+    assert C.registry_checked(unissued) is True and C.registry_checked(unreachable) is False
+    # the Go server's answer had no format_valid: unread, not agreement
+    assert C.judge(v, env({"valid": True}), {"format_valid": True}) is None
+
+
+def test_the_reporting_exception_read_is_the_ultimate_parent_one():
+    env = lambda body, err=False: json.dumps({"is_error": err, "text": body if isinstance(body, str) else json.dumps(body)})  # noqa: E731
+    exc = lambda d, u: env({"lei": "X", "count": 2, "exceptions": [  # noqa: E731
+        {"exceptionCategory": "DIRECT_ACCOUNTING_CONSOLIDATION_PARENT", "exceptionReason": d, "exceptionReference": None},
+        {"exceptionCategory": "ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT", "exceptionReason": u, "exceptionReference": None}]})
+    assert C.exception_reason(exc("NATURAL_PERSONS", "NATURAL_PERSONS")) == "NATURAL_PERSONS"
+    assert C.exception_reason(exc("NATURAL_PERSONS", "NON_PUBLIC")) == "NON_PUBLIC"  # not the first one listed
+    only_direct = env({"lei": "X", "count": 1, "exceptions": [
+        {"exceptionCategory": "DIRECT_ACCOUNTING_CONSOLIDATION_PARENT", "exceptionReason": "NON_PUBLIC", "exceptionReference": None}]})
+    assert C.exception_reason(only_direct) is False
+    assert C.exception_reason(env("Error executing tool get_reporting_exceptions: not_found: no reporting exception", True)) is False
+    assert C.exception_reason(env("Error executing tool get_reporting_exceptions: rate_limited: retry shortly", True)) is None
+    call = C.Call.of("gleif", "get_reporting_exceptions", lei="X")
+    assert C.judge(call, exc("NON_PUBLIC", "NATURAL_PERSONS"), {"reason": "NATURAL_PERSONS"}) is False
+    assert C.judge(call, exc("NATURAL_PERSONS", "NON_PUBLIC"), {"reason": "NATURAL_PERSONS"}) is True
 
 
 def test_verify_pins_real_answers_and_confirms_unissued_rows(tmp_path, fake_servers, capsys):
@@ -108,7 +149,10 @@ def test_verify_pins_real_answers_and_confirms_unissued_rows(tmp_path, fake_serv
         {"found": False, "reason": "not_registered", "abn": UNISSUED_ABN}, indent=2)}  # as returned
     assert unissued["disagrees"] is False and unissued["label_source"] == "tool_run"
     lei_gone = by[("lei_lookup", json.dumps({"lei": UNISSUED_LEI}, separators=(",", ":")))]
-    assert json.loads(lei_gone["result"])["is_error"] is True and lei_gone["disagrees"] is False
+    assert json.loads(lei_gone["result"]) == {"is_error": True, "text": "Error executing tool lei_lookup: not_found: not found in the GLEIF database"}
+    assert lei_gone["disagrees"] is False  # read through the SDK's real error text, not a hand-written copy
+    lei_v = by[("validate_lei", json.dumps({"lei": UNISSUED_LEI}, separators=(",", ":")))]
+    assert json.loads(json.loads(lei_v["result"])["text"])["valid"] is False and lei_v["disagrees"] is False
     assert len({o["observation_id"] for o in obs}) == len(obs)
     assert all(o["observed_at"].tzinfo is not None for o in obs)
 

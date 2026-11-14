@@ -132,9 +132,57 @@ def test_a_tool_that_disagrees_with_the_register_is_held_back_with_the_reason(tm
     split(out, observed(tmp_path, out, world), 0.0)
     held = {h["frame_id"]: h["reason"] for h in read(out / "held_back.jsonl")}
     assert "disagrees" in held["verify_identifier:p01"] and "disagrees" in held["verify_identifier:q02"]
-    # the real tool did not return the reporting exception the register states (observed 2026-11-14): not smoothed over
-    assert "disagrees" in held[f"ownership:abn:11001046680"]
     assert "verify_identifier:p01" not in {c["frame_id"] for c in read(out / "train.jsonl")}
+
+
+def _built(tmp_path, snap, world):
+    out = derive(tmp_path, snap)
+    split(out, observed(tmp_path, out, world), 0.0)
+    return {c["frame_id"]: c for c in read(out / "train.jsonl")}, {h["frame_id"]: h["reason"] for h in read(out / "held_back.jsonl")}
+
+
+def test_a_never_issued_lei_is_confirmed_by_form_and_lookup_not_by_valid_false(tmp_path, snap):
+    # sanctions-au says valid:false for it, as it should: GLEIF has no such LEI. That is not a disagreement.
+    train, held = _built(tmp_path, snap, W.World())
+    q06 = train["verify_identifier:q06"]
+    assert "GLEIF has no record of it" in q06["messages"][-1]["content"]
+    assert [m["name"] for m in q06["messages"] if m["role"] == "tool"] == ["validate_lei", "lei_lookup"]
+    assert "verify_identifier:q06" not in held
+
+
+def test_an_lei_is_not_called_unissued_when_gleif_could_not_be_reached(tmp_path, snap):
+    world = W.World()
+    world.unreachable = {"validate_lei", "lei_lookup"}  # valid:false, format_valid:true, registry_checked:false; lookup: network_error
+    train, held = _built(tmp_path, snap, world)
+    assert "verify_identifier:q06" not in train and "verify_identifier:q07" not in train
+    # the lookup's network error is unreadable, never "absent", so the frame is held back as unreadable
+    assert "could not be read" in held["verify_identifier:q06"]
+    # GLEIF down for the validator only: the lookup's not_found agrees with the register, but a conversation whose
+    # validator says "could not be checked" is not taught as a never-issued LEI
+    world.unreachable = {"validate_lei"}
+    train, held = _built(tmp_path / "v", snap, world)
+    assert "verify_identifier:q06" not in train and "could not check the registry" in held["verify_identifier:q06"]
+    # a malformed LEI is decided offline, so it is unaffected (the fixture sample has none; checked directly)
+    bad = world.answer(C.Call.of("gleif", "validate_lei", lei="7LTWFZYICNSX8D621K87"))
+    assert C.format_valid(bad) is False and C.registry_checked(bad) is False
+
+
+def test_a_reporting_exception_confirms_no_parent_only_from_the_ultimate_exception(tmp_path, snap):
+    # The register states NATURAL_PERSONS for LEI_EXC; GLEIF holds no ultimate-parent relationship for it.
+    train, held = _built(tmp_path, snap, W.World())  # both exceptions say NATURAL_PERSONS
+    own = train["ownership:abn:11001046680"]
+    assert [m["name"] for m in own["messages"] if m["role"] == "tool"] == ["get_relationships", "get_reporting_exceptions"]
+    assert "NATURAL_PERSONS" in own["messages"][-1]["content"] and "not the same as having no owner" in own["messages"][-1]["content"]
+
+    world = W.World()
+    world.exceptions[W.LEI_EXC] = ("NATURAL_PERSONS", "NON_PUBLIC")  # the direct one matches the register, the ultimate one does not
+    train, held = _built(tmp_path / "b", snap, world)
+    assert "ownership:abn:11001046680" not in train
+    assert "disagrees" in held["ownership:abn:11001046680"]
+
+    world.exceptions[W.LEI_EXC] = ("NATURAL_PERSONS", None)  # only a direct-parent exception filed: no ultimate reason to give
+    train, held = _built(tmp_path / "c", snap, world)
+    assert "ownership:abn:11001046680" not in train and "disagrees" in held["ownership:abn:11001046680"]
 
 
 def test_without_observations_nothing_is_confirmed_and_nothing_is_invented(tmp_path, snap):

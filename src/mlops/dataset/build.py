@@ -187,7 +187,22 @@ def _verify(frame, steps):
     exp = static_expected(frame)
     label = s.upper()
     v_call, v_env = steps[0]
-    v = C.valid(v_env)
+    if s == "lei":
+        # An LEI's form is read from format_valid, never from `valid`. sanctions-au answers valid:false
+        # for a well-formed LEI GLEIF never issued and for one it could not check (registry_checked
+        # false), so `valid` alone would turn an outage into "never issued". A well-formed LEI also
+        # needs registry_checked: a validator message saying GLEIF was unreachable is not a
+        # conversation to teach. Whether GLEIF holds it is lei_lookup's answer, read below.
+        v = C.format_valid(v_env)
+        if v is None:
+            return Skip("the LEI validator's answer has no format_valid")
+        if v and kind != "invalid_form":
+            if not C.registry_checked(v_env):
+                return Skip("the LEI validator could not check the registry")
+            if C.valid(v_env) is not (kind != "unissued"):
+                return Skip("the LEI validator's registry answer differs from the register's")
+    else:
+        v = C.valid(v_env)
     if kind == "invalid_form":
         if v is not False:
             return Skip("the validator did not say invalid")
@@ -308,11 +323,11 @@ def _ownership(frame, steps):
                 f"{f['name']}.", "positive", "parent_stated", exp)
     if parent is not False:
         return Skip("the tool returned a parent where the register states an exception")
-    reason = C.exception_reason(steps[1][1])
+    reason = C.exception_reason(steps[1][1])  # the ultimate-parent exception only; see calls.exception_reason
     if reason != f["reason"]:
-        return Skip(f"the tool's reporting exception is {reason!r}; the register states {f['reason']}")
+        return Skip(f"the tool's ultimate-parent reporting exception is {reason!r}; the register states {f['reason']}")
     return (f"GLEIF holds no ultimate-parent relationship for {f['name']} (LEI {f['lei']}). That is not the same as having no owner: "
-            f"its reporting exception gives the reason code {reason}, so GLEIF does not record who owns it.",
+            f"its ultimate-parent reporting exception gives the reason code {reason}, so GLEIF does not record who owns it.",
             "hard_negative", "no_parent_exception", exp)
 
 

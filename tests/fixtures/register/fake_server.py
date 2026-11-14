@@ -1,6 +1,7 @@
 """A stand-in for the abr and gleif servers, over stdio, with the answer shapes observed from the
-real ones (abr: the pinned source; gleif: a read-only call on 2026-11-14). Its data is invented
-and tiny: the point is to prove the plumbing, not to say anything about the registers.
+real ones (abr: the pinned source; gleif: read-only calls on 2026-11-15 to civic-lab sanctions-au
+0.2.0 with only its GLEIF tools on). Its data is invented and tiny: the point is to prove the
+plumbing, not to say anything about the registers.
 
     python fake_server.py abr|gleif
 """
@@ -9,6 +10,7 @@ import json
 import sys
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent
 
 which = sys.argv[1]
@@ -46,15 +48,22 @@ if which == "abr":
 else:
     @mcp.tool()
     def validate_lei(lei: str):
-        ok = lei in WELL_FORMED_LEIS
-        return text({"lei": lei, "valid": ok, "message": "ok" if ok else "Invalid check digits"})
+        if lei not in WELL_FORMED_LEIS:
+            return text({"lei": lei, "valid": False, "format_valid": False, "registry_checked": False,
+                         "message": "Invalid check digits: LEI fails ISO 17442 validation"})
+        if lei != REAL_LEI:  # well formed, never issued: GLEIF was asked and answered 404
+            return text({"lei": lei, "valid": False, "format_valid": True, "registry_checked": True,
+                         "message": "LEI not found in GLEIF database"})
+        return text({"lei": lei, "valid": True, "format_valid": True, "registry_checked": True, "status": "ISSUED",
+                     "entityStatus": "ACTIVE", "nextRenewal": "2027-01-01", "message": "Valid LEI, registration status: ISSUED"})
 
     @mcp.tool()
     def lei_lookup(lei: str):
         if lei != REAL_LEI:
-            return text({"code": "not_found", "error": True, "message": "LEI record not found in GLEIF database",
-                         "retryable": False}, error=True)
-        return text({"lei": lei, "entity": {"legalName": {"name": "Example Inc."}, "status": "ACTIVE"},
-                     "registration": {"status": "ISSUED"}})
+            # sanctions-au raises its GleifError as a ToolError; raising one here lets the SDK write
+            # the error text, so the reader is tested on the SDK's prefix, not on a copy of it.
+            raise ToolError("not_found: not found in the GLEIF database")
+        return {"lei": lei, "entity": {"legalName": {"name": "Example Inc.", "language": "en"}, "status": "ACTIVE"},
+                "registration": {"status": "ISSUED"}}
 
 mcp.run("stdio")

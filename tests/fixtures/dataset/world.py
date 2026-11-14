@@ -1,7 +1,8 @@
 """A tiny register snapshot, a sample set and a stand-in for the live registers, all invented.
 
 `World.answer(call)` returns an envelope in the shape the real servers use (abr from the pinned
-source, gleif from a read-only call on 2026-11-14), so `trajectory` is exercised on realistic text.
+source; gleif from read-only calls on 2026-11-15 to civic-lab sanctions-au 0.2.0), so `trajectory` is
+exercised on realistic text.
 Nothing here says anything about the real registers.
 """
 
@@ -16,6 +17,11 @@ from mlops.register.calls import Call, Request
 
 def env(payload, error=False) -> str:
     return json.dumps({"is_error": error, "text": json.dumps(payload, indent=2)}, sort_keys=True)
+
+
+def tool_error(tool: str, message: str) -> str:
+    """A tool error as the MCP SDK (mcp 2.3.0) sends one: plain text with its own prefix."""
+    return json.dumps({"is_error": True, "text": f"Error executing tool {tool}: {message}"}, sort_keys=True)
 
 
 def abn(n: int) -> str:
@@ -95,7 +101,10 @@ class World:
         self.leis = {LEI_OWN: "COLAS AUSTRALIA GROUP PTY LTD", LEI_PARENT: "COLAS S.A."}
         self.well_formed_leis = set(self.leis) | {"7LTWFZYICNSX8D621K86"}
         self.parent = {LEI_OWN: LEI_PARENT}
-        self.exceptions: dict[str, str] = {}   # the real tool did not return NATURAL_PERSONS for LEI_EXC (2026-11-14)
+        # LEI -> (direct-parent reason, ultimate-parent reason); None where that exception is not filed
+        self.exceptions: dict[str, tuple[str | None, str | None]] = {LEI_EXC: ("NATURAL_PERSONS", "NATURAL_PERSONS")}
+        # Tools for which GLEIF is down. The validator still checks form offline; the others fail with network_error.
+        self.unreachable: set[str] = set()
         self.search_entity = {"PINGAR INTERNATIONAL LIMITED": [("Pingar International Limited", "NZ", "LEI000000000000PINGA", "ISSUED")],
                               "JACSUI SDN. BERHAD": [("JACSUI HOLDINGS BERHAD", "MY", "LEI000000000000JACSU", "LAPSED")],
                               "NORTHERN LIGHTS GMBH": [], "OBSCURE TRADING CO": [], "BANK ROSSIYA": [("BANK ROSSIYA", "RU", "LEI000000000000ROSSI", "ISSUED")]}
@@ -113,25 +122,43 @@ class World:
                     for r in self.abns.values() if a["name"].upper() in r["entity_name"]]
             return env({"query": a["name"], "count": len(hits), "results": hits})
         if t == "validate_lei":
-            ok = a["lei"] in self.well_formed_leis
-            return env({"lei": a["lei"], "valid": ok, "message": "Valid LEI" if ok else "Invalid check digits"})
+            lei = a["lei"]
+            if lei not in self.well_formed_leis:
+                return env({"lei": lei, "valid": False, "format_valid": False, "registry_checked": False,
+                            "message": "Invalid check digits: LEI fails ISO 17442 validation"})
+            if t in self.unreachable:
+                return env({"lei": lei, "valid": False, "format_valid": True, "registry_checked": False,
+                            "message": "Format and check digits are valid, but the registry could not be checked: network_error: could not reach the GLEIF API (ConnectError)"})
+            if lei not in self.leis:
+                return env({"lei": lei, "valid": False, "format_valid": True, "registry_checked": True, "message": "LEI not found in GLEIF database"})
+            return env({"lei": lei, "valid": True, "format_valid": True, "registry_checked": True, "status": "ISSUED", "entityStatus": "ACTIVE",
+                        "nextRenewal": "2027-01-01", "message": "Valid LEI, registration status: ISSUED"})
+        if t in self.unreachable:
+            return tool_error(t, "network_error: could not reach the GLEIF API (ConnectError)")
         if t == "lei_lookup":
             if a["lei"] not in self.leis:
-                return env({"code": "not_found", "error": True, "message": "LEI record not found in GLEIF database"}, True)
-            return env({"lei": a["lei"], "entity": {"legalName": {"name": self.leis[a["lei"]]}, "status": "ACTIVE"}, "registration": {"status": "ISSUED"}})
+                return tool_error(t, "not_found: not found in the GLEIF database")
+            return env({"lei": a["lei"], "entity": {"legalName": {"name": self.leis[a["lei"]], "language": "en"}, "status": "ACTIVE"},
+                        "registration": {"status": "ISSUED"}})
         if t == "search_entity":
             res = [{"city": "X", "country": c, "legalName": n, "lei": lei, "regStatus": s, "status": "ACTIVE"} for n, c, lei, s in self.search_entity.get(a["query"], [])]
             return env({"count": len(res), "results": res})
         if t == "get_relationships":
             p = self.parent.get(a["lei"])
             if not p:
-                return env({"code": "not_found", "error": True, "message": "Relationship lookup failed: LEI record not found in GLEIF database"}, True)
-            return env({"lei": a["lei"], "relationships": [{"startNode": {"id": a["lei"]}, "endNode": {"id": p, "type": "LEI"}}], "type": a["type"]})
+                return tool_error(t, f"not_found: no {a['type']} relationship on file for {a['lei']}, or the LEI does not exist. "
+                                     "A record with no parent usually files a reporting exception instead: see get_reporting_exceptions.")
+            return env({"lei": a["lei"], "type": a["type"], "relationships": [
+                {"startNode": {"id": a["lei"], "type": "LEI"}, "endNode": {"id": p, "type": "LEI"}, "relationshipType": "IS_ULTIMATELY_CONSOLIDATED_BY",
+                 "relationshipStatus": "ACTIVE", "relationshipPeriods": []}]})
         if t == "get_reporting_exceptions":
-            r = self.exceptions.get(a["lei"])
-            if not r:
-                return env({"code": "not_found", "error": True, "message": "Failed to fetch reporting exceptions"}, True)
-            return env({"lei": a["lei"], "reason": r})
+            direct, ultimate = self.exceptions.get(a["lei"], (None, None))
+            found = [{"exceptionCategory": c, "exceptionReason": r, "exceptionReference": None}
+                     for c, r in (("DIRECT_ACCOUNTING_CONSOLIDATION_PARENT", direct), ("ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT", ultimate)) if r]
+            if not found:
+                return tool_error(t, f"not_found: no reporting exception is on file for {a['lei']}. Either the LEI does not exist, "
+                                     "or it exists and files none (for example because it reports a parent).")
+            return env({"lei": a["lei"], "count": len(found), "exceptions": found})
         raise AssertionError(t)
 
 

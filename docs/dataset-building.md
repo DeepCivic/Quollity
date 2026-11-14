@@ -208,7 +208,7 @@ number). A call that could not be made (start-up, timeout) is reported and not r
 
 | Task | Question (examples) | Expected calls | Answer comes from |
 | :--- | :--- | :--- | :--- |
-| `verify_identifier` | "Is 51 824 753 556 a valid ABN?", "Look up LEI …" | `validate_*`, then `lookup_*` unless the form is invalid | the tool's `valid` and record: active, cancelled, invalid form, never issued, name belongs to another ABN |
+| `verify_identifier` | "Is 51 824 753 556 a valid ABN?", "Look up LEI …" | `validate_*`, then `lookup_*` unless the form is invalid | the tool's `valid` (an LEI's `format_valid`) and record: active, cancelled, invalid form, never issued, name belongs to another ABN |
 | `find_abn_partial` | "What's the ABN for X, NSW 2208?" | `search_names`, then `lookup_abn` | the search hits and the confirming lookup; an invented name expects "no candidates" |
 | `find_foreign_lei` | "What is the LEI of X, a supplier based in NZ?" | `search_entity` | the pinned hits: one same-name same-country hit, several, or none. No register fact says the LEI |
 | `ownership` | "Who ultimately owns X? Its LEI is …" | `get_relationships`, then `lei_lookup` of the parent; or, for no parent, `get_reporting_exceptions` | the relationship record; "no parent" is reported with its reason code, not as "not found" |
@@ -242,15 +242,26 @@ drops them.
 
 Not checked, or deliberately not done:
 
-- **`verify` has not been run against the live servers by me.** The container could not be started from this
+- **`verify` was not run against the live servers when this was built** (gleif was on 2026-11-15; see below). The container could not be started from this
   sandbox. It is proved against a stdio stand-in with the observed answer shapes (`tests/test_register_verify.py`).
   Run the dry run, then a `--limit 20` trial, before the full plan. Nothing has been written to the intake.
-- **The answer shapes.** abr's come from the pinned source, gleif's from five read-only calls on
-  2026-11-14 (Apple's and Deutsche Bank's published LEIs, "Sberbank", Colas Australia Group's relationships). A shape I
-  have not seen reads as null, and the frame is held back, so the first real run will show how many.
-- **One observed disagreement.** `get_reporting_exceptions` returned "not found" for an LEI whose direct-parent
-  exception the register states (NATURAL_PERSONS). One call, not a measurement; it may be a tool limitation or a
-  register error. Until understood those ownership frames are held back.
+- **The answer shapes.** abr's come from the pinned source. gleif's come from read-only calls on 2026-11-15
+  through civic-lab sanctions-au 0.2.0 (decision 32), which replaced the Go server: validate_lei for issued,
+  lapsed, check-digit-bad and never-issued LEIs; lei_lookup found and not found; search_entity; get_relationships
+  with a parent and without; get_reporting_exceptions. A shape not seen reads as null and the frame is held back.
+- **An LEI's form and its absence are read separately.** validate_lei's `valid` is false both for a never-issued
+  LEI and when GLEIF could not be reached (`registry_checked: false`). So the plan judges the validator on
+  `format_valid` only, absence comes from lei_lookup's `not_found`, and a conversation is never built from a
+  validator that says the registry was not checked.
+- **The observed disagreement was a server defect.** On 2026-11-14 the Go server answered `get_reporting_exceptions`
+  with "not found" for every no-parent LEI, because it asked a path GLEIF does not serve. Through sanctions-au all
+  25 returned the exception the register states. The reason read is the ultimate-parent exception's. In all 25 it
+  agreed with the direct one, but the register keeps either fact under one `reason`, so an entity whose two
+  exceptions differ would be held back.
+- **gleif, live, 2026-11-15** (gleif-only calls, scratch intake, not the register's): 316 calls, 0 transport
+  errors, 0 disagreements, 17 of 17 never-issued lookups absent. `split` confirmed all 192 gleif frames (62 cases,
+  130 conversations); with the Go server it was 150 (48 and 102), with the 17 never-issued and 25 no-parent frames
+  held back. `audit` passed every check, with the template-region check not applicable.
 - **Answers are templated.** They are consistent with the tool result, not varied. A model fine-tuned on them
   learns these phrasings; a second wording per outcome is the first thing to add. Training conversations are drafts
   until someone reads a sample.

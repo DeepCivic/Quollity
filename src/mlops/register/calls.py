@@ -6,8 +6,9 @@ later makes: a conversation can only use a result that was observed for exactly 
 A result is stored as an *envelope*, `{"is_error": bool, "text": str}`: `text` is what the
 server returned, unchanged, and `is_error` is MCP's own flag. Reading the text is `interpret`'s
 job and it answers None, never a guess, when the shape is not one it knows. The abr shapes were
-read from the pinned source (civic-lab b20d7f92); the gleif shapes from a read-only call on
-2026-11-14 with the pinned v0.9.0 binary. Neither is a documented API.
+read from the pinned source (civic-lab b20d7f92); the gleif shapes from read-only calls on
+2026-11-15 through civic-lab sanctions-au 0.2.0 (33080e0) with only its GLEIF tools on
+(decision 32). Neither is a documented API.
 """
 
 from __future__ import annotations
@@ -78,8 +79,21 @@ def payload(envelope: str) -> tuple[bool, Any]:
         return bool(env.get("is_error")), text
 
 
+# sanctions-au raises `GleifError("not_found", ...)`, which the MCP SDK (mcp 2.3.0) sends as the
+# plain text "Error executing tool <name>: not_found: <message>". Only that code means "no such
+# record": a network_error, timeout, rate_limited or server_error answer starts with its own code
+# and stays unreadable, because a failed call says nothing about the register. The JSON form,
+# {"code": "not_found"}, is the Go server's (v0.9.0) and is still read so older observations keep
+# their meaning.
+_NOT_FOUND_TEXT = re.compile(r"(?:Error executing tool [\w-]+: )?not_found: ")
+
+
 def _not_found(err: bool, body: Any) -> bool:
-    return err and isinstance(body, dict) and body.get("code") == "not_found"
+    if not err:
+        return False
+    if isinstance(body, dict):
+        return body.get("code") == "not_found"
+    return isinstance(body, str) and _NOT_FOUND_TEXT.match(body) is not None
 
 
 def valid(envelope: str) -> bool | None:
@@ -88,6 +102,22 @@ def valid(envelope: str) -> bool | None:
     if err or not isinstance(body, dict) or not isinstance(body.get("valid"), bool):
         return None
     return body["valid"]
+
+
+def format_valid(envelope: str) -> bool | None:
+    """validate_lei: is the LEI well formed (20 characters, ISO 17442 check digits). Decided offline,
+    so it is meaningful whether or not GLEIF was reached. None when the key is absent (the Go server
+    did not send it)."""
+    err, body = payload(envelope)
+    if err or not isinstance(body, dict) or not isinstance(body.get("format_valid"), bool):
+        return None
+    return body["format_valid"]
+
+
+def registry_checked(envelope: str) -> bool:
+    """validate_lei: did the validator get a definite answer from GLEIF. False when it could not reach it."""
+    err, body = payload(envelope)
+    return not err and isinstance(body, dict) and body.get("registry_checked") is True
 
 
 def found(call: Call, envelope: str) -> bool | None:
@@ -147,22 +177,30 @@ def parent_lei(envelope: str) -> str | None | bool:
     return ends[0] if len(ends) == 1 else None
 
 
+ULTIMATE_EXCEPTION = "ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT"
+
+
 def exception_reason(envelope: str) -> str | bool | None:
-    """get_reporting_exceptions: the reason text; False on not_found; None when unreadable."""
+    """get_reporting_exceptions: the reason given for not reporting an *ultimate* parent; False when
+    none is on file (not_found, or only a direct-parent exception); None when unreadable.
+
+    GLEIF files a direct-parent and an ultimate-parent exception separately, and the server returns
+    both (they usually agree, but need not). The ownership task asks about the ultimate parent, after
+    get_relationships(type="ultimate-parent") found none, so only the ultimate exception answers it.
+    Taking whichever came first, or accepting either, would let a direct-parent reason confirm an
+    ultimate-parent question."""
     err, body = payload(envelope)
     if _not_found(err, body):
         return False
-    if err or not isinstance(body, dict):
+    if err or not isinstance(body, dict) or not isinstance(body.get("exceptions"), list):
         return None
-    for k in ("reason", "exceptionReason"):
-        if isinstance(body.get(k), str):
-            return body[k]
-    ex = body.get("exceptions")
-    if isinstance(ex, list) and ex and isinstance(ex[0], dict):
-        for k in ("reason", "exceptionReason"):
-            if isinstance(ex[0].get(k), str):
-                return ex[0][k]
-    return None
+    ex = [e for e in body["exceptions"] if isinstance(e, dict) and e.get("exceptionCategory") == ULTIMATE_EXCEPTION]
+    if not ex:
+        return False
+    reasons = {e.get("exceptionReason") for e in ex}
+    if len(reasons) != 1 or not isinstance(next(iter(reasons)), str):
+        return None
+    return reasons.pop()
 
 
 # --- judging a result against the register ------------------------------------------------
@@ -171,6 +209,8 @@ def _check(key: str, want: Any, call: Call, envelope: str) -> bool | None:
     """True: tool agrees with the register on this point. False: disagrees. None: cannot tell."""
     if key == "valid":
         got = valid(envelope)
+    elif key == "format_valid":
+        got = format_valid(envelope)
     elif key == "found":
         got = found(call, envelope)
     elif key == "hits":  # any result at all
@@ -240,7 +280,11 @@ def requests_for_sample_row(row: dict[str, Any]) -> list[Request]:
             out.append(Request(Call.of("abr", "lookup_acn", acn=acn), eid, {"found": passed}, kind))
     elif row.get("lei"):
         lei = row["lei"].strip().upper()
-        out.append(Request(Call.of("gleif", "validate_lei", lei=lei), eid, {"valid": not bad_form}, kind))
+        # The LEI validator is judged on form alone. Its `valid` is false both for a well-formed LEI
+        # GLEIF has never issued and for one it could not check (registry_checked false: GLEIF
+        # unreachable), so `valid: false` cannot confirm "never issued". Absence is confirmed only by
+        # lei_lookup's not_found; form only by format_valid, which is decided offline.
+        out.append(Request(Call.of("gleif", "validate_lei", lei=lei), eid, {"format_valid": not bad_form}, kind))
         if not bad_form:
             out.append(Request(Call.of("gleif", "lei_lookup", lei=lei), eid, {"found": passed}, kind))
     elif row.get("name"):
