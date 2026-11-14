@@ -1,7 +1,8 @@
 # Building the gleif, abr and ausecon datasets
 
-**Status: design, revised 2026-11-14 (decisions 22 and 23). Nothing here is built.**
-Every command below is a proposal. Counts marked *measured* were taken on 2026-11-14 with
+**Status: design, revised 2026-11-14 (decisions 22 and 23). One part is built: MLOps
+step 1, the Parquet ingestion layer (`src/mlops/ingest/`, 2026-11-14). Nothing else is.**
+Every other command below is a proposal. Counts marked *measured* were taken on 2026-11-14 with
 the query named next to them. Everything else is a plan or an estimate, and is labelled as
 one.
 
@@ -52,8 +53,8 @@ to git.
 Every input to this design arrives as Parquet produced elsewhere: register snapshots,
 Womblex sidecars, and later Numbatch exports. MLOps today reads only
 JSONL, and `data.py` identifies a dataset only by a `.dvc` sidecar inside this repo. The
-first piece of work is a general Parquet reader, `src/mlops/ingest/` (proposed), that every
-later step uses.
+first piece of work is a general Parquet reader, `src/mlops/ingest/`, that every later step
+uses. **Built 2026-11-14**; see "What step 1 built, and what it did not check" below.
 
 **What it does:**
 
@@ -78,6 +79,40 @@ later step uses.
   - `mlops ingest inspect <path>`: schema, row count, identity, and which contract it
     matches.
   - `mlops ingest check <path> --contract <name>`: exits non-zero on a mismatch.
+
+### What step 1 built, and what it did not check
+
+Built, and proved on the fixtures under `tests/fixtures/ingest/` by `tests/test_ingest.py`:
+
+- `reader.py` resolves the file list itself (file, directory, glob, Hive tree), opens it
+  with `pyarrow.dataset`, and streams batches with column projection and filter pushdown.
+  Manifests, hidden entries and `_`-prefixed entries beside the data are not read as data.
+- `contracts.py` loads `<name>@<version>.yaml` from `src/mlops/ingest/contracts/` (empty
+  until step 2) or from `--contracts-dir`. Types are Arrow type strings compared exactly.
+- `identity.py` reuses `data.resolve` for the sidecar, then looks for `manifest.json`,
+  `manifest.yaml`, `manifest.yml` or `manifest.parquet` beside the data or one level up,
+  then hashes the files. `log_identity` logs an MLflow dataset input and `mlops.<role>.*`
+  tags.
+- `mlops ingest check` exits 0 when the input conforms, 1 on a mismatch, and 2 when the
+  contract or the input cannot be found.
+
+Not checked, or deliberately not done:
+
+- **Nothing was run on real data.** Streaming is tested on a three-row, two-file tree. Memory
+  use and speed on the 1.5 GB ABR tables are not measured.
+- **A manifest is trusted, not verified.** The identity is the sha256 of the manifest file.
+  The tables are not re-hashed against any hashes the manifest lists, because no producer's
+  manifest format is agreed yet. That belongs with the step 2 contracts.
+- **A sidecar is trusted too**, as in `data.py`: the recorded hash is what `dvc add` pinned,
+  and nothing checks that the bytes on disk still match it.
+- **The outside DVC repo in the test was made with `dvc init --no-scm`.** A git-backed DVC
+  repo is not tested. Outputs pinned by `dvc.yaml` and `dvc.lock`, not by a `.dvc` sidecar,
+  are not recognised and fall through to the manifest or the content hash.
+- **Key columns are declared, not checked for uniqueness**, since that needs a full scan.
+- **Files in one input with different schemas** are not tested. The schema reported is the
+  first file's.
+- **No derivation step exists yet**, so "no derivation step accepts an input with no
+  contract" is not enforced by anything.
 
 **Contracts live with their consumer, in MLOps.** They describe what MLOps relies on, not
 what the producer promises. When a producer changes its output, the contract check fails
@@ -593,7 +628,7 @@ MLOps needs from each, not how they build it.
 
 ### MLOps
 
-1. **Parquet ingestion** (`src/mlops/ingest/`): reader, contracts, identity, and
+1. **Built 2026-11-14.** **Parquet ingestion** (`src/mlops/ingest/`): reader, contracts, identity, and
    `mlops ingest inspect | check`. Declares and pins `pyarrow`. The fixture proof: three
    tiny Parquet inputs that test contract failure on a missing column and on a retyped
    column, and identity from a sidecar, from a manifest and from a hash, including a DVC
@@ -705,8 +740,9 @@ release at least two weeks old, in the repo that uses it.
   many Australian LEIs carry an ABN rather than an ACN.
 - The ACECQA match rate counts matches against any ABR name of any status, including
   business names held by individuals. The organisation-only rate will be lower.
-- That `data.py`'s sidecar lookup works for a DVC repo outside this one. MLOps step 1's
-  fixture proof covers this.
+- The limits of MLOps step 1, listed under "What step 1 built, and what it did not check".
+  (`data.py`'s sidecar lookup for a DVC repo outside this one is now tested, with a
+  `--no-scm` repo.)
 
 ## Open questions
 
