@@ -12,7 +12,7 @@ uv run mlops quantise --model-path runs/merged/<name> --method Q4_K_M --out runs
 uv run mlops serve --model-id <quantised model id> --alias <name>-q8     # foreground
 # in another shell, with the two `export` lines `serve` printed:
 uv run mlops eval --model openai-api/llamacpp/<name>-q8 --mlflow-model-id <quantised model id> \
-    --dataset data/evalsets/<set> --servers gleif,abs
+    --dataset data/evalsets/<set> --servers gleif,ausecon
 uv run mlops compare <fp run id> <quantised run id> --attach
 ```
 

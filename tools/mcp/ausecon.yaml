@@ -1,0 +1,19 @@
+# ausecon: Australian economic data from the ABS, RBA and APRA (live network). Replaces the
+# ABS server (decision 20). Upstream's Dockerfile installs the checkout with `uv tool
+# install`, which resolves dependencies fresh rather than from its uv.lock, so the image
+# id recorded on each run is what identifies the build.
+key: ausecon
+name: io.github.AnthonyPuggs/ausecon-mcp-server
+version: 1.18.0
+source: https://github.com/AnthonyPuggs/ausecon-mcp-server
+license: MIT
+network: live            # calls the ABS, RBA and APRA public endpoints
+pin:
+  kind: git
+  tag: v1.18.0
+  commit: 0b2d925b127a91ceccab439b2b439979e5f9e5ea  # pragma: allowlist secret -- git commit pin, not a secret
+env: {}
+container:
+  context: "{checkout}"
+  base: docker.io/library/python@sha256:05a994d2344eb364cc186910f4fc8786a38215f39f00d0acc25bff33a08f4177  # pragma: allowlist secret -- image digest (python:3.12-slim), not a secret
+  network: true

@@ -1,0 +1,24 @@
+# abr-au: Australian Business Register (ABN Lookup) via the ABR web services (live network).
+# Live lookups need an ABN Lookup GUID, held in the host's podman secret store as
+# `abr_guid` (docs/tool-environments.md says how to create it); it never enters this repo
+# or a run record. No local bulk-extract index is built: with a GUID every lookup is live.
+key: abr
+name: io.github.DeepCivic/abr-au
+version: 0.1.0
+source: https://github.com/DeepCivic/civic-lab
+license: Apache-2.0
+network: live            # calls https://abr.business.gov.au
+pin:
+  kind: git
+  checkout: civic-lab     # one clone serves every civic-lab server
+  commit: b20d7f92329b811bdc47bf58e6fef114db872381  # pragma: allowlist secret -- git commit pin, not a secret
+env:
+  # Off in an evaluation: a model calling build_index(start=true) would download the 1 GB
+  # bulk extract into a container that is discarded when the session ends.
+  ABR_ALLOW_INDEX_BUILD: "0"
+container:
+  context: "{checkout}/mcp-servers/abr-au"
+  base: docker.io/library/python@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928  # pragma: allowlist secret -- image digest, not a secret
+  network: true
+  secrets: {abr_guid: ABR_GUID}
+  cmd: [serve]

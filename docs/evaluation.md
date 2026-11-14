@@ -10,7 +10,7 @@ with uncertainty, the dataset and tool-schema identities, and execution conditio
 ```sh
 uv sync --extra eval --extra train          # train is needed for hf/ models
 uv run mlops tools fetch && uv run mlops tools register   # once per server version
-uv run mlops eval --dataset data/evalsets/<name> --servers gleif,abs \
+uv run mlops eval --dataset data/evalsets/<name> --servers gleif,ausecon \
     --model hf/HuggingFaceTB/SmolLM2-135M-Instruct
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
@@ -24,7 +24,7 @@ Equivalent direct invocation, without the contract step:
 
 ```sh
 uv run inspect eval src/mlops/eval/tasks/mcp_tooluse.py -T dataset=data/evalsets/<name> \
-    -T servers=gleif,abs --model hf/HuggingFaceTB/SmolLM2-135M-Instruct
+    -T servers=gleif,ausecon --model hf/HuggingFaceTB/SmolLM2-135M-Instruct
 ```
 
 ## What `mlops eval` refuses, and the flags that override it

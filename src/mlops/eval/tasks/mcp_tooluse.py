@@ -1,7 +1,7 @@
 """MCP tool-use task: a react agent with the registered tool environments as its tools.
 
     inspect eval src/mlops/eval/tasks/mcp_tooluse.py -T dataset=data/evalsets/<name> \
-        -T servers=gleif,abs --model hf/<model>
+        -T servers=gleif,ausecon --model hf/<model>
 
 `mlops eval` wraps this and attaches the result contract to the MLflow run.
 """
@@ -28,7 +28,7 @@ it concisely."""
 @task
 def mcp_tooluse(
     dataset: str,
-    servers: str = "gleif,abs",
+    servers: str = "gleif,ausecon",
     message_limit: int = 20,
     allow_unadjudicated: bool = False,
 ) -> Task:

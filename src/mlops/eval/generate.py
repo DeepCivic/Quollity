@@ -139,7 +139,7 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     p.add_argument("--prompt", required=True, help="file with your generation prompt")
     p.add_argument("--out", required=True, help="output directory, e.g. data/evalsets/<name>")
     p.add_argument("--model", required=True, help="Inspect model string, e.g. anthropic/<model id>")
-    p.add_argument("--servers", default="gleif,abs")
+    p.add_argument("--servers", default="gleif,ausecon")
     p.add_argument("--n", type=int, default=20)
     p.add_argument("-M", dest="model_args", action="append", metavar="KEY=VALUE")
     p.add_argument("--force", action="store_true", help="overwrite a non-empty output directory")

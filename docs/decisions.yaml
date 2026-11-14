@@ -221,7 +221,7 @@ decisions:
 
   - id: 10
     title: Run the ABS MCP server from a constrained environment built by us, not its own packaging
-    status: accepted
+    status: superseded  # by 20: the ABS server was replaced by ausecon, run in a container
     date: "2026-11-13"
     context: >-
       sambit04126/abs-mcp-server at the pinned commit cannot be installed as published:
@@ -531,3 +531,47 @@ decisions:
         a pin change is its own commit, and no such release was confirmed.
       - Rewrite tokenizer_config.json in the model directory - rejected; it would change
         the artefact whose digest the lineage record names.
+
+  - id: 20
+    title: MCP servers run as per-session podman containers on the host; ABS replaced by ausecon; four civic-lab servers added
+    status: accepted
+    date: "2026-11-14"
+    supersedes: 10
+    context: >-
+      The owner asked for three changes. The ABS server is replaced by ausecon, which covers
+      ABS, RBA and APRA. Every MCP server is deployed on the host's podman for testing. And
+      testing is extended to four civic-lab servers (abr-au, writing-au, privacy-review-au,
+      ism-requirements-au), with the expectation that one model will not be tuned for all of
+      them at once. The ABS server had also stopped working: its default API host no longer
+      resolves. The harness launches servers over stdio from a spec, and this machine's
+      terminal is a Flatpak sandbox whose own podman cannot start.
+    decision: >-
+      A spec may carry a `container` block. `mlops tools fetch` then builds the image on the
+      host's podman from the pinned source, with the base image replaced by a pinned digest.
+      The tag names the pin and a hash of the build recipe. The harness launches each
+      session as `podman run -i --rm`, through `flatpak-spawn --host` when inside a Flatpak.
+      Offline servers run with `--network none`. The ABR GUID is a host podman secret passed
+      as an environment variable. privacy and ism read the upstream fixture projects,
+      mounted read-only at /work from the pinned checkout. All six servers, gleif included,
+      run this way. Each server gets its own generation brief and case set.
+    consequences: >-
+      Every session starts from fresh server state, so no case can lean on what an earlier
+      sample left behind. Startup takes about a second per session. Dependencies inside an
+      image are resolved by upstream install steps and are not pinned: the image id recorded
+      in the contract's launch block identifies what ran, and a rebuild from the same spec
+      can produce a different id. Running anything needs podman on the host, and abr needs
+      the secret. The `runtime` mechanism from decision 10 stays in the code but no spec
+      uses it.
+    reason_recorded: true
+    alternatives_considered:
+      - Long-running containers serving streamable HTTP on loopback ports - not chosen;
+        state would carry over between samples, gleif speaks stdio only and would need a
+        bridge process, and the harness would need an HTTP client path and lifecycle
+        commands. Reopen when servers are evaluated as deployed services.
+      - Keep local processes and environments as before - rejected; the owner asked for
+        podman, and the ABS environment showed how much one server's packaging can cost.
+      - Use upstream Dockerfiles as they are - partly rejected; writing-au's is fixed to
+        arm64 and could not compute reading levels offline, so it has our own Containerfile,
+        and every base image tag is replaced by a digest.
+      - Build each image from the upstream lockfile - not possible for the civic-lab
+        servers, which have none; ausecon's Dockerfile ignores its own.

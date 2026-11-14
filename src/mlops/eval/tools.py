@@ -2,11 +2,14 @@
 
 Each server has a spec in tools/mcp/<key>.yaml naming its upstream, an exact pin, and how
 to launch it over stdio. `mlops tools fetch` materialises the pin under tools/mcp/bin or
-tools/mcp/vendor (gitignored), `discover` lists the tools the running server advertises,
-and `register` stores that tool list in MLflow's MCP registry so the evaluation record
-can cite a schema revision (contract field ToolEnvironment).
+tools/mcp/vendor (gitignored) and, for a spec with a `container` block, builds its image
+on the host's podman; `discover` lists the tools the running server advertises, and
+`register` stores that tool list in MLflow's MCP registry so the evaluation record can
+cite a schema revision (contract field ToolEnvironment).
 
-Both first servers call live public APIs; nothing here caches or replays their answers.
+A container server runs as `podman run -i --rm` per session (decision 20): every
+evaluation session starts from fresh server state, and an offline server gets no network.
+Live servers call public APIs; nothing here caches or replays their answers.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import asyncio
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -45,17 +49,57 @@ class ToolServerSpec:
     license: str
     network: str
     pin: dict[str, Any]
-    command: str
+    command: str = ""
     args: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
     cwd: str | None = None
     runtime: dict[str, Any] | None = None
+    container: dict[str, Any] | None = None
 
     @property
     def root(self) -> Path:
         return repo_root() or Path.cwd()
 
+    @property
+    def checkout(self) -> Path:
+        """Where a git pin is cloned. Specs that share an upstream repo name one checkout."""
+        return self.root / VENDOR_DIR / self.pin.get("checkout", self.key)
+
+    @property
+    def image(self) -> str:
+        """Tag naming the pin and the build recipe, so a changed Containerfile, base digest or
+        build argument gets a new image rather than silently reusing the old one."""
+        pinned = self.pin.get("commit") or self.pin.get("sha256", "")
+        c = self.container or {}
+        recipe = {k: c.get(k) for k in ("base", "build_args", "file", "context")}
+        if c.get("file"):
+            f = Path(self._expand(c["file"]))
+            recipe["file_sha256"] = _sha256(f) if f.is_file() else None
+        h = hashlib.sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()[:8]
+        return f"localhost/mlops-mcp-{self.key}:{pinned[:12]}-{h}"
+
+    def _expand(self, value: str) -> str:
+        return value.replace("{root}", str(self.root)).replace("{checkout}", str(self.checkout))
+
+    def _podman_run(self) -> list[str]:
+        c = self.container or {}
+        # label=disable: the mounts are read-only fixtures in the repo, and relabelling them
+        # (:z) would rewrite SELinux contexts on the owner's files for a test run.
+        cmd = [*podman(), "run", "-i", "--rm", "--pull=never", "--security-opt", "label=disable"]
+        if not c.get("network", False):
+            cmd += ["--network", "none"]
+        for m in c.get("mounts", []):
+            cmd += ["-v", f"{self._expand(m['source'])}:{m['target']}:ro"]
+        for k, v in self.env.items():
+            cmd += ["-e", f"{k}={v}"]
+        for secret, var in (c.get("secrets") or {}).items():
+            # Held in the host's podman secret store, never in this repo or the record.
+            cmd += ["--secret", f"{secret},type=env,target={var}"]
+        return cmd + [self.image, *c.get("cmd", [])]
+
     def resolved_command(self) -> str:
+        if self.container:
+            return self._podman_run()[0]
         # "python" means this repo's interpreter, so the server sees our pinned packages.
         if self.command == "python":
             return sys.executable
@@ -65,17 +109,69 @@ class ToolServerSpec:
         return str(p) if p.exists() else self.command
 
     def resolved_args(self) -> list[str]:
+        if self.container:
+            return self._podman_run()[1:]
         # Repo-relative paths in args become absolute so the server runs from anywhere.
         return [str(self.root / a) if a.startswith("tools/") else a for a in self.args]
 
     def resolved_env(self) -> dict[str, str]:
+        if self.container:
+            return {}  # passed to the container with -e; the host's podman sees nothing else
         env = {k: str(v) for k, v in self.env.items()}
         if "PYTHONPATH" in env:
             env["PYTHONPATH"] = str(self.root / env["PYTHONPATH"])
         return env
 
     def launch_record(self) -> dict[str, Any]:
-        return {"command": self.command, "args": self.args, "pin": self.pin, "network": self.network}
+        rec: dict[str, Any] = {"command": self.command, "args": self.args, "pin": self.pin, "network": self.network}
+        if self.container:
+            rec.update(image=self.image, image_id=image_id(self), env=self.env,
+                       container={k: v for k, v in self.container.items() if k != "secrets"},
+                       secrets=sorted((self.container.get("secrets") or {}).values()))
+        return rec
+
+
+def podman() -> list[str]:
+    """The host's podman. Inside a Flatpak sandbox (VSCodium's terminal) the sandbox's own
+    podman cannot start, so the host's is reached through flatpak-spawn. MLOPS_PODMAN
+    overrides both."""
+    if os.environ.get("MLOPS_PODMAN"):
+        return shlex.split(os.environ["MLOPS_PODMAN"])
+    if Path("/.flatpak-info").exists():
+        return ["flatpak-spawn", "--host", "podman"]
+    return ["podman"]
+
+
+def image_id(spec: ToolServerSpec) -> str | None:
+    """The built image's id, the identity of what actually ran. None if not built here."""
+    try:
+        r = subprocess.run([*podman(), "image", "inspect", "--format", "{{.Id}}", spec.image],
+                           capture_output=True, text=True)
+    except FileNotFoundError:  # no podman on this machine; the record says so with None
+        return None
+    if r.returncode != 0:
+        return None
+    return r.stdout.strip() or None
+
+
+def build_image(spec: ToolServerSpec) -> str:
+    """Build the spec's image on the host from the fetched pin. No-op when it exists.
+
+    The base image is replaced by the digest the spec pins (podman build --from), because
+    upstream Containerfiles name a moving tag. Python dependencies inside are resolved by
+    the upstream install step, so the image id, not the spec, identifies a build.
+    """
+    c = spec.container or {}
+    if subprocess.run([*podman(), "image", "exists", spec.image]).returncode == 0:
+        return spec.image
+    context = Path(spec._expand(c["context"]))
+    file = Path(spec._expand(c["file"])) if c.get("file") else context / "Dockerfile"
+    cmd = [*podman(), "build", "-q", "-t", spec.image, "-f", str(file), "--from", c["base"]]
+    for k, v in (c.get("build_args") or {}).items():
+        cmd += ["--build-arg", f"{k}={v}"]
+    # flatpak-spawn runs in the caller's cwd, which must exist on the host: use the repo.
+    subprocess.run(cmd + [str(context)], check=True, cwd=spec.root)
+    return spec.image
 
 
 def load_spec(key: str) -> ToolServerSpec:
@@ -105,7 +201,15 @@ def _sha256(path: Path) -> str:
 
 
 def fetch(spec: ToolServerSpec) -> Path:
-    """Materialise the pin. Verifies the checksum or commit; refuses anything else."""
+    """Materialise the pin, then build the image if the spec has one. Verifies the checksum
+    or commit; refuses anything else."""
+    target = _fetch_pin(spec)
+    if spec.container:
+        build_image(spec)
+    return target
+
+
+def _fetch_pin(spec: ToolServerSpec) -> Path:
     pin = spec.pin
     if pin["kind"] == "release-asset":
         dest_dir = spec.root / BIN_DIR / spec.key
@@ -127,7 +231,7 @@ def fetch(spec: ToolServerSpec) -> Path:
         target.chmod(0o755)
         return target
     if pin["kind"] == "git":
-        dest = spec.root / VENDOR_DIR / spec.key
+        dest = spec.checkout
         if not dest.exists():
             subprocess.run(["git", "clone", "-q", spec.source, str(dest)], check=True)
         subprocess.run(["git", "-C", str(dest), "checkout", "-q", pin["commit"]], check=True)

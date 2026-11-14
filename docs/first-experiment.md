@@ -18,7 +18,7 @@ uv run mlops --versions
 ## 1. Tool environments
 
 ```sh
-uv run mlops tools fetch        # GLEIF binary, ABS checkout + its environment; pins verified
+uv run mlops tools fetch        # pins verified, one podman image built per server (needs host podman)
 uv run mlops tools discover     # see what each server advertises
 uv run mlops tools register     # tool schemas into MLflow's MCP registry, with a digest
 ```
@@ -36,7 +36,7 @@ uv run dvc add data/sft/<name> && git commit -m "Add SFT set <name>" && uv run d
 Write your generation prompt to a file, then:
 
 ```sh
-uv run mlops generate --prompt prompts/<name>.txt --servers gleif,abs \
+uv run mlops generate --prompt prompts/<name>.txt --servers gleif,ausecon \
     --model <provider/model> --n 30 --out data/evalsets/<name>
 ```
 
@@ -47,7 +47,7 @@ Hand-written cases in the same format are fine too (`docs/evaluation.md`).
 ## 4. Baseline
 
 ```sh
-uv run mlops eval --dataset data/evalsets/<name> --servers gleif,abs --model hf/<base id> \
+uv run mlops eval --dataset data/evalsets/<name> --servers gleif,ausecon --model hf/<base id> \
     --experiment <experiment>
 ```
 
@@ -66,7 +66,7 @@ Note the printed `model_id` (the adapter) and `base_model_id`.
 
 ```sh
 uv run mlops merge --model-id <model_id> --out runs/merged/<name>
-uv run mlops eval --dataset data/evalsets/<name> --servers gleif,abs \
+uv run mlops eval --dataset data/evalsets/<name> --servers gleif,ausecon \
     --model hf/local -M model_path=runs/merged/<name> --mlflow-model-id <model_id> \
     --experiment <experiment>
 ```
