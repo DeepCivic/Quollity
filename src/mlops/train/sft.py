@@ -9,6 +9,7 @@ use_safetensors=True so no pickle is ever deserialised; the adapter is saved as 
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ import yaml
 from mlflow.entities import LoggedModelStatus
 
 from mlops import data, provenance, tracking
+from mlops.train import tooltemplate
 
 LINEAGE_KIND = "mlops.lineage.kind"
 LINEAGE_PARENT = "mlops.lineage.parent"
@@ -72,6 +74,14 @@ def run(config_path: str | Path) -> str:
     device = cfg["device"]
     dtype = torch.bfloat16 if cfg["training"].get("bf16") else torch.float32
     tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    if cfg["model"].get("chat_template"):
+        # For a model whose own template has no tool support; saved with the adapter's tokenizer.
+        tokenizer.chat_template = Path(cfg["model"]["chat_template"]).read_text()
+    # Before the model is loaded or a run is opened: a template that drops tool calls fails here, loudly.
+    tool_status = tooltemplate.preflight(
+        lambda msgs, tools: tokenizer.apply_chat_template(msgs, tools=tools, tokenize=False), dataset,
+        count_tokens=lambda text: len(tokenizer(text, add_special_tokens=False)["input_ids"]),
+        max_length=cfg["training"]["max_length"])
     model = AutoModelForCausalLM.from_pretrained(
         model_id, revision=revision, dtype=dtype, use_safetensors=True
     )
@@ -99,6 +109,9 @@ def run(config_path: str | Path) -> str:
         save_strategy="no",
         report_to=["mlflow"],
         dataloader_num_workers=0,
+        # Off by default: the loss then covers the whole sequence, tool results included, which teaches a
+        # model to write tool results. Turn it on for a model whose template TRL can mask (docs/training.md).
+        assistant_only_loss=bool(tr.get("assistant_only_loss", False)),
     )
 
     with mlflow.start_run(run_name=cfg.get("run_name")) as active:
@@ -106,6 +119,11 @@ def run(config_path: str | Path) -> str:
         data.log_dataset_identity(identity, context="training")
         mlflow.log_params(_flatten(cfg, "cfg."))
         mlflow.log_dict(cfg, "config/train.yaml")
+        mlflow.set_tags({
+            "mlops.chat_template.tools": tool_status,  # verified | not_applicable (no tool content in the data)
+            "mlops.chat_template.sha256": hashlib.sha256((tokenizer.chat_template or "").encode()).hexdigest(),
+            "mlops.train.assistant_only_loss": str(bool(tr.get("assistant_only_loss", False))).lower(),
+        })
 
         base = mlflow.create_external_model(
             name=model_name("base", model_id),

@@ -41,6 +41,31 @@ One JSON object per line with a `messages` list of `{role, content}` turns (TRL'
 conversational format). Track it with DVC first (`data/README.md`); the runner refuses an
 untracked path unless the config says `allow_untracked: true`, and then marks the run.
 
+## Tool-use data
+
+`mlops dataset split` writes `train.jsonl` in TRL's conversational format with tool turns: assistant
+messages carry `tool_calls`, results are `{"role": "tool", "name": ..., "content": ...}`, and `tools` is the
+tool list as a JSON string. TRL 1.17.1 passes all three to the tokenizer's chat template, so **the model's
+template decides whether any of it survives** (decision 31). Before the model is loaded the runner renders every
+tool-use example and refuses a template that loses the tool definitions, a call's name or arguments, a result or the
+answer, and data longer than `training.max_length`. Plain-text data is reported `not_applicable`, not `verified`
+(tag `mlops.chat_template.tools`).
+
+- **Template.** I checked two: Qwen2.5's carries tool support, and `HuggingFaceTB/SmolLM2-135M-Instruct`'s
+  does not. Check yours; the preflight does. SmolLM2 it drops the tools list and renders a call as an empty turn, silently. For such a model set
+  `model.chat_template: path/to/template.jinja`.
+- **Length.** The tools list is rendered into every example. With the abr server's nine tools a two-call
+  conversation is about 2,800 tokens. Set `training.max_length` above the longest example (the preflight tells
+  you); the example config's 1024 would cut off the answer.
+- **Loss.** By default the loss covers the whole sequence, tool results included, which teaches a model to write
+  tool results. `training.assistant_only_loss: true` limits it to the assistant's calls and answer, for templates TRL can
+  mask (TRL ships training templates for several families, listed in `trl/chat_templates/`; I ran only Qwen2.5's). Shown on two examples with a
+  random-weight Qwen2.5-style model: the labelled text was the two calls and the answer only.
+
+The wiring proof is `MLOPS_RUN_SLOW=1 uv run pytest tests/test_train_tools.py`: a two-example, two-step run on
+conversations built by `mlops dataset`, with `trl-internal-testing/tiny-Qwen2ForCausalLM-2.5`. It proves the wiring. It does
+not show that a model learns tool use, and its loss means nothing.
+
 ## Loading weights
 
 Base weights are loaded with `use_safetensors=True`, so a repository that ships only

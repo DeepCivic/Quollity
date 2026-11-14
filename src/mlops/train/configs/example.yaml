@@ -7,6 +7,7 @@ run_name: null                   # optional; also names the adapter LoggedModel
 model:
   id: Qwen/Qwen2.5-0.5B-Instruct # any HF causal LM with a chat template
   revision: main                 # pin to a commit SHA for a real experiment
+  # chat_template: path/to/template.jinja   # only for a model whose own template has no tool support (docs/training.md)
 
 dataset:
   path: data/sft/example/train.jsonl   # DVC-tracked; lines of {"messages": [...]}
@@ -26,6 +27,10 @@ training:
   seed: 0
   bf16: false                    # true on hardware that supports it
   logging_steps: 1
+  # Tool-use data renders the tools list into every example (~2,800 tokens for a two-call abr
+  # conversation): raise max_length above it, or the preflight refuses. assistant_only_loss: true
+  # keeps tool results out of the loss, for templates TRL can mask. See docs/training.md.
+  # assistant_only_loss: false
 
 device: cpu                      # cpu | cuda. GPU wheels: change the torch index in pyproject
 output_dir: runs/sft-example     # gitignored; adapter is copied to MLflow as the record
