@@ -25,7 +25,8 @@ def test_lock_constraints_pin_every_package(tmp_path: Path):
 def test_environment_record_matches_contract():
     spec = tools.load_spec("gleif")
     env = tools.environment(spec, [{"name": "lei_lookup"}])
-    assert env.server == spec.name and env.tools == ["lei_lookup"] and env.launch["pin"]["sha256"]
+    # a git pin records the full commit, a release pin its sha256: either way the record names exactly what ran
+    assert env.server == spec.name and env.tools == ["lei_lookup"] and len(env.launch["pin"]["commit"]) == 40
 
 
 def test_container_launch_is_one_podman_run_per_session(monkeypatch):

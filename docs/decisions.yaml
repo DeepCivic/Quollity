@@ -168,7 +168,7 @@ decisions:
 
   - id: 8
     title: First-milestone platform scope
-    status: accepted
+    status: superseded  # in part by 32: the gleif server (olgasafonova/gleif-mcp-server); the rest stands
     date: "2026-11-13"
     context: >-
       The review's first milestone is one base model, one controlled fine-tune, one
@@ -534,7 +534,7 @@ decisions:
 
   - id: 20
     title: MCP servers run as per-session podman containers on the host; ABS replaced by ausecon; four civic-lab servers added
-    status: accepted
+    status: superseded  # in part by 32: gleif's image pins every Python dependency; the rest stands
     date: "2026-11-14"
     supersedes: 10
     context: >-
@@ -898,7 +898,7 @@ decisions:
 
   - id: 30
     title: Cases and training conversations are built only from pinned tool results; a disagreement is held back
-    status: accepted
+    status: superseded  # in part by 32: the gleif reporting-exception disagreement was a server defect; the rest stands
     date: "2026-11-14"
     context: >-
       The dataset plan (steps 6 and 7) needs training conversations with real tool responses in
@@ -967,3 +967,61 @@ decisions:
         its assistant-only masking.
       - Make assistant_only_loss the default - not chosen; it changes every existing run, and not every template
         can be masked.
+
+  - id: 32
+    title: The gleif tools are served by civic-lab sanctions-au (GLEIF only), not the Go gleif-mcp-server
+    status: accepted
+    date: "2026-11-15"
+    context: >-
+      The live run on 2026-11-14 showed the pinned Go server olgasafonova/gleif-mcp-server v0.9.0 is wrong
+      for this project. get_reporting_exceptions requests /lei-records/{lei}/reporting-exceptions, which
+      GLEIF does not serve, so it answered not_found for all 25 no-parent LEIs in the plan, and its field
+      names do not match GLEIF's. validate_lei answered valid:false "LEI not found" for a well-formed,
+      never-issued LEI, so all 17 never-issued LEI frames were held back. civic-lab's notes also record
+      that it mis-decodes relationship fields, tries a 404ing ISIN path first and passes 8-character BICs
+      unchanged. DeepCivic's civic-lab now ships sanctions-au 0.2.0 (Apache-2.0), a Python rebuild of the
+      same twelve GLEIF tools with the same names and output keys, which fixes those defects
+      (mcp-servers/sanctions-au/docs/gleif-upstream-notes.md).
+    decision: >-
+      tools/mcp/gleif.yaml keeps the key `gleif` (observations, frames and calls.jsonl key on it) and runs
+      sanctions-au with SANCTIONS_ENABLE_GLEIF=1 and SANCTIONS_ENABLE_SCREENING=0, so it lists exactly the
+      twelve GLEIF tools. It pins civic-lab at 33080e0fc604bfc3e163b249b18e2b13ac737522 in its own checkout
+      (`civic-lab-sanctions`), so abr, ism, privacy and writing stay at b20d7f92 and the shared checkout
+      is not moved. The image is built from our Containerfile (tools/mcp/containers/sanctions-au.Containerfile)
+      on python:3.15-slim pinned by digest. It installs every package `--no-deps` at an exact version and
+      ends with `pip check`. The set is what upstream's own `pip install .` resolved on 2026-11-14 on that
+      base (mcp 2.3.0, httpx 0.28.1). The readers in register/calls.py change with it.
+      An LEI's form is judged by validate_lei's `format_valid` (decided offline), never by `valid`.
+      `valid` is false both for a never-issued LEI and for one GLEIF could not be asked about
+      (registry_checked false), so it cannot confirm "never issued". Absence is confirmed only by
+      lei_lookup's not_found, and a conversation is not built from a validator that says the registry
+      was not checked. A tool error is read as not_found only when its text begins with that code (the
+      SDK sends "Error executing tool <name>: not_found: ..."). network_error, timeout, rate_limited and
+      server_error stay unreadable. For ownership, only the ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT
+      exception is read, because the question is about the ultimate parent.
+    consequences: >-
+      This narrows decision 20's "dependencies inside an image are not pinned" for this one server: a
+      rebuild installs the same versions, though without hashes (versions only), so a re-uploaded
+      wheel at the same version would not be caught. The 6 build-backend packages (hatchling and what
+      it needs) are pinned too and stay in the image. On the 2026-11-14 snapshot and sample the 316 gleif
+      calls gave 0 transport errors and 0 disagreements. All 192 gleif frames are confirmed (62 cases, 130
+      conversations), against 150 (48 and 102) with the Go server: the 17 never-issued LEIs and the 25
+      no-parent exceptions now confirm. Decision 30's held-back reporting exception was the Go server's
+      wrong URL, not a register error. In all 25 exceptions the direct and ultimate reasons agreed, so
+      the ultimate-only rule changed no outcome in this run. The register states either fact under one
+      `reason`, so a register entity whose two exceptions differ would be held back. Tool descriptions
+      changed (tools/mcp/schemas/gleif.json), so training conversations built before this show a
+      different tools list. Observations written by the Go server keep their meaning, because its JSON
+      not_found is still read. The Go artefacts (tools/mcp/bin/gleif/, tools/mcp/containers/gleif.Containerfile,
+      the gitignored tools/mcp/vendor/gleif-patch/) are unused and kept until the owner decides.
+    reason_recorded: true
+    alternatives_considered:
+      - Patch the Go server locally - not chosen; four defects in someone else's code, each a recorded local
+        change to maintain against every upstream release, when a maintained rebuild of the same tools exists.
+      - Report the defects upstream and wait - not chosen as the fix; nothing would be confirmed in the
+        meantime, and the 42 held-back frames are the frames the dataset most needs (absence and no-parent).
+        Reporting upstream remains open to the owner.
+      - Turn screening on and add a `sanctions` server - not part of this; it changes the sanctions task from
+        "abstain" to "screen and report potential matches", which is the owner's decision.
+      - Build from upstream's Dockerfile as it is - not chosen; it resolves `mcp>=1.22` fresh on every build,
+        and mcp 1.x and 2.x send error text differently, which calls.py reads.

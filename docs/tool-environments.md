@@ -13,9 +13,9 @@ uv run mlops tools register           # store the tool list in MLflow's MCP regi
 
 `discover --write-schemas tools/mcp/schemas` also writes each server's tool definitions to
 `<key>.json`. Those files are what a training conversation shows the model (`mlops dataset split
---tools-dir`). The committed `abr.json` and `gleif.json` were written on 2026-11-14 without the container
-(gleif over stdio from the pinned binary, abr in-process from the pinned checkout); regenerate them from the
-real launch before a reported experiment.
+--tools-dir`). The committed `gleif.json` was written on 2026-11-15 from the real container launch
+(decision 32). `abr.json` was written on 2026-11-14 without the container (in-process from the pinned
+checkout); regenerate it from the real launch before a reported experiment.
 
 `register` is the step that makes "tool registry and schema revision" in the result
 contract real: the discovered tool definitions are stored under the spec's `name` and
@@ -34,10 +34,13 @@ starts from fresh server state, and nothing listens on a port.
   `localhost/mlops-mcp-<key>:<pin>-<recipe hash>`. The recipe hash covers the base image
   digest, build arguments and our own Containerfile, so changing any of them builds a
   new image. Base images are pinned by digest (`podman build --from`).
-- **Python dependencies inside an image are not pinned.** The upstream install steps
-  resolve version ranges at build time. The image id is recorded on every run
+- **Python dependencies inside an image are not pinned**, except gleif's. The upstream
+  install steps resolve version ranges at build time. The image id is recorded on every run
   (`launch.image_id` in the contract), and it is that id, not the spec, which identifies
-  what ran. A rebuild can produce a different id from the same spec.
+  what ran. A rebuild can produce a different id from the same spec. gleif is the exception
+  (decision 32): `tools/mcp/containers/sanctions-au.Containerfile` installs every package
+  `--no-deps` at an exact version and runs `pip check`, because `calls.py` reads error text that
+  differs between mcp 1.x and 2.x. Versions are pinned, hashes are not.
 - **Network.** The three live servers have network access. The three offline servers run
   with `--network none`.
 - **From VSCodium's terminal** (a Flatpak), the sandbox's own podman cannot start, so the
@@ -48,14 +51,21 @@ starts from fresh server state, and nothing listens on a port.
 
 | Key | Upstream | Pin | Network | Needs |
 | :--- | :--- | :--- | :--- | :--- |
-| `gleif` | [olgasafonova/gleif-mcp-server](https://github.com/olgasafonova/gleif-mcp-server) (Go, MIT) | release `v0.9.0`, linux-amd64 `.mcpb` sha256 `608c29f1…` | live, `api.gleif.org` | nothing |
+| `gleif` | civic-lab `mcp-servers/sanctions-au` 0.2.0, GLEIF tools only (Apache-2.0) | commit `33080e0f…`, own checkout | live, `api.gleif.org` | nothing |
 | `ausecon` | [AnthonyPuggs/ausecon-mcp-server](https://github.com/AnthonyPuggs/ausecon-mcp-server) (Python, MIT) | `v1.18.0`, commit `0b2d925b…` | live, ABS, RBA and APRA | nothing |
 | `abr` | [DeepCivic/civic-lab](https://github.com/DeepCivic/civic-lab) `mcp-servers/abr-au` (Apache-2.0) | commit `b20d7f92…` | live, `abr.business.gov.au` | the `abr_guid` podman secret |
 | `writing` | civic-lab `mcp-servers/writing-au` (Apache-2.0) | commit `b20d7f92…` | none | nothing |
 | `privacy` | civic-lab `mcp-servers/privacy-review-au` (Apache-2.0) | commit `b20d7f92…` | none | the fixture workspace at `/work` |
 | `ism` | civic-lab `mcp-servers/ism-requirements-au` (Apache-2.0) | commit `b20d7f92…` | none | the fixture workspace at `/work` |
 
-The four civic-lab servers share one checkout at `tools/mcp/vendor/civic-lab`.
+abr, writing, privacy and ism share one checkout at `tools/mcp/vendor/civic-lab`. gleif has its
+own, `tools/mcp/vendor/civic-lab-sanctions`, at a later commit. If they shared one, fetching two
+commits into it would leave the privacy and ism `/work` mounts at whichever was fetched last.
+Between the two commits only `mcp-servers/sanctions-au/` and the top-level README changed.
+
+gleif runs sanctions-au with `SANCTIONS_ENABLE_GLEIF=1` and `SANCTIONS_ENABLE_SCREENING=0`, so it
+lists exactly the twelve GLEIF tools under the names the Go server used. Turning screening on would
+change the sanctions task from "abstain" to "screen and report", and is the owner's decision.
 
 ### The ABR GUID
 
@@ -80,12 +90,17 @@ is pinned with the server. The servers refuse any path outside `/work`.
 
 Recorded so nobody rediscovers them. Each was seen in a sample run on 2026-11-14.
 
-- **gleif.** The v0.9.0 binary logs `version=0.7.0` at startup, while the bundle manifest
-  says 0.9.0. The pin is the checksum, not the self-reported string.
-- **gleif.** The tool's own example BIC, `DEUTDEFF`, finds nothing, while `DEUTDEFFXXX`
-  finds Deutsche Bank.
-- **gleif.** `get_relationships` for an entity with no parent of the requested type
-  returns "LEI record not found in GLEIF database", although the LEI exists.
+- **gleif (before 2026-11-15, the Go v0.9.0 server, replaced by decision 32).** It logged
+  `version=0.7.0`; its example BIC `DEUTDEFF` found nothing; `get_reporting_exceptions` asked a
+  path GLEIF does not serve; `validate_lei` called a never-issued LEI invalid. The sanctions-au
+  notes say the BIC and relationship-field defects are fixed. The two that mattered here
+  (exceptions, never-issued LEIs) were checked live on 2026-11-15; the BIC one was not.
+- **gleif.** `get_relationships` for an entity with no parent of the requested type is
+  still `not_found`: GLEIF itself answers 404. sanctions-au's message now says so and points
+  to `get_reporting_exceptions`. Errors come back as plain text, `Error executing tool <name>:
+  <code>: <message>`, and only the `not_found` code means "no such record".
+- **gleif.** `get_reporting_exceptions` returns the direct-parent and ultimate-parent exceptions
+  as separate entries. `calls.py` reads the ultimate one only.
 - **ausecon.** Upstream's Dockerfile installs with `uv tool install`, which ignores its
   `uv.lock`.
 - **ausecon.** The server prints a FastMCP banner on stderr, which is harmless.
