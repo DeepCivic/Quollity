@@ -396,6 +396,11 @@ def _cmd_discover(a: argparse.Namespace) -> int:
     for spec in load_specs(a.keys):
         tools = discover(spec)
         print(f"{spec.key}: {spec.name} {spec.version}  digest {schema_digest(tools)[:16]}  {len(tools)} tools")
+        if a.write_schemas:
+            # The tool definitions a training conversation shows the model (`mlops dataset split --tools-dir`).
+            out = Path(a.write_schemas)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / f"{spec.key}.json").write_text(json.dumps(sorted(tools, key=lambda t: t["name"]), indent=2, sort_keys=True) + "\n")
         for t in tools:
             print(f"  {t['name']}: {(t.get('description') or '').splitlines()[0][:90]}")
     return 0
@@ -421,6 +426,8 @@ def register_cli(subparsers: argparse._SubParsersAction, name: str) -> None:
     ):
         q = sub.add_parser(cmd, help=help_)
         q.add_argument("keys", nargs="*", help="server keys (default: all in tools/mcp/)")
+        if cmd == "discover":
+            q.add_argument("--write-schemas", metavar="DIR", help="also write each server's tool definitions to DIR/<key>.json")
         q.set_defaults(func=fn)
 
 

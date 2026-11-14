@@ -11,6 +11,12 @@ uv run mlops tools discover           # launch each server and list its tools
 uv run mlops tools register           # store the tool list in MLflow's MCP registry
 ```
 
+`discover --write-schemas tools/mcp/schemas` also writes each server's tool definitions to
+`<key>.json`. Those files are what a training conversation shows the model (`mlops dataset split
+--tools-dir`). The committed `abr.json` and `gleif.json` were written on 2026-11-14 without the container
+(gleif over stdio from the pinned binary, abr in-process from the pinned checkout); regenerate them from the
+real launch before a reported experiment.
+
 `register` is the step that makes "tool registry and schema revision" in the result
 contract real: the discovered tool definitions are stored under the spec's `name` and
 `version` with a `mlops.schema_digest` tag (sha256 over the definitions). Registering the

@@ -1,0 +1,383 @@
+[
+  {
+    "annotations": null,
+    "description": "Optional: build a local index of the ABN Bulk Extract, for offline lookups, bulk joins, and use\n    without an ABR_GUID. Not needed otherwise. Call first without start to get the plan (download about\n    1 GB; the full register is about 7 GB, active ABNs in one state can be under 1 GB). Call again with\n    start=true to build in the background, and check register_status for progress. The current index,\n    if any, keeps working until the new one replaces it.",
+    "input_schema": {
+      "properties": {
+        "active_only": {
+          "default": false,
+          "description": "Keep only active ABNs (about 45% of records)",
+          "title": "Active Only",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Rebuild even if the index is already current",
+          "title": "Force",
+          "type": "boolean"
+        },
+        "name_search": {
+          "default": true,
+          "description": "Build the full-text name index for word and prefix search (about 10% more space)",
+          "title": "Name Search",
+          "type": "boolean"
+        },
+        "name_types": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name types to keep (MN, LGL, BN, TRD, OTN, DGR). Default: all. Dropping TRD (legacy) saves space",
+          "title": "Name Types"
+        },
+        "source_dir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Build from bulk extract zips or XML already on disk instead of downloading",
+          "title": "Source Dir"
+        },
+        "start": {
+          "default": false,
+          "description": "false: return the plan (download, estimated size, free disk). true: start the build in the background",
+          "title": "Start",
+          "type": "boolean"
+        },
+        "states": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Keep only these states, e.g. ['VIC']. Default: all",
+          "title": "States"
+        }
+      },
+      "title": "build_indexArguments",
+      "type": "object"
+    },
+    "name": "build_index",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "build_indexDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Code tables: ABN status, GST status, name types, states, and the entity\n    type codes present in the local index (with record counts).",
+    "input_schema": {
+      "properties": {},
+      "title": "explain_codesArguments",
+      "type": "object"
+    },
+    "name": "explain_codes",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "explain_codesDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Get the ABR record for one ABN.\n\n    Returns status (ACT/CAN) and date, entity name and type, ACN, GST\n    registration, DGR endorsement, registered business names, legacy trading\n    names, and main business state/postcode, with provenance. An invalid ABN\n    is reported as such without a lookup. A miss on the local index says\n    whether the index is complete and as at what date.\n    ",
+    "input_schema": {
+      "properties": {
+        "abn": {
+          "description": "ABN in any format.",
+          "title": "Abn",
+          "type": "string"
+        },
+        "source": {
+          "default": "auto",
+          "description": "auto: local bulk-extract index, falling back to the live web service on a miss (if ABR_GUID is set); local: offline index only; web: live ABN Lookup only.",
+          "enum": [
+            "auto",
+            "local",
+            "web"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "abn"
+      ],
+      "title": "lookup_abnArguments",
+      "type": "object"
+    },
+    "name": "lookup_abn",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "lookup_abnDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Validate and look up many ABNs at once, for joining a dataset to the ABR.\n\n    One compact row per input (in input order): validity, found, entity name,\n    status, entity type, state, postcode, ACN, GST. Use this rather than many\n    lookup_abn calls when reconciling a list (suppliers, grant recipients).\n    ",
+    "input_schema": {
+      "properties": {
+        "abns": {
+          "description": "ABNs in any format (up to 1000 local, 25 web).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Abns",
+          "type": "array"
+        },
+        "source": {
+          "default": "local",
+          "description": "local (default) or web; auto picks local if built.",
+          "enum": [
+            "auto",
+            "local",
+            "web"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "abns"
+      ],
+      "title": "lookup_abnsArguments",
+      "type": "object"
+    },
+    "name": "lookup_abns",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "lookup_abnsDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Find the ABN record(s) for a company's ACN (ASIC number).",
+    "input_schema": {
+      "properties": {
+        "acn": {
+          "description": "ACN in any format.",
+          "title": "Acn",
+          "type": "string"
+        },
+        "source": {
+          "default": "auto",
+          "description": "auto: local bulk-extract index, falling back to the live web service on a miss (if ABR_GUID is set); local: offline index only; web: live ABN Lookup only.",
+          "enum": [
+            "auto",
+            "local",
+            "web"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "acn"
+      ],
+      "title": "lookup_acnArguments",
+      "type": "object"
+    },
+    "name": "lookup_acn",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "lookup_acnDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Report which ABR backends are available, the extract date and age,\n    completeness, the local index's scope and record counts, the progress of\n    any index build, and the data licence/attribution.",
+    "input_schema": {
+      "properties": {},
+      "title": "register_statusArguments",
+      "type": "object"
+    },
+    "name": "register_status",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "register_statusDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Search ABR names and return candidate ABNs, one result per ABN.\n\n    Each result says how it matched (exact_name / all_tokens) and which names\n    matched. Results are candidates, not identity: confirm with lookup_abn\n    before relying on one.\n    ",
+    "input_schema": {
+      "properties": {
+        "active_only": {
+          "default": false,
+          "description": "Only ABNs with status ACT.",
+          "title": "Active Only",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "mode": {
+          "default": "auto",
+          "description": "exact: same normalised name (legal-form words like PTY LTD and a leading 'THE' ignored); tokens: all words present as prefixes; auto: exact first, then tokens.",
+          "enum": [
+            "auto",
+            "exact",
+            "tokens"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "name": {
+          "description": "Entity, business or trading name to search for.",
+          "title": "Name",
+          "type": "string"
+        },
+        "name_types": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name types to search: MN, LGL, BN, OTN, DGR (default), or include TRD for legacy trading names, which the ABR recommends avoiding.",
+          "title": "Name Types"
+        },
+        "postcode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filter by main business postcode.",
+          "title": "Postcode"
+        },
+        "source": {
+          "default": "auto",
+          "description": "auto: local bulk-extract index, falling back to the live web service on a miss (if ABR_GUID is set); local: offline index only; web: live ABN Lookup only.",
+          "enum": [
+            "auto",
+            "local",
+            "web"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filter by main business state, e.g. 'NSW'.",
+          "title": "State"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "search_namesArguments",
+      "type": "object"
+    },
+    "name": "search_names",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "search_namesDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Check an ABN's format and checksum offline (no lookup).\n\n    Normalises spacing, punctuation and spreadsheet float damage (e.g.\n    '51824753556.0'), then applies the ATO check-digit rule. Returns the\n    11-digit key to join on, a display format, and a reason when invalid\n    (too_few_digits, too_many_digits, checksum_failed, ...). Notes flag likely\n    mix-ups such as an ACN passed as an ABN.\n    ",
+    "input_schema": {
+      "properties": {
+        "abn": {
+          "description": "ABN in any format, e.g. '51 824 753 556' or 'ABN: 51-824-753-556'.",
+          "title": "Abn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "abn"
+      ],
+      "title": "validate_abnArguments",
+      "type": "object"
+    },
+    "name": "validate_abn",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "validate_abnDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Check an ACN/ARBN's format and checksum offline (no lookup).\n\n    If digits look lost to a spreadsheet (fewer than 9), the zero-padded\n    candidate is reported, never silently assumed. An ABN passed by mistake is\n    noted, with the ACN it embeds when it has one.\n    ",
+    "input_schema": {
+      "properties": {
+        "acn": {
+          "description": "ACN or ARBN in any format, e.g. '004 085 616'.",
+          "title": "Acn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "acn"
+      ],
+      "title": "validate_acnArguments",
+      "type": "object"
+    },
+    "name": "validate_acn",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "validate_acnDictOutput",
+      "type": "object"
+    },
+    "title": null
+  }
+]

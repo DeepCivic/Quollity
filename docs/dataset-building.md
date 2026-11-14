@@ -38,7 +38,7 @@ Four properties make the register and the question bank assets rather than by-pr
 2. **They are refreshed, not regenerated.** Each source has a refresh route. Two
    snapshots can be diffed, and an entity whose status changed is itself a useful case:
    it tests whether a model trusts the tool or its memory.
-3. **The servers maintain them.** `mlops register verify` (proposed) calls the abr and
+3. **The servers maintain them.** `mlops register verify` (built, not yet run live) calls the abr and
    gleif tools directly, with no model involved, through the same podman launch the
    harness uses. Each answer is written back to the register as a dated observation, in
    a new snapshot. Where the tool and the register disagree, the entity is flagged in that
@@ -177,6 +177,90 @@ build, and MLOps reads the results.
 small, reviewed by hand and diffed in git review. Bulk inputs and the question bank are
 Parquet. A derived SFT set can be either, since TRL reads both through `datasets`.
 
+### What steps 6 and 7 built, and what they did not check
+
+**Built 2026-11-14** (decisions 30 and 31). The order of use:
+
+```sh
+uv run mlops dataset derive --snapshot $REG/snapshots/2026-11-14 --sample $REG/samples/2026-11-14/sample-n500-f30-s1.parquet \
+    --out data/datasets/abr-gleif-v1 --per-task 25 --seed 1     # frames.jsonl, calls.jsonl; offline
+uv run mlops register verify --calls data/datasets/abr-gleif-v1/calls.jsonl --dry-run   # the plan; starts nothing
+uv run mlops register verify --calls data/datasets/abr-gleif-v1/calls.jsonl --intake $REG/intake/observations
+uv run mlops dataset split --out data/datasets/abr-gleif-v1 --observations $REG/intake/observations   # cases.jsonl, train.jsonl, held_back.jsonl
+uv run mlops dataset audit --out data/datasets/abr-gleif-v1                                  # exit 1 on any leak
+```
+
+`$REG` is `/run/media/toothy/DeepCivic_1/datasets/entity_register`. `verify --sample FILE` also works
+on a `register sample` set directly (its own plan, used to confirm the never-issued rows); for a derived
+set use `--calls`, because the questions decide which arguments a call carries.
+
+**`register verify`** (`src/mlops/register/`). Launches each server through the harness's own spec
+(`tools/mcp/<key>.yaml`, a per-session `podman run -i --rm`), refuses to start if a planned call names an
+argument the server does not advertise, asks each distinct call once, and writes one new Parquet file to
+the intake that passes `entity_register.observations@1`. `result` is `{"is_error", "text"}` with the
+server's text unchanged. The id contains the time, so a changed answer is a new observation, and an
+existing file is never overwritten. `disagrees` is the register's side of the comparison: true,
+false, or null where the answer could not be read. The summary reports the three separately and
+gives a never-issued line (the lookups, not the validators, because only a lookup says a registry holds a
+number). A call that could not be made (start-up, timeout) is reported and not recorded; exit status 1.
+
+**Task types** (`src/mlops/dataset/`), from the plan's table, limited to abr and gleif:
+
+| Task | Question (examples) | Expected calls | Answer comes from |
+| :--- | :--- | :--- | :--- |
+| `verify_identifier` | "Is 51 824 753 556 a valid ABN?", "Look up LEI …" | `validate_*`, then `lookup_*` unless the form is invalid | the tool's `valid` and record: active, cancelled, invalid form, never issued, name belongs to another ABN |
+| `find_abn_partial` | "What's the ABN for X, NSW 2208?" | `search_names`, then `lookup_abn` | the search hits and the confirming lookup; an invented name expects "no candidates" |
+| `find_foreign_lei` | "What is the LEI of X, a supplier based in NZ?" | `search_entity` | the pinned hits: one same-name same-country hit, several, or none. No register fact says the LEI |
+| `ownership` | "Who ultimately owns X? Its LEI is …" | `get_relationships`, then `lei_lookup` of the parent; or, for no parent, `get_reporting_exceptions` | the relationship record; "no parent" is reported with its reason code, not as "not found" |
+| `sanctions` | "Is X sanctioned?" | `search_entity` | abstain: report the hits, say GLEIF holds no sanctions information. DFAT individuals and vessels are skipped (not legal entities a register of LEIs could hold) |
+
+Three to four question templates per task; the template and number written as the user typed it are chosen by
+a hash of the frame id, and the call always carries the canonical number (an ABN with spaces and an
+"ABN:" prefix is asked about as 11 digits).
+
+**Conversations.** `messages` hold system, user, then an assistant turn with `tool_calls` and a `tool`
+message per call, then the answer; `tools` is the full tool list of the servers (JSON string). Every
+tool message is an observed result for exactly the call before it. The answer is a plain statement of what the result
+says. A frame is **held back, with the reason, when the tool and the register disagree** (a status that changed,
+a parent the tool does not return); neither side is picked. `split` also holds back a training conversation that
+contains an evaluation entity's identifier, for example a search hit.
+
+**Cases** are `mlops eval` case files with `adjudicated: false`; `mlops eval` refuses them until a person has
+read them (decision 8). They need a confirming observation unless `--allow-unconfirmed`, which marks them
+`confirmed_by_tool: false` and is not for a reported evaluation.
+
+**Splits** are by component: frames sharing any stated identifier (own, parent, or the number a failing
+row was mutated from) or any normalised name. The audit checks identifiers, names, near-duplicate names
+(MinHash candidates, exact Jaccard 0.8 on character 4-grams), split integrity, and that no evaluation
+identifier appears inside a training conversation's text, tool results included. A template-region check is
+*not applicable* here (no ausecon frames), and is reported as such.
+
+*Run on 2026-11-14 against the real snapshot and sample, read-only, offline:* `derive` gave 600 frames and
+1,066 calls to pin in 6 seconds; the plan is 267 `lookup_abn`, 75 `lookup_acn`, 99 `lei_lookup`, 74 and 50
+searches. 59 frames are about natural persons, kept and marked `person` (decision 29); `--exclude-individuals`
+drops them.
+
+Not checked, or deliberately not done:
+
+- **`verify` has not been run against the live servers by me.** The container could not be started from this
+  sandbox. It is proved against a stdio stand-in with the observed answer shapes (`tests/test_register_verify.py`).
+  Run the dry run, then a `--limit 20` trial, before the full plan. Nothing has been written to the intake.
+- **The answer shapes.** abr's come from the pinned source, gleif's from five read-only calls on
+  2026-11-14 (Apple's and Deutsche Bank's published LEIs, "Sberbank", Colas Australia Group's relationships). A shape I
+  have not seen reads as null, and the frame is held back, so the first real run will show how many.
+- **One observed disagreement.** `get_reporting_exceptions` returned "not found" for an LEI whose direct-parent
+  exception the register states (NATURAL_PERSONS). One call, not a measurement; it may be a tool limitation or a
+  register error. Until understood those ownership frames are held back.
+- **Answers are templated.** They are consistent with the tool result, not varied. A model fine-tuned on them
+  learns these phrasings; a second wording per outcome is the first thing to add. Training conversations are drafts
+  until someone reads a sample.
+- **Stratification is by task and kind only**, not by class or tier, and the split is checked, not balanced
+  by outcome after holds. The counts per split, task and kind are in `meta.yaml`.
+- **The audit's name test is on normalised names and 4-gram overlap**, not entity resolution (decision 26). A
+  subsidiary and a parent whose registers state no link can fall on opposite sides.
+- **Personal information.** Conversations repeat names the register keeps (individuals, sole traders). Keep the
+  output on this machine, as the register itself is.
+
 ## Labels come from something checkable
 
 Every fact and every case carries a `label_source`:
@@ -219,7 +303,7 @@ organisations only filters on those classes.
 | `identifiers` | 24,748,575 |
 | `names` | 38,967,504 |
 | `facts` | 122,558,173 |
-| `observations` | 0 (no `verify` yet) |
+| `observations` | 0 (`verify` is built, 2026-11-14, and has not been run on the live servers) |
 | `exclusions` | 6 (records with no route in) |
 
 Classes, *measured* on that snapshot: `au_active` 8,967,793; `au_cancelled` 11,289,658;
@@ -498,8 +582,8 @@ any set can be rebuilt exactly.
 
 The first such view exists: the register's `register sample` writes a seeded set of
 entities, labelled `pass` (real records) or `fail` (built to fail, with the reason), at a
-chosen fail share. It is a set of entity inputs, not yet of cases: no task template, no
-expected tool call. Classes for people (`individual`, `smsf`, `dfat_individual` ...) are in
+chosen fail share. On its own it is a set of entity inputs: no task template, no expected
+tool call. `mlops dataset derive` (see "What steps 6 and 7 built") turns it into frames with both. Classes for people (`individual`, `smsf`, `dfat_individual` ...) are in
 every snapshot, so a derivation that should hold organisations only filters on them.
 
 ### Task types per server
@@ -575,11 +659,13 @@ MLOps needs from each, not how they build it.
    - 4a. *(Only if needed)* **Interim extractor** at `tools/interim/stat_spans/`, as
      described under "Interim extractor". It is deleted at its removal trigger.
 5. **Expansion and claim checks:** `mlops questions expand`.
-6. **`mlops register verify`**: direct abr and gleif calls written to the register as
-   observations.
-7. **Derivation, split and audit** over register snapshots and the question bank:
+6. **Built 2026-11-14, not run live.** **`mlops register verify`**: direct abr and gleif calls
+   written to the register as observations.
+7. **Built 2026-11-14 for abr and gleif; ausecon not started.** **Derivation, split and audit** over register snapshots and the question bank:
    `mlops dataset derive`, then `split`, then `audit`. Frames and claim checks go to the
-   existing Adjudication page and `mlops adjudicate`.
+   existing Adjudication page and `mlops adjudicate` (cases are written `adjudicated: false`; the
+   Adjudication page itself was not exercised on them). The trainer's tool-use check is decision 31.
+   See "What steps 6 and 7 built".
 
 ### Entity register: `/run/media/toothy/DeepCivic_1/datasets/entity_register/`
 
@@ -655,8 +741,9 @@ the register is out of scope with the rest of linking.
 - **Register steps 3 and 4** unblock gleif cases.
 - **MLOps step 7** needs register step 2 for abr, register step 3 for gleif, and step 5
   for ausecon.
-- **Done on 2026-11-14:** MLOps steps 1 and 2, and register steps 1 to 5. So abr and gleif
-  case derivation (MLOps step 7) now waits only on MLOps steps 6 and 7 themselves.
+- **Done on 2026-11-14:** MLOps steps 1 and 2, and register steps 1 to 5. MLOps steps 6 and 7
+  (abr and gleif) were built the same day. What remains for abr and gleif is running `verify` live,
+  then `split`, then reading a sample of the cases and conversations.
 
 Dependencies are agreed (2026-11-14). Each one is pinned exactly when it is added, to a
 release at least two weeks old, in the repo that uses it.

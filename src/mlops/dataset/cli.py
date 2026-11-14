@@ -1,0 +1,95 @@
+"""`mlops dataset derive | split | audit`: register snapshot -> frames -> cases and training conversations.
+
+    mlops dataset derive --snapshot SNAP --sample SAMPLE.parquet --out data/datasets/NAME   # frames.jsonl, calls.jsonl
+    mlops register verify --calls data/datasets/NAME/calls.jsonl --intake INTAKE            # pin real tool answers
+    mlops dataset split  --out data/datasets/NAME --observations INTAKE                     # cases.jsonl, train.jsonl
+    mlops dataset audit  --out data/datasets/NAME                                           # exit 1 on any leak
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from mlops.dataset import audit as A
+from mlops.dataset import build as B
+from mlops.dataset import frames as F
+from mlops.dataset import split as S
+
+
+def _derive(a: argparse.Namespace) -> int:
+    out = Path(a.out)
+    snap = F.Snapshot(a.snapshot)
+    try:
+        frames = F.derive(snap, a.sample, a.per_task, a.seed, a.exclude_individuals)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "frames.jsonl").write_text("".join(json.dumps(f, ensure_ascii=False, sort_keys=True) + "\n" for f in frames))
+    reqs = {json.dumps([r["server"], r["tool"], r["arguments"], r["entity_id"], r["expect"]], sort_keys=True): r
+            for f in frames for r in f["calls"]}
+    (out / "calls.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for _, r in sorted(reqs.items())))
+    (out / "derive.json").write_text(json.dumps({"snapshot": snap.id, "sample": str(a.sample), "per_task": a.per_task, "seed": a.seed,
+                                                 "templates_version": F.TEMPLATES_VERSION, "exclude_individuals": a.exclude_individuals}, indent=1) + "\n")
+    by: dict[str, int] = {}
+    for f in frames:
+        by[f"{f['task']}/{f['kind']}"] = by.get(f"{f['task']}/{f['kind']}", 0) + 1
+    print(f"{len(frames)} frames, {len(reqs)} calls to pin, snapshot {snap.id}")
+    for k, n in sorted(by.items()):
+        print(f"  {k}: {n}")
+    print(f"next: mlops register verify --calls {out / 'calls.jsonl'} --intake <register>/intake/observations")
+    return 0
+
+
+def _split(a: argparse.Namespace) -> int:
+    out = Path(a.out)
+    frames = [json.loads(line) for line in (out / "frames.jsonl").read_text().splitlines() if line.strip()]
+    obs = B.Observations.load(a.observations)
+    split = S.assign(frames, a.eval_fraction, a.seed)
+    result = S.emit(frames, split, obs, a.tools_dir, a.allow_unconfirmed)
+    meta = S.write(out, frames, split, result, obs, a.tools_dir, a.eval_fraction, a.seed, a.allow_unconfirmed)
+    print(f"{meta['frames']} frames: {meta['cases']} cases ({meta['cases_confirmed_by_tool']} confirmed by a tool run), "
+          f"{meta['train_conversations']} training conversations, {len(result['held'])} held back")
+    for reason, n in sorted(meta["held_back"].items(), key=lambda kv: -kv[1]):
+        print(f"  held back {n:>4}: {reason}")
+    if not len(obs):
+        print("no observations were given: no conversation can be built and no case is confirmed", file=sys.stderr)
+    return 0
+
+
+def _audit(a: argparse.Namespace) -> int:
+    checks = A.audit(Path(a.out))
+    for c in checks:
+        print(f"{c.status.upper():5} {c.name}: {c.detail}")
+    return 1 if any(c.status == "fail" for c in checks) else 0
+
+
+def register_cli(subparsers: argparse._SubParsersAction, name: str) -> None:
+    p = subparsers.add_parser(name, help="derive cases and training conversations from a register snapshot")
+    sub = p.add_subparsers(dest="dataset_command", required=True)
+
+    d = sub.add_parser("derive", help="frames and the calls to pin, from a snapshot and a `register sample` set")
+    d.add_argument("--snapshot", required=True, help="a register snapshot directory (see `mlops ingest check`)")
+    d.add_argument("--sample", help="a `register sample` Parquet file (its .json sits beside it)")
+    d.add_argument("--out", required=True)
+    d.add_argument("--per-task", type=int, default=25, help="entities drawn from the snapshot for each snapshot-based task")
+    d.add_argument("--seed", type=int, default=0)
+    d.add_argument("--exclude-individuals", action="store_true", help="drop frames about natural persons (the register keeps them; this set may not need to)")
+    d.set_defaults(func=_derive)
+
+    s = sub.add_parser("split", help="assign splits by family; write cases.jsonl and train.jsonl from pinned tool results")
+    s.add_argument("--out", required=True, help="the directory `derive` wrote")
+    s.add_argument("--observations", help="the register's intake/observations/ directory (or one Parquet file)")
+    s.add_argument("--tools-dir", default="tools/mcp/schemas", help="discovered tool schemas shown to the model")
+    s.add_argument("--eval-fraction", type=float, default=0.3)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--allow-unconfirmed", action="store_true",
+                   help="also emit eval cases no tool run has confirmed (marked confirmed_by_tool: false). Not for a reported evaluation.")
+    s.set_defaults(func=_split)
+
+    t = sub.add_parser("audit", help="fail if any identifier, name or near-duplicate crosses train and eval")
+    t.add_argument("--out", required=True)
+    t.set_defaults(func=_audit)

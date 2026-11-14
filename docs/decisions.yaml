@@ -895,3 +895,75 @@ decisions:
         removed the reason for the exclusion.
       - A switch for people in the build - not chosen; classes let each derived set choose
         without two kinds of snapshot.
+
+  - id: 30
+    title: Cases and training conversations are built only from pinned tool results; a disagreement is held back
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      The dataset plan (steps 6 and 7) needs training conversations with real tool responses in
+      them, and eval cases whose "never issued" rows are confirmed against the live registers. The
+      register holds what its extracts say; the servers say what the live registries say, and the two
+      can differ (a status that changed, an identifier the extract lacks).
+    decision: >-
+      `mlops register verify` calls the abr and gleif tools through the harness's own container launch
+      and adds one Parquet file to the register's append-only observations intake. A result is stored
+      as the envelope {"is_error", "text"}: the server's text unchanged. `observation_id` includes the
+      time, so a changed answer is a new observation. `disagrees` is computed by `register/calls.judge`
+      and is null where the answer could not be read; a transport failure is reported and not recorded.
+      `mlops dataset derive | split | audit` then build frames (task, question, expected calls, stated
+      identifiers), split them by family, and emit eval cases and training conversations. Every tool
+      message in a conversation is an observed result for exactly those arguments, and the final answer
+      is built from what the result says. A frame whose tool result contradicts the register is written
+      to held_back.jsonl with the reason; neither side is picked. An eval case needs a confirming
+      observation unless `--allow-unconfirmed`, and cases are written `adjudicated: false` (decision 8).
+    consequences: >-
+      The intake gains a `*.run.json` beside each file (what ran: image id, schema digest); the register's
+      build globs `*.parquet` and ignores it. On 2026-11-14 the pinned gleif binary answered
+      `get_reporting_exceptions` with "not found" for an LEI whose reporting exception the register states
+      (NATURAL_PERSONS), so ownership frames of that kind are held back until that is understood; this was
+      one read-only call, not a measurement. The gleif answer shapes were read from a few read-only calls and
+      the abr shapes from the pinned source; neither is a documented API, and `calls.py` answers null rather
+      than guess. `tools/mcp/schemas/{abr,gleif}.json` hold the tool definitions shown to a model:
+      gleif was listed over stdio from the pinned binary, abr in-process from the pinned checkout because the
+      container could not be started from this sandbox; `mlops tools discover --write-schemas` regenerates both
+      from the real launch.
+    reason_recorded: true
+    alternatives_considered:
+      - Replay answers from the register's own facts when the servers are unreachable - not chosen; a conversation
+        would then teach a model to read text no server wrote.
+      - Let the register win, or the tool win, on a disagreement - not chosen; either hides the finding the
+        owner most needs, and the held-back count is the evidence.
+      - Write observations into the register repo through its own code - not chosen; the intake is a contract
+        (`entity_register.observations@1`) and the register is not an MLOps concern.
+
+  - id: 31
+    title: The trainer refuses a chat template that drops tool use, or data it would truncate
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      Nothing in src/mlops/train/ mentioned tool calls. TRL passes a `tools` column and `tool_calls` and
+      `role: tool` messages to the tokenizer's chat template. Checked 2026-11-14: HuggingFaceTB/SmolLM2-135M-Instruct
+      (the smoke fixture's model) has a template with no tool support, so it drops the tools list and renders a
+      tool call as an empty assistant turn without an error, and the loss still looks healthy.
+    decision: >-
+      `train/tooltemplate.preflight` renders every tool-use example before the model is loaded and raises if the
+      tool definitions, a call's name and arguments, a tool result or the final answer are missing, or if the
+      rendered example is longer than `training.max_length` (TRL truncates the end, which is the answer). Config
+      gains `model.chat_template` (a Jinja file, for a model whose own template lacks tools) and
+      `training.assistant_only_loss` (default false, unchanged behaviour). The run tags
+      `mlops.chat_template.tools` (verified or not_applicable), `mlops.chat_template.sha256` and
+      `mlops.train.assistant_only_loss`. Training conversations store `tools` as a JSON string, which TRL accepts.
+    consequences: >-
+      Plain-text data is unaffected (reported not_applicable, not verified). With Qwen2.5's template, TRL 1.17.1
+      trains the calls and the answer and not the tool results when assistant_only_loss is true, shown on two
+      examples with a random-weight tiny model: a wiring proof, not evidence that a model learns tool use. A
+      two-call abr conversation renders to about 2,800 tokens, almost all of it the tools list, so
+      example.yaml's max_length of 1024 is far too small for tool data. The 135M smoke model cannot be used for
+      tool data without a template override.
+    reason_recorded: true
+    alternatives_considered:
+      - Render conversations to a text column ourselves - not chosen; it hides the template from TRL and loses
+        its assistant-only masking.
+      - Make assistant_only_loss the default - not chosen; it changes every existing run, and not every template
+        can be masked.
