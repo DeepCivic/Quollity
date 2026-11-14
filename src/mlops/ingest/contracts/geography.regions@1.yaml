@@ -1,0 +1,14 @@
+# ASGS regions with their parent, for place tagging and sibling expansion. parent_code is null
+# for Australia.
+name: geography.regions
+version: 1
+producer: geography
+keys: [asgs_level, code]
+columns:
+  asgs_edition: string
+  asgs_level: string
+  code: string
+  name: string
+  parent_level: string
+  parent_code: string
+  state_code: string

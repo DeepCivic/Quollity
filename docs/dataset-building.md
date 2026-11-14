@@ -1,7 +1,8 @@
 # Building the gleif, abr and ausecon datasets
 
-**Status: design, revised 2026-11-14 (decisions 22 and 23). One part is built: MLOps
-step 1, the Parquet ingestion layer (`src/mlops/ingest/`, 2026-11-14). Nothing else is.**
+**Status: design, revised 2026-11-14 (decisions 22 and 23). Two parts are built, both on
+2026-11-14: MLOps step 1, the Parquet ingestion layer (`src/mlops/ingest/`), and MLOps
+step 2, the contracts and the fixture corpus. Nothing else is.**
 Every other command below is a proposal. Counts marked *measured* were taken on 2026-11-14 with
 the query named next to them. Everything else is a plan or an estimate, and is labelled as
 one.
@@ -114,6 +115,51 @@ Not checked, or deliberately not done:
 - **No derivation step exists yet**, so "no derivation step accepts an input with no
   contract" is not enforced by anything.
 
+### What step 2 built, and what it did not check
+
+Fourteen contracts in `src/mlops/ingest/contracts/`, each `<name>@1.yaml`. They are the
+agreement the producers build against (decision 27). Check an output with
+`mlops ingest check <path> --contract <name>@1`.
+
+| Producer | Contracts |
+| :--- | :--- |
+| Entity register | `entity_register.entities`, `.classes`, `.identifiers`, `.names`, `.facts`, `.observations`, `.exclusions` |
+| Geography | `geography.regions`, `.census_values`, `.census_descriptors`, `.dataflows` |
+| Womblex | `womblex.stat_spans`, `.money_spans`, `.entity_links` |
+
+Three things in them differ from, or add to, the design text in this document:
+
+- **`entity_register.classes` is a seventh register table**, one row per entity and class.
+  A list column on `entities` was the alternative, and DuckDB and pyarrow name list items
+  differently, which an exact type comparison would trip on.
+- **Parents are rows in `identifiers`** with `role` of `direct_parent` or `ultimate_parent`.
+  The family key for splits is read from there.
+- **`observations.observed_at` is `timestamp[us, tz=UTC]`**; every other date is
+  `date32[day]`.
+
+The fixture corpus is `tests/fixtures/stat_corpus/`: three invented documents,
+`expected.yaml`, and a `judge` that takes an extractor's `stat_spans` table and lists what
+it missed and what it wrongly found. It requires the stated median income (with the place
+inherited from a heading), the A$ amount with its period and the "not inflation-adjusted"
+gap, and a real place, and it forbids two surnames that are ASGS names.
+
+Not checked, or deliberately not done:
+
+- **The register and geography contracts are written from this document, not from data.**
+  Neither repo exists yet. The first real output may show a column this design missed.
+- **The types DuckDB writes were not checked.** The contracts assume `VARCHAR` reads back as
+  `string`, `DATE` as `date32[day]`, `TIMESTAMPTZ` as `timestamp[us, tz=UTC]`, `BIGINT` as
+  `int64`, `INTEGER` as `int32`, `DOUBLE` as `double` and `BOOLEAN` as `bool`. No DuckDB was
+  available to confirm it.
+- **`womblex.money_spans@1` and `womblex.entity_links@1` were compared with Womblex's own
+  schema objects** (contract version 3.2) and matched. They were not checked against a
+  sidecar file on disk. `money_columns` has no contract: nothing in the plan reads it.
+- **`womblex.stat_spans@1` is a proposal to Womblex.** Nobody on the Womblex side has seen
+  it, and no extractor has been run against the corpus. Only the hand-built gold table has.
+- **The expected frames in `expected.yaml` are not judged by anything** until step 4 exists.
+- **Contracts cannot forbid a column.** "Never names" in `exclusions` is a rule for the
+  register; the contract only shows MLOps relies on no name column.
+
 **Contracts live with their consumer, in MLOps.** They describe what MLOps relies on, not
 what the producer promises. When a producer changes its output, the contract check fails
 loudly rather than a derivation step misreading columns. The producer's own schema version
@@ -153,8 +199,9 @@ consuming snapshots through the Parquet ingestion above, and running `verify`. T
 `register` commands named below belong to the register project, not to MLOps.
 
 **What MLOps needs the register to deliver:**
-- Snapshot tables as Parquet: `entities`, `identifiers`, `names`, `facts`,
-  `observations` and `exclusions`.
+- Snapshot tables as Parquet: `entities`, `classes`, `identifiers`, `names`, `facts`,
+  `observations` and `exclusions`, each conforming to its `entity_register.*@1` contract
+  in MLOps (`src/mlops/ingest/contracts/`).
 - A snapshot manifest giving the id, date, source versions and a hash per table.
 - A writable `observations` intake, so `verify` can add its results in a new snapshot.
 
@@ -633,7 +680,7 @@ MLOps needs from each, not how they build it.
    tiny Parquet inputs that test contract failure on a missing column and on a retyped
    column, and identity from a sidecar, from a manifest and from a hash, including a DVC
    repo outside this one.
-2. **Contracts** for `entity_register.*@1`, `geography.*@1` and `womblex.stat_spans@1`,
+2. **Built 2026-11-14.** **Contracts** for `entity_register.*@1`, `geography.*@1` and `womblex.stat_spans@1`,
    plus `money` and `entity_links`. They are written from the producers' design notes
    before anyone builds, so a contract is the agreement between the projects. This step
    also builds the three-document fixture corpus whose frames are known by construction.
@@ -740,7 +787,8 @@ release at least two weeks old, in the repo that uses it.
   many Australian LEIs carry an ABN rather than an ACN.
 - The ACECQA match rate counts matches against any ABR name of any status, including
   business names held by individuals. The organisation-only rate will be lower.
-- The limits of MLOps step 1, listed under "What step 1 built, and what it did not check".
+- The limits of MLOps steps 1 and 2, listed under "What step 1 built" and "What step 2
+  built".
   (`data.py`'s sidecar lookup for a DVC repo outside this one is now tested, with a
   `--no-scm` repo.)
 

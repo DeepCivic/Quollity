@@ -784,3 +784,41 @@ decisions:
     alternatives_considered:
       - Decision 25's reading (no fuzzy matching at all) - rejected by the owner.
       - Human QA of fuzzy results or of sanctions list content - rejected by the owner.
+
+  - id: 27
+    title: Version 1 contracts for the register, geography and Womblex spans; exact types, long tables, spans at feature grain
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      Decision 23 put consumer-side contracts in MLOps and left their content to MLOps
+      step 2. The contracts had to be written before the entity register, the geography
+      repo or Womblex's `stats` stage exist, so that each is built against an agreement
+      and not discovered afterwards. Three shapes had real alternatives.
+    decision: >-
+      Fourteen contracts are shipped in src/mlops/ingest/contracts/ at version 1. Class
+      membership is a long table, entity_register.classes, with no list column anywhere,
+      because the register is written by DuckDB and read by pyarrow, which name list items
+      differently, and types are compared exactly. Parent identifiers are rows in
+      identifiers with a role. womblex.stat_spans has one row per feature span (measure,
+      place, period, money, stated value and so on), grouped into a unit by unit_id;
+      frames are built in MLOps. The two contracts over existing Womblex sidecars list only
+      the columns MLOps uses and record Womblex's contract version, 3.2. A three-document
+      fixture corpus with a judge is the test both Womblex's stage and the interim
+      extractor must pass.
+    consequences: >-
+      The register delivers seven tables, one more than the design named. A producer that
+      writes a different Arrow type for the same data (large_string, timestamp[ns]) fails
+      the check and must cast. The register and geography contracts are written from the
+      design alone, so the first real output may force a version 2. The stat_spans contract
+      is a proposal until Womblex accepts it. DuckDB's Parquet types were assumed, not
+      checked.
+    reason_recorded: true
+    alternatives_considered:
+      - A list column of classes on entities - not chosen; the item name differs between
+        writers and would fail an exact type comparison for no real difference.
+      - Compare types loosely (string equals large_string) - not chosen; step 1 compares
+        exactly, and a loose rule needs a table of equivalences nobody has asked for.
+      - One stat_spans row per unit with a column per feature - not chosen; a unit can hold
+        several measures or places, and unmatched measure phrases must be kept as spans.
+      - Mirror every Womblex column in the sidecar contracts - not chosen; a contract states
+        what MLOps relies on, so an additive Womblex change should not fail it.

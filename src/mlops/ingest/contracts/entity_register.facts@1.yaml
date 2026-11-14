@@ -1,0 +1,15 @@
+# One stated fact per row (abr_status, lei_status, entity_type, state, postcode ...), each
+# with its provenance.
+name: entity_register.facts
+version: 1
+producer: entity_register
+keys: [entity_id, fact, source]
+columns:
+  entity_id: string
+  fact: string
+  value: string
+  effective_date: "date32[day]"
+  source: string
+  source_version: string
+  retrieved_at: "date32[day]"
+  label_source: string

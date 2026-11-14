@@ -1,0 +1,10 @@
+# What each DataPack column means, for the vocabulary snapshot.
+name: geography.census_descriptors
+version: 1
+producer: geography
+keys: [census_year, census_table, column_name]
+columns:
+  census_year: int32
+  census_table: string
+  column_name: string
+  description: string

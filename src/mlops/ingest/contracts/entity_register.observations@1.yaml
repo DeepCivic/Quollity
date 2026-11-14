@@ -1,0 +1,17 @@
+# Dated tool_run results from `mlops register verify`, kept as returned. arguments and result
+# are JSON text. entity_id is null for a search that names no entity. MLOps writes this
+# table's intake, so it is bound by this contract too.
+name: entity_register.observations
+version: 1
+producer: entity_register
+keys: [observation_id]
+columns:
+  observation_id: string
+  entity_id: string
+  server: string
+  tool: string
+  arguments: string
+  result: string
+  observed_at: "timestamp[us, tz=UTC]"
+  disagrees: bool
+  label_source: string

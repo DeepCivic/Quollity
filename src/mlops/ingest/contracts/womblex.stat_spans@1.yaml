@@ -1,0 +1,27 @@
+# One row per statistical feature span. Spans sharing source_hash and unit_id (a sentence or
+# table row) are framed together. feature is measure, place, period, money, stated_value,
+# transform, source, gap or forecast. norm is the normalised value in norm_scheme (a
+# vocabulary term, an ASGS code, an SDMX period, an ISO 4217 code) and is null when
+# unresolved. inherited marks context taken from a heading or the document. Not yet written by
+# Womblex; the interim extractor writes the same columns (decision 24).
+name: womblex.stat_spans
+version: 1
+producer: womblex
+keys: [source_hash, unit_id, feature, elem_order, char_start]
+columns:
+  source_hash: string
+  unit_id: string
+  heading_path: string
+  feature: string
+  elem_order: int32
+  char_start: int32
+  char_end: int32
+  text: string
+  norm: string
+  norm_scheme: string
+  value: "decimal128(38, 4)"
+  unit: string
+  inherited: bool
+  ambiguous: bool
+  confidence: float
+  vocab_version: string

@@ -5,6 +5,7 @@ A contract is a YAML file named `<name>@<version>.yaml`:
     name: womblex.stat_spans
     version: 1
     producer: womblex
+    producer_schema: "3.2"   # optional
     keys: [doc_id, span_id]
     columns:
       doc_id: string
@@ -39,6 +40,9 @@ class Contract:
     producer: str
     keys: tuple[str, ...]
     columns: dict[str, str]  # column -> Arrow type string
+    # The producer's own schema version when the contract was written, where it has one.
+    # Recorded, not checked: the contract fails on columns, not on a version number.
+    producer_schema: str | None = None
 
     @property
     def ref(self) -> str:
@@ -64,6 +68,7 @@ def _parse(path: Path) -> Contract:
             producer=str(doc["producer"]),
             keys=tuple(doc.get("keys") or ()),
             columns={str(k): str(v) for k, v in doc["columns"].items()},
+            producer_schema=str(doc["producer_schema"]) if doc.get("producer_schema") else None,
         )
     except (KeyError, AttributeError, TypeError, ValueError) as e:
         raise ContractError(f"{path}: malformed contract ({e!r})") from e

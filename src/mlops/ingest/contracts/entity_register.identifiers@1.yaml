@@ -1,0 +1,15 @@
+# Identifiers the source registers state. role is self, direct_parent or ultimate_parent; the
+# family key for splits is read from here.
+name: entity_register.identifiers
+version: 1
+producer: entity_register
+keys: [entity_id, scheme, value, role]
+columns:
+  entity_id: string
+  scheme: string
+  value: string
+  role: string
+  source: string
+  source_version: string
+  retrieved_at: "date32[day]"
+  label_source: string

@@ -1,0 +1,18 @@
+# The columns MLOps uses from *.money_spans.parquet (womblex/store/money_output.py).
+name: womblex.money_spans
+version: 1
+producer: womblex
+producer_schema: "3.2"  # womblex.contract_version when this was written
+keys: []
+columns:
+  source_hash: string
+  locus: string
+  elem_order: int32
+  char_start: int32
+  char_end: int32
+  text: string
+  value: "decimal128(38, 4)"
+  currency: string
+  multiplier: string
+  negative: bool
+  confidence: float

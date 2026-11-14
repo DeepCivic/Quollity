@@ -1,0 +1,30 @@
+# What an extractor must recover from the three documents, known by construction.
+# `spans` must each be found: same document, feature and text, plus any other field given.
+# `forbidden` must not be found. Anything else an extractor emits is not judged.
+# `frames` are what step 4 (`mlops questions frame`) must build; nothing judges them yet.
+documents:
+  - file: childcare-districts.md
+    spans:
+      # The place is in the heading, not the sentence, so it reaches the unit by inheritance.
+      - {feature: place, text: Belconnen, inherited: true}
+      - {feature: measure, text: Median income}
+      - {feature: stated_value, text: "$1,480/week", value: "1480"}
+    forbidden: []
+    frames:
+      - {kind: claim_check, measure: Median income, place: Belconnen, stated_value: "1480"}
+  - file: contract-values.md
+    spans:
+      - {feature: money, text: "A$250,000", value: "250000", norm: AUD}
+      - {feature: period, text: 2025-H1, norm: 2025-S1}
+      - {feature: gap, text: not inflation-adjusted}
+    forbidden: []
+    frames:
+      - {kind: restate, amount: "250000", currency: AUD, period: 2025-S1}
+  - file: committee-notes.md
+    spans:
+      - {feature: place, text: Forster}
+    # Grant and Young are ASGS names, and here they are surnames.
+    forbidden:
+      - {feature: place, text: Grant}
+      - {feature: place, text: Young}
+    frames: []

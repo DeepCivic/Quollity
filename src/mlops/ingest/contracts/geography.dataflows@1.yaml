@@ -1,0 +1,11 @@
+# The ABS dataflow list as snapshotted on a date.
+name: geography.dataflows
+version: 1
+producer: geography
+keys: [dataflow_id, snapshot_date]
+columns:
+  dataflow_id: string
+  name: string
+  agency_id: string
+  version: string
+  snapshot_date: "date32[day]"
