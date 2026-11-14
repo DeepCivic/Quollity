@@ -13,6 +13,9 @@ license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "dvc",
     "mlflow",
+    # Called directly by mlops.ingest (decision 23). Pinned at the version mlflow and
+    # datasets had already resolved to; agreed 2026-11-14.
+    "pyarrow==26.0.1",
 ]
 
 [project.optional-dependencies]

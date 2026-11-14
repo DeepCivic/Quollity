@@ -1,0 +1,10 @@
+# Class membership, one row per entity and class (au_active, lei_lapsed, sanctioned_dfat ...).
+# A long table, not a list column: DuckDB and pyarrow name list items differently, and types
+# are compared exactly.
+name: entity_register.classes
+version: 1
+producer: entity_register
+keys: [entity_id, class]
+columns:
+  entity_id: string
+  class: string

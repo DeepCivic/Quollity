@@ -24,5 +24,7 @@ uv run dvc pull data/<name>
   `{"messages": [{"role": ..., "content": ...}, ...]}` (TRL's conversational format).
 - `data/evalsets/<name>/` — evaluation cases (`cases.jsonl`) plus `meta.yaml` recording how
   they were produced and whether they have been adjudicated. Format in `docs/evaluation.md`.
+- `data/prompts/` — generation briefs for `mlops generate`. Small text, committed to git
+  directly rather than through DVC; see `data/prompts/README.md`.
 
 Fixtures used only to prove the tooling runs live under `tests/fixtures/`, not here.

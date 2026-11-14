@@ -15,6 +15,10 @@ pin:
   sha256: 608c29f17a3ef557d2b17bfdbb9ba89f64a2525e3cd2988965f0bd9100ad3e42  # pragma: allowlist secret -- release checksum, not a secret
   # The .mcpb is a zip of the Go binary plus manifest.json; only the binary is extracted.
   member: gleif-mcp-server
-command: tools/mcp/bin/gleif/gleif-mcp-server
-args: []
 env: {}
+# Runs in a host podman container per session (decision 20).
+container:
+  context: "{root}/tools/mcp/bin/gleif"
+  file: "{root}/tools/mcp/containers/gleif.Containerfile"
+  base: gcr.io/distroless/static-debian12@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d  # pragma: allowlist secret -- image digest, not a secret
+  network: true

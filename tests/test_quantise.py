@@ -38,6 +38,29 @@ def test_extract_flat_drops_top_dir_and_keeps_exec_bits(tmp_path: Path):
     assert os.access(tmp_path / "bin" / "llama-server", os.X_OK) and not os.access(tmp_path / "bin" / "libllama.so", os.X_OK)
 
 
+def test_extract_flat_keeps_soname_links_and_refuses_others(tmp_path: Path):
+    archive = tmp_path / "links.tar.gz"
+    with tarfile.open(archive, "w:gz") as t:
+        data = b"so"
+        info = tarfile.TarInfo("llama-b1/libllama.so.0.8.0")
+        info.size = len(data)
+        t.addfile(info, io.BytesIO(data))
+        link = tarfile.TarInfo("llama-b1/libllama.so.0")
+        link.type, link.linkname = tarfile.SYMTYPE, "libllama.so.0.8.0"
+        t.addfile(link)
+    llamacpp.extract_flat(archive, tmp_path / "bin")
+    assert (tmp_path / "bin" / "libllama.so.0").read_bytes() == b"so"
+    llamacpp.extract_flat(archive, tmp_path / "bin")  # re-extraction over an existing link
+
+    bad = tmp_path / "bad.tar.gz"
+    with tarfile.open(bad, "w:gz") as t:
+        link = tarfile.TarInfo("llama-b1/libllama.so.0")
+        link.type, link.linkname = tarfile.SYMTYPE, "../../etc/passwd"
+        t.addfile(link)
+    with pytest.raises(RuntimeError):
+        llamacpp.extract_flat(bad, tmp_path / "bin2")
+
+
 def test_extract_flat_refuses_escapes(tmp_path: Path):
     archive = _tar(tmp_path, {"llama-b1/../evil": b"x"})
     with pytest.raises(RuntimeError):
@@ -71,6 +94,27 @@ def test_server_command_turns_tool_calling_on():
     cmd = llamacpp.server_command(spec, Path("m.gguf"), port=9000, alias="x", threads=4)
     assert "--jinja" in cmd and "--alias" in cmd and cmd[cmd.index("--port") + 1] == "9000" and cmd[cmd.index("--threads") + 1] == "4"
     assert serve.env_lines(9000) == ["export LLAMACPP_BASE_URL=http://127.0.0.1:9000/v1", "export LLAMACPP_API_KEY=none"]  # pragma: allowlist secret -- the key is literally "none"; llama-server has no auth
+
+
+def test_converter_view_rewrites_v5_tokenizer_config_only(tmp_path: Path):
+    """transformers 5 writes extra_special_tokens as a list; the converter's 4.x needs it moved."""
+    import json
+
+    hf = tmp_path / "SmolModel"
+    hf.mkdir()
+    (hf / "model.safetensors").write_bytes(b"weights")
+    original = {"extra_special_tokens": ["<|im_start|>", "<|im_end|>"], "additional_special_tokens": ["<|im_end|>"], "eos_token": "<|im_end|>"}
+    (hf / "tokenizer_config.json").write_text(json.dumps(original))
+    stage = llamacpp.stage_for_converter(hf, tmp_path / "stage")
+    assert stage.name == "SmolModel" and (stage / "model.safetensors").is_symlink()
+    staged = json.loads((stage / "tokenizer_config.json").read_text())
+    assert "extra_special_tokens" not in staged and staged["additional_special_tokens"] == ["<|im_end|>", "<|im_start|>"]
+    assert staged["eos_token"] == "<|im_end|>"
+    assert json.loads((hf / "tokenizer_config.json").read_text()) == original  # the model directory is untouched
+    # a 4.x-style dict is left as it is
+    (hf / "tokenizer_config.json").write_text(json.dumps({"extra_special_tokens": {"image_token": "<img>"}}))
+    again = llamacpp.stage_for_converter(hf, tmp_path / "stage2")
+    assert (again / "tokenizer_config.json").is_symlink()
 
 
 @pytest.mark.skipif(os.environ.get("MLOPS_RUN_SLOW") != "1", reason="set MLOPS_RUN_SLOW=1; downloads llama.cpp and a 135M model")

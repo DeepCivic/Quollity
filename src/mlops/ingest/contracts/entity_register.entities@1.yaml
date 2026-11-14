@@ -1,0 +1,10 @@
+# One row per organisation. No individuals (the register's exclusion rules).
+name: entity_register.entities
+version: 1
+producer: entity_register
+keys: [entity_id]
+columns:
+  entity_id: string
+  display_name: string
+  country: string
+  synthetic: bool

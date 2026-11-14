@@ -12,7 +12,7 @@ uv run mlops quantise --model-path runs/merged/<name> --method Q4_K_M --out runs
 uv run mlops serve --model-id <quantised model id> --alias <name>-q8     # foreground
 # in another shell, with the two `export` lines `serve` printed:
 uv run mlops eval --model openai-api/llamacpp/<name>-q8 --mlflow-model-id <quantised model id> \
-    --dataset data/evalsets/<set> --servers gleif,abs
+    --dataset data/evalsets/<set> --servers gleif,ausecon
 uv run mlops compare <fp run id> <quantised run id> --attach
 ```
 
@@ -36,11 +36,20 @@ the quantised run is the "quality versus compression" evidence the review asks f
 
 `tools/llama.cpp/spec.yaml` names one release build: the Linux x64 CPU archive by sha256
 and the source commit that build was made from. `fetch` verifies the checksum before
-extracting and refuses archive members that would escape the directory. The converter
+extracting. It keeps the archive's library version links (`libllama.so.0` and the like),
+which the binaries load by, and refuses any member or link that would escape the
+directory. The converter
 (`convert_hf_to_gguf.py`) pins its own transformers 4.57 and torch 2.11, older than this
 repo's, so it runs from `tools/llama.cpp/env`, an interpreter built from its requirements
-file with the in-tree `gguf-py`; the model directory is passed as an argument and the
-interpreter runs with `-I`, so nothing is imported from it.
+file with the in-tree `gguf-py`. The interpreter runs with `-E -s`: the pinned checkout
+stays importable (the script needs its sibling `conversion/` package), while
+`PYTHONPATH`, user site-packages and the working directory do not.
+
+The converter reads a temporary view of the model directory, never the directory itself:
+every file is a link to the original except `tokenizer_config.json`. A tokenizer saved by
+this repo's transformers 5 lists its `extra_special_tokens`, which 4.57 cannot read, so in
+the view they are moved to `additional_special_tokens`, where 4.57 expects them. A model
+saved by transformers 4 passes through unchanged (decision 19).
 
 Methods documented in the spec: `Q8_0`, `Q6_K`, `Q5_K_M`, `Q4_K_M`, `Q4_0`, `IQ4_NL`,
 `Q3_K_M`, `Q2_K`. Any other llama-quantize type is passed through with a note.

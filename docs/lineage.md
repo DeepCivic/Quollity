@@ -19,7 +19,7 @@ merge went in, or the base when quantising a base directly (docs/quantisation.md
 ```sh
 uv run mlops merge --model-id <adapter LoggedModel id> --out runs/merged/<name>
 uv run mlops eval --model hf/local -M model_path=runs/merged/<name> \
-    --mlflow-model-id <adapter LoggedModel id> --dataset data/evalsets/<set> --servers gleif,abs
+    --mlflow-model-id <adapter LoggedModel id> --dataset data/evalsets/<set> --servers gleif,ausecon
 ```
 
 The evaluation run then has `mlops.model_id` and the contract's `model.lineage_kind`,

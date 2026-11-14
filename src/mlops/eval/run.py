@@ -44,7 +44,7 @@ def evaluate(
     *,
     dataset: str,
     model: str,
-    servers: str = "gleif,abs",
+    servers: str = "gleif,ausecon",
     model_args: dict[str, Any] | None = None,
     limit: int | None = None,
     epochs: int = 1,
@@ -109,7 +109,7 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     p = subparsers.add_parser(name, help="evaluate a model on an MCP tool-use case set; record to MLflow")
     p.add_argument("--dataset", required=True, help="case set directory (cases.jsonl + meta.yaml) or a cases.jsonl")
     p.add_argument("--model", required=True, help="Inspect model string, e.g. hf/HuggingFaceTB/SmolLM2-135M-Instruct")
-    p.add_argument("--servers", default="gleif,abs", help="comma-separated tool environment keys ('' for none)")
+    p.add_argument("--servers", default="gleif,ausecon", help="comma-separated tool environment keys ('' for none)")
     p.add_argument("-M", dest="model_args", action="append", metavar="KEY=VALUE", help="model arg, e.g. -M model_path=runs/merged")
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--epochs", type=int, default=1)

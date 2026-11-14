@@ -221,7 +221,7 @@ decisions:
 
   - id: 10
     title: Run the ABS MCP server from a constrained environment built by us, not its own packaging
-    status: accepted
+    status: superseded  # by 20: the ABS server was replaced by ausecon, run in a container
     date: "2026-11-13"
     context: >-
       sambit04126/abs-mcp-server at the pinned commit cannot be installed as published:
@@ -477,3 +477,348 @@ decisions:
         in the forge.
       - A reporting page on the surface - deferred; the evaluation page already shows the
         same facts, and a document is what gets sent to someone else.
+
+  - id: 16
+    title: Unused id, recorded as withdrawn
+    status: withdrawn
+    date: "2026-11-14"
+    context: >-
+      The records went from 15 to 17. Decision 17 was committed before 15, so 16 was most
+      likely held for something between them, but no commit on any branch has ever
+      contained a record 16. The session that built PR #1 left no local transcript, so
+      what 16 was meant to cover cannot be recovered.
+    decision: >-
+      Id 16 is recorded as withdrawn with no content. It is never reused (header rule), so
+      the sequence has no silent gap.
+    consequences: >-
+      None for the code. If what 16 was meant to cover turns up, it is recorded under a new
+      id that names this one.
+    reason_recorded: true
+    alternatives_considered:
+      - Renumber 17 and 18 to close the gap - rejected; ids are stable and commits,
+        code comments and docs already cite 17 and 18.
+
+  - id: 19
+    title: The llama.cpp converter reads a normalised view of the model directory
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      The first run of the slow quantisation test found three faults that kept `mlops
+      quantise` from ever completing. The converter was run with -I, which removed the
+      sibling `conversion` package it imports. The extractor kept only regular files, so
+      the release's library version links were missing and llama-quantize could not start.
+      And this repo's transformers 5.22 saves `extra_special_tokens` as a list, while the
+      converter's pinned transformers 4.57.6 requires a dict there and crashes. The last
+      one affects every model `mlops train` or `merge` saves, not only the test model.
+    decision: >-
+      The converter runs with -E -s, which keeps PYTHONPATH and user site-packages out
+      but keeps the verified checkout importable. The extractor keeps a symlink only when
+      it names a sibling file, and refuses any other link. The converter reads a temporary
+      directory of links to the model's files, in which only tokenizer_config.json is
+      rewritten: a list of extra_special_tokens is merged into additional_special_tokens,
+      the 4.x name for the same tokens. The model directory itself is never modified.
+    consequences: >-
+      Models saved by transformers 4 and 5 both convert. If a later transformers release
+      changes another tokenizer field, the converter will fail on it the same way, and the
+      fix belongs in the same view. A build extracted before this change is repaired on the
+      next fetch from the archive kept beside it.
+    reason_recorded: true
+    alternatives_considered:
+      - Install transformers 5 into the converter environment - rejected; the converter is
+        tested upstream against its own pin, and a mismatch would fail inside the
+        converter instead of before it.
+      - Move the llama.cpp pin to a release that requires transformers 5 - not chosen now;
+        a pin change is its own commit, and no such release was confirmed.
+      - Rewrite tokenizer_config.json in the model directory - rejected; it would change
+        the artefact whose digest the lineage record names.
+
+  - id: 20
+    title: MCP servers run as per-session podman containers on the host; ABS replaced by ausecon; four civic-lab servers added
+    status: accepted
+    date: "2026-11-14"
+    supersedes: 10
+    context: >-
+      The owner asked for three changes. The ABS server is replaced by ausecon, which covers
+      ABS, RBA and APRA. Every MCP server is deployed on the host's podman for testing. And
+      testing is extended to four civic-lab servers (abr-au, writing-au, privacy-review-au,
+      ism-requirements-au), with the expectation that one model will not be tuned for all of
+      them at once. The ABS server had also stopped working: its default API host no longer
+      resolves. The harness launches servers over stdio from a spec, and this machine's
+      terminal is a Flatpak sandbox whose own podman cannot start.
+    decision: >-
+      A spec may carry a `container` block. `mlops tools fetch` then builds the image on the
+      host's podman from the pinned source, with the base image replaced by a pinned digest.
+      The tag names the pin and a hash of the build recipe. The harness launches each
+      session as `podman run -i --rm`, through `flatpak-spawn --host` when inside a Flatpak.
+      Offline servers run with `--network none`. The ABR GUID is a host podman secret passed
+      as an environment variable. privacy and ism read the upstream fixture projects,
+      mounted read-only at /work from the pinned checkout. All six servers, gleif included,
+      run this way. Each server gets its own generation brief and case set.
+    consequences: >-
+      Every session starts from fresh server state, so no case can lean on what an earlier
+      sample left behind. Startup takes about a second per session. Dependencies inside an
+      image are resolved by upstream install steps and are not pinned: the image id recorded
+      in the contract's launch block identifies what ran, and a rebuild from the same spec
+      can produce a different id. Running anything needs podman on the host, and abr needs
+      the secret. The `runtime` mechanism from decision 10 stays in the code but no spec
+      uses it.
+    reason_recorded: true
+    alternatives_considered:
+      - Long-running containers serving streamable HTTP on loopback ports - not chosen;
+        state would carry over between samples, gleif speaks stdio only and would need a
+        bridge process, and the harness would need an HTTP client path and lifecycle
+        commands. Reopen when servers are evaluated as deployed services.
+      - Keep local processes and environments as before - rejected; the owner asked for
+        podman, and the ABS environment showed how much one server's packaging can cost.
+      - Use upstream Dockerfiles as they are - partly rejected; writing-au's is fixed to
+        arm64 and could not compute reading levels offline, so it has our own Containerfile,
+        and every base image tag is replaced by a digest.
+      - Build each image from the upstream lockfile - not possible for the civic-lab
+        servers, which have none; ausecon's Dockerfile ignores its own.
+
+  - id: 21
+    title: Design the training and evaluation dataset build before writing code
+    status: superseded  # by 22: scope cut to three servers; data built as maintained assets
+    date: "2026-11-14"
+    context: >-
+      The six briefs yield 20 model-drafted cases per server, which is enough to prove the
+      harness and too few to tune or compare models. The owner asked for synthetic positive
+      and negative examples, for real data to be used wherever it exists, and for feature
+      extraction to support building the training and eval sets, using the local Womblex for
+      embeddings, entities and a graph.
+    decision: >-
+      Positive and negative means both input polarity (eval cases and SFT) and chosen/rejected
+      behaviour (preference tuning). The first deliverable is docs/dataset-building.md, a
+      design with no code. It proposes that labels come from a rule or a record rather than
+      the drafting model, that splits are by connected group over entities, chunks and
+      near-duplicates, and that eval is built and frozen before training data.
+    consequences: >-
+      Nothing is built. The design lists six open questions, including whether rule-labelled
+      cases may be adjudicated by sampling the generator, which would narrow decision 8 for
+      those cases and needs its own record. Proposing that Womblex output reaches MLOps as
+      Parquet, not as an import, is mine and not yet agreed.
+    reason_recorded: true
+    alternatives_considered:
+      - Build the generators and splitter now - not chosen; the owner asked for the design first.
+      - Embedding-based features with a new dependency in MLOps - not chosen; Womblex already
+        has the stages, and a dependency here is ask-first.
+
+  - id: 22
+    title: Build gleif, abr and ausecon data as two maintained assets, an entity register and a question bank
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      The owner rejected the design from decision 21. It treated the data as transient,
+      used the local sources only shallowly, and did not infer ausecon tasks from the
+      owner's own projects (the Probe analyses, the ACT childcare incident write-up, the
+      bushfire sim's SA2 profiles). The owner expects a rich register of entities, valid,
+      invalid, international, sanctioned and synthetic, because most gleif and abr use is
+      searching on partial details or verifying them. The owner descoped privacy, ism and
+      writing until these three are right.
+    decision: >-
+      docs/dataset-building.md is rewritten. The data is built as two DVC-tracked assets:
+      an entity register with per-fact provenance, a link method on every crosswalk edge,
+      observed and synthetic name variants, an exclusions table that holds counts only, and
+      refresh, verify and diff routes; and a question bank whose templates cite the project
+      documents they come from, with answers from source files and a stability class. Eval,
+      SFT and preference sets are derived views keyed to a register snapshot. Splits follow
+      connected components of the crosswalk graph. Positive/negative keeps both senses from
+      decision 21. Design only; nothing is built.
+    consequences: >-
+      The privacy, ism and writing briefs and specs stay on disk, unused. Census SA2
+      questions are hard negatives for abstention, because ausecon's get_abs_data passes
+      any ABS dataflow through; this was checked against the ABS API directly, not through
+      the container. Building needs a command group, new modules and probably duckdb and
+      openpyxl, all ask-first. The design lists seven open questions, trusts and the GLEIF
+      golden copy download among them.
+    reason_recorded: true
+    alternatives_considered:
+      - Keep decision 21's per-server generators over sampled records - rejected by the
+        owner; the output would not be reusable or maintainable.
+      - Use the drafted ultimate parents in ownership_top73.csv as truth - not chosen; they
+        are model-drafted, so GLEIF Level 2 is the record and the CSV is a hypothesis to check.
+      - Generate synthetic company names freely - not chosen; an unchecked invented name can
+        belong to a real business, so every synthetic name is checked against ABR and GLEIF.
+
+  - id: 23
+    title: Split the dataset work by concern across projects; MLOps reads Parquet in general terms
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      Decision 22 placed all of the dataset work in MLOps. The owner asked for clean
+      separation of concerns across the projects in this space (Womblex, Echidnet, Numbatch,
+      the Probe and others), placed the entity register's data at
+      /run/media/toothy/DeepCivic_1/datasets/entity_register/, kept Numbatch's labelling
+      review surface in Numbatch, and asked that MLOps be able to ingest and parse Parquet
+      files in general terms.
+    decision: >-
+      The entity register is reference data with its own home: data under
+      datasets/entity_register/, with the location of its build code still open. Finding
+      statistical feature spans in documents is a new deterministic Womblex `stats` stage
+      beside `money`. Frames, resolution against the pinned server, expansion, the question
+      bank, `verify`, derivation, splits and adjudication stay in MLOps. Gold for the `stats`
+      stage belongs to Numbatch's reference-set loop, and review of candidate links belongs
+      to the register. MLOps gains a general Parquet reader (src/mlops/ingest/, proposed)
+      that streams files, directories or partitioned trees inside or outside the repo,
+      checks them against consumer-side contracts, and records the identity of what it
+      read: a DVC sidecar, else the producer's manifest, else a content hash. MLOps does not
+      parse documents.
+    consequences: >-
+      MLOps depends on other projects only through Parquet files checked against contracts,
+      and on Womblex through a vocabulary file it writes itself. Contract mismatches fail
+      loudly at the boundary. pyarrow, already installed through mlflow and datasets, should
+      be declared and pinned (ask-first). The question bank moves from data/registers/ to
+      data/questions/. The register design is held in docs/dataset-building.md until the
+      register has a repo, then moves there. Work in Womblex, the register and Numbatch
+      follows those projects' own rules.
+    reason_recorded: true
+    alternatives_considered:
+      - Keep everything in MLOps (decision 22) - rejected by the owner; at least five
+        projects would consume the register, and MLOps would start parsing documents.
+      - Feature extraction in Echidnet - not chosen; Echidnet builds graphs from zero-shot
+        spans, while ABS periods and vocabulary matching need exact grammars. It stays an
+        option for recall on measure phrases a vocabulary misses.
+      - Move Numbatch's review surface into MLOps - rejected; it produces Womblex ground truth
+        and Numbatch training samples, needs storage that decision 15 rules out, and serves
+        users MLOps does not.
+      - Producer-owned schemas only - not chosen; a contract held by the consumer states what
+        MLOps relies on, and a producer change then fails at the boundary instead of being
+        misread.
+
+  - id: 24
+    title: Reference data as two sibling repos under datasets/; a throwaway interim extractor if Womblex is late
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      Decision 23 left open where the entity register's build code lives and where the ASGS
+      gazetteer and ABS dataflow list belong. The owner chose a code-and-data repo at the
+      register's location, a sibling for geography, agreed the proposed dependencies and data
+      fetches, and asked that the plan allow for a throwaway feature extraction mechanism in
+      case Womblex's `stats` stage is not complete in time.
+    decision: >-
+      /run/media/toothy/DeepCivic_1/datasets/entity_register/ and
+      /run/media/toothy/DeepCivic_1/datasets/geography/ are each a git and DVC repo holding
+      their own build code and data, with local DVC stores. If Womblex's `stats` stage has
+      not passed the womblex.stat_spans@1 contract check when MLOps reaches frames and
+      resolution, a throwaway extractor at tools/interim/stat_spans/ writes the same
+      contract with a producer tag. It is outside src/, not a CLI command, and runs in the
+      Womblex environment. Sets built on its spans are marked in meta.yaml and rebuilt from
+      Womblex output before any reported result. It is deleted, in a commit of its own, once
+      Womblex's stage passes the contract and the fixture corpus.
+    consequences: >-
+      MLOps is never blocked on Womblex, and the contract, not the extractor, is the lasting
+      piece. There may for a while be two implementations of the same rules; improvements go
+      only into Womblex. tools/interim/ is not covered by make scan. Three questions stay
+      open: trusts, who adjudicates candidate links, and the ABF seed file (assumed moved).
+    reason_recorded: true
+    alternatives_considered:
+      - A code repo under projects/resources/ writing into datasets/ - not chosen; code and
+        data would version separately and have to be paired by hand.
+      - The gazetteer and dataflow list inside the entity register - not chosen; places are
+        matched differently from organisations and have different consumers.
+      - Wait for Womblex - rejected; it puts the ausecon work on another project's schedule.
+      - Build the extractor in src/mlops as a supported feature - rejected; MLOps does not
+        parse documents (decision 23), and a supported copy would not stay throwaway.
+
+  - id: 25
+    title: Trusts included; entity linking out of scope; register identifiers only as the registers state them
+    status: superseded  # by 26: the reading of "no graph" was wrong; fuzzy search testing is in scope
+    date: "2026-11-14"
+    context: >-
+      Decision 24 left three questions open: whether trusts are included, who adjudicates
+      candidate entity links, and what happens to the ABF seed file. The owner answered:
+      trusts included, no graph in scope for now, and the seed file moves.
+    decision: >-
+      Trusts are included, with their names kept as registered and nothing derived from
+      them. "No graph" is taken to mean no entity linking: no fuzzy candidate links, no link
+      review, and no linking of documents or Echidnet nodes to the register. The register
+      keeps only identifiers its sources state (ABN to ACN, LEI to ABN or ACN, LEI to BIC and
+      ISIN, GLEIF parents, AusTender and GrantConnect ABNs), as facts. Where a source has no
+      identifier (ACECQA, AusTender foreign suppliers), a case may state an expected ABN or
+      LEI only when a deterministic name rule finds exactly one non-individual match.
+      Splits group by a family key (ultimate parent LEI, else LEI, else ABN), not graph
+      components. The ABF seed file moves into the register's raw area.
+    consequences: >-
+      No adjudication of register facts is needed, so decision 8 stays about cases only.
+      Splink is not adopted, and Womblex's `link` upgrades are dropped from the plan. Rejected
+      links no longer supply hard negatives; names shared by several entities do instead, by
+      rule. Fewer ACECQA and foreign-supplier lookup cases are available: only names that
+      match exactly one record, a share not yet measured. Sanctions cases score the abstention
+      and penalise presenting a related entity's record as the listed one, without scoring
+      which LEI is the listed entity. The reading of "no graph" is mine; if it was meant more
+      narrowly (for example, only Echidnet), Splink and the review queue come back.
+    reason_recorded: true
+    alternatives_considered:
+      - Keep candidate links with a named adjudicator - not chosen; the owner put graph work
+        out of scope.
+      - Exclude trusts - rejected by the owner.
+      - Treat GLEIF parent records as a graph to traverse - not chosen; a stated parent is a
+        fact on the entity, and splits only need the family key it gives.
+
+  - id: 26
+    title: Fuzzy searches are tested with results taken as returned; entity network resolution is out of scope
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      Decision 25 read the owner's "no graph" as excluding all fuzzy matching. The owner
+      corrected this: fuzzy searches can be tested, but the results are the results; the
+      content of a published sanctions list is not QA'd; and the graph or entity-network
+      problem is not being solved now.
+    decision: >-
+      Fuzzy and partial-name searches are a tested behaviour. `verify` runs the servers'
+      searches directly and pins what came back as a dated tool_run observation, with no QA
+      of whether a hit is the "right" entity. Cases score the tool call, its qualifiers, and
+      reporting the pinned hits, and penalise presenting a hit as a confirmed identity or a
+      sanction status. Published sources (the DFAT list, the ABF register) are records taken
+      as published. Nothing decides which record is really which entity: there are no
+      candidate links, no review queue, and no document or node linking. The rest of 25
+      stands: trusts are included, identity data is the identifiers the sources state plus
+      the deterministic unique-name rule, splits use the family key, and the ABF seed file
+      moves to the register.
+    consequences: >-
+      Fuzzy-search cases drift with the live registers. Each observation is re-run before a
+      reported evaluation, and a changed result set becomes a new observation rather than a
+      correction. Splink stays unadopted. Decision 8 still covers cases only; there is
+      nothing to adjudicate in the register.
+    reason_recorded: true
+    alternatives_considered:
+      - Decision 25's reading (no fuzzy matching at all) - rejected by the owner.
+      - Human QA of fuzzy results or of sanctions list content - rejected by the owner.
+
+  - id: 27
+    title: Version 1 contracts for the register, geography and Womblex spans; exact types, long tables, spans at feature grain
+    status: accepted
+    date: "2026-11-14"
+    context: >-
+      Decision 23 put consumer-side contracts in MLOps and left their content to MLOps
+      step 2. The contracts had to be written before the entity register, the geography
+      repo or Womblex's `stats` stage exist, so that each is built against an agreement
+      and not discovered afterwards. Three shapes had real alternatives.
+    decision: >-
+      Fourteen contracts are shipped in src/mlops/ingest/contracts/ at version 1. Class
+      membership is a long table, entity_register.classes, with no list column anywhere,
+      because the register is written by DuckDB and read by pyarrow, which name list items
+      differently, and types are compared exactly. Parent identifiers are rows in
+      identifiers with a role. womblex.stat_spans has one row per feature span (measure,
+      place, period, money, stated value and so on), grouped into a unit by unit_id;
+      frames are built in MLOps. The two contracts over existing Womblex sidecars list only
+      the columns MLOps uses and record Womblex's contract version, 3.2. A three-document
+      fixture corpus with a judge is the test both Womblex's stage and the interim
+      extractor must pass.
+    consequences: >-
+      The register delivers seven tables, one more than the design named. A producer that
+      writes a different Arrow type for the same data (large_string, timestamp[ns]) fails
+      the check and must cast. The register and geography contracts are written from the
+      design alone, so the first real output may force a version 2. The stat_spans contract
+      is a proposal until Womblex accepts it. DuckDB's Parquet types were assumed, not
+      checked.
+    reason_recorded: true
+    alternatives_considered:
+      - A list column of classes on entities - not chosen; the item name differs between
+        writers and would fail an exact type comparison for no real difference.
+      - Compare types loosely (string equals large_string) - not chosen; step 1 compares
+        exactly, and a loose rule needs a table of equivalences nobody has asked for.
+      - One stat_spans row per unit with a column per feature - not chosen; a unit can hold
+        several measures or places, and unmatched measure phrases must be kept as spans.
+      - Mirror every Womblex column in the sidecar contracts - not chosen; a contract states
+        what MLOps relies on, so an additive Womblex change should not fail it.

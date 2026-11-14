@@ -4069,6 +4069,7 @@ source = { editable = "." }
 dependencies = [
     { name = "dvc" },
     { name = "mlflow" },
+    { name = "pyarrow" },
 ]
 
 [package.optional-dependencies]
@@ -4121,6 +4122,7 @@ requires-dist = [
     { name = "mlflow", editable = "packages/mlflow" },
     { name = "mlflow", extras = ["extras"], marker = "extra == 'all'", editable = "packages/mlflow" },
     { name = "peft", marker = "extra == 'train'", specifier = "==0.21.2" },
+    { name = "pyarrow", specifier = "==26.0.1" },
     { name = "safetensors", marker = "extra == 'train'", specifier = "==0.8.0" },
     { name = "torch", marker = "extra == 'train'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu" },
     { name = "transformers", marker = "extra == 'train'", specifier = "==5.22.1" },

@@ -1,0 +1,14 @@
+# Observed and synthetic name variants. transform is null for an observed name and names the
+# mutation for a synthetic one.
+name: entity_register.names
+version: 1
+producer: entity_register
+keys: [entity_id, name, name_kind, source]
+columns:
+  entity_id: string
+  name: string
+  name_kind: string
+  transform: string
+  source: string
+  observed_at: "date32[day]"
+  label_source: string

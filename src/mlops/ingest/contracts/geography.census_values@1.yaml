@@ -1,0 +1,14 @@
+# Census DataPack cells in long form: one value per table column and region. The record that
+# answers frozen questions.
+name: geography.census_values
+version: 1
+producer: geography
+keys: [census_year, census_table, column_name, asgs_level, region_code]
+columns:
+  census_year: int32
+  census_table: string
+  column_name: string
+  asgs_level: string
+  region_code: string
+  value: double
+  source_version: string
