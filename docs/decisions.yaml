@@ -822,3 +822,76 @@ decisions:
         several measures or places, and unmatched measure phrases must be kept as spans.
       - Mirror every Womblex column in the sidecar contracts - not chosen; a contract states
         what MLOps relies on, so an additive Womblex change should not fail it.
+
+  - id: 28
+    title: Entity register built - entity ids, one-to-one LEI merge, a token rule for people's names, DuckDB 1.5
+    status: superseded  # in part by 29: the looks_individual exclusion; entity ids and the LEI merge stand
+    date: "2026-11-14"
+    context: >-
+      Register steps 1 to 5 of docs/dataset-building.md were built in the register repo at
+      /run/media/toothy/DeepCivic_1/datasets/entity_register. The design (decisions 24-26)
+      left four choices open: how records with no shared identifier get ids, when a GLEIF
+      record and an ABR record are one entity, how the "looks like an individual" filter
+      works, and which DuckDB line to pin.
+    decision: >-
+      Entity ids are namespaced by the identifier a source states (abn:, lei:, acecqa:,
+      dfat:, austender:<hash of name and country>, agency:, synthetic:). An LEI merges into
+      its ABN's entity only when GLEIF states that ABN (RA000013), or states an ACN that
+      exactly one ABR record carries (RA000014), and no other in-scope LEI states the same
+      ABN. Records with an ABN attach to the ABN entity only if the ABN is a kept ABR record.
+      looks_individual is a word list plus "contains a digit" plus "no exact organisation
+      name match", erring towards exclusion, reviewed by sample. DuckDB is pinned at 1.5.6.
+      A build reads only the register's own raw/ copies; the ABF seed sample moved there
+      and was deleted from MLOps data/seeds/.
+    consequences: >-
+      38,896 LEIs merged; 112 that share a stated ABN, and 5,901 whose stated number is not
+      in the ABR, stay lei: entities with the number kept as an identifier. The token rule
+      is precise on ACECQA and loses about 680 of 4,044 foreign suppliers (open question 1
+      in docs/dataset-building.md). A change of merge rule changes entity ids, which diff
+      reports as a removal and an addition.
+    reason_recorded: true
+    alternatives_considered:
+      - Merge on any stated ABN, many LEIs to one entity - not chosen; a DUPLICATE LEI and
+        its successor would become one entity with two lei_ statuses, which a case cannot
+        read unambiguously.
+      - A name-model (spaCy PERSON) for looks_individual - not chosen; a new dependency for a
+        filter whose output must be explainable to a reviewer, and its errors are unmeasured.
+      - DuckDB 2.0.0 - not chosen; released 2026-10-21, a new major line not run here.
+
+  - id: 29
+    title: The entity register keeps people; a seeded sample set with a known failing share
+    status: accepted
+    date: "2026-11-14"
+    supersedes: 28
+    context: >-
+      The owner said the register is for internal work and will not be published, so
+      personal information is not a reason to leave records out. They also asked for a
+      small set of synthetic entities in which a known proportion will fail. The design
+      (Asset 1, "Personal information") and decision 28 had excluded individuals, family
+      partnerships, SMSFs, deceased estates, sole proprietors, DFAT individuals and vessels,
+      and names a word-list rule took for people's names.
+    decision: >-
+      Every record is kept and classed instead: individual, family_partnership, smsf,
+      deceased_estate (ABR), sole_proprietor (GLEIF), dfat_individual and dfat_vessel
+      (DFAT), and name_looks_individual for ACECQA and AusTender names the old rule would
+      have removed. The ABR collector keeps given and family names and LGL name rows; DFAT
+      dates and places of birth, citizenship, IMO numbers and additional information become
+      facts. The exclusions table now counts only records with no route in (no identifier,
+      a checksum-invalid ABN, an ABN missing from the extract). The name rule now matches
+      against every ABR name, individuals included. `register sample --snapshot ID -n N
+      --fail-fraction F --seed S` writes a labelled set: pass rows are real records (exact,
+      sole trader, ACN, LEI, legal form dropped, ABN formatted), fail rows are built to fail
+      (checksum-invalid and valid-but-unissued ABN, ACN and LEI; a truncated ABN; a real ABN
+      with another organisation's name; an invented name), each with its reason.
+    consequences: >-
+      The snapshot grows from 7.3M to 20.3M entities and 488 MB to 1.3 GB, and builds in
+      about 100 seconds. Derived sets that should hold organisations only must filter on the
+      person classes. Open question 1 in docs/dataset-building.md is closed. Valid-but-
+      unissued rows in a sample are absent from the extracts, not confirmed absent from the
+      live registers; verify must confirm them before a reported eval.
+    reason_recorded: true
+    alternatives_considered:
+      - Keep excluding people and only fix the AusTender filter - not chosen; the owner
+        removed the reason for the exclusion.
+      - A switch for people in the build - not chosen; classes let each derived set choose
+        without two kinds of snapshot.

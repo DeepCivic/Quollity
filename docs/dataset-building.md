@@ -1,8 +1,9 @@
 # Building the gleif, abr and ausecon datasets
 
-**Status: design, revised 2026-11-14 (decisions 22 and 23). Two parts are built, both on
-2026-11-14: MLOps step 1, the Parquet ingestion layer (`src/mlops/ingest/`), and MLOps
-step 2, the contracts and the fixture corpus. Nothing else is.**
+**Status: design, revised 2026-11-14 (decisions 22 and 23). Built on 2026-11-14: MLOps
+step 1, the Parquet ingestion layer (`src/mlops/ingest/`); MLOps step 2, the contracts and
+the fixture corpus; and the entity register, steps 1 to 5, with its sample sets (decisions
+28 and 29). Nothing else is.**
 Every other command below is a proposal. Counts marked *measured* were taken on 2026-11-14 with
 the query named next to them. Everything else is a plan or an estimate, and is labelled as
 one.
@@ -107,7 +108,8 @@ Not checked, or deliberately not done:
 - **A sidecar is trusted too**, as in `data.py`: the recorded hash is what `dvc add` pinned,
   and nothing checks that the bytes on disk still match it.
 - **The outside DVC repo in the test was made with `dvc init --no-scm`.** A git-backed DVC
-  repo is not tested. Outputs pinned by `dvc.yaml` and `dvc.lock`, not by a `.dvc` sidecar,
+  repo is not tested; it was exercised once by hand on the register snapshot (2026-11-14),
+  where the sidecar was found. Outputs pinned by `dvc.yaml` and `dvc.lock`, not by a `.dvc` sidecar,
   are not recognised and fall through to the manifest or the content hash.
 - **Key columns are declared, not checked for uniqueness**, since that needs a full scan.
 - **Files in one input with different schemas** are not tested. The schema reported is the
@@ -145,20 +147,20 @@ gap, and a real place, and it forbids two surnames that are ASGS names.
 
 Not checked, or deliberately not done:
 
-- **The register and geography contracts are written from this document, not from data.**
-  Neither repo exists yet. The first real output may show a column this design missed.
-- **The types DuckDB writes were not checked.** The contracts assume `VARCHAR` reads back as
-  `string`, `DATE` as `date32[day]`, `TIMESTAMPTZ` as `timestamp[us, tz=UTC]`, `BIGINT` as
-  `int64`, `INTEGER` as `int32`, `DOUBLE` as `double` and `BOOLEAN` as `bool`. No DuckDB was
-  available to confirm it.
+- **The geography contracts are written from this document, not from data.** That repo
+  does not exist yet. (The register contracts held on the first real output, 2026-11-14.)
+- **The DuckDB types were checked for the types the register uses**, by DuckDB 1.5.6 on
+  the register snapshot: `VARCHAR` reads back as `string`, `DATE` as `date32[day]`,
+  `TIMESTAMPTZ` as `timestamp[us, tz=UTC]`, `BIGINT` as `int64` and `BOOLEAN` as `bool`.
+  `INTEGER` and `DOUBLE` are still unchecked.
 - **`womblex.money_spans@1` and `womblex.entity_links@1` were compared with Womblex's own
   schema objects** (contract version 3.2) and matched. They were not checked against a
   sidecar file on disk. `money_columns` has no contract: nothing in the plan reads it.
 - **`womblex.stat_spans@1` is a proposal to Womblex.** Nobody on the Womblex side has seen
   it, and no extractor has been run against the corpus. Only the hand-built gold table has.
 - **The expected frames in `expected.yaml` are not judged by anything** until step 4 exists.
-- **Contracts cannot forbid a column.** "Never names" in `exclusions` is a rule for the
-  register; the contract only shows MLOps relies on no name column.
+- **Contracts cannot forbid a column.** `exclusions` holds counts per rule and source; the
+  contract only shows that MLOps relies on no name column there.
 
 **Contracts live with their consumer, in MLOps.** They describe what MLOps relies on, not
 what the producer promises. When a producer changes its output, the contract check fails
@@ -193,191 +195,61 @@ Every fact and every case carries a `label_source`:
 
 ## Asset 1: the entity register
 
-**This section is held here until the register's repo exists, and then it moves there.** The data will live at
-`/run/media/toothy/DeepCivic_1/datasets/entity_register/`. MLOps's only parts are
-consuming snapshots through the Parquet ingestion above, and running `verify`. The
-`register` commands named below belong to the register project, not to MLOps.
+**Built 2026-11-14, register steps 1 to 5.** The design moved to the register repo,
+`/run/media/toothy/DeepCivic_1/datasets/entity_register/docs/design.md`, and is kept
+current there: sources, entity ids, classes, the name rule, synthetic identifiers, sample
+sets and measurements. That repo's `AGENTS.md` holds the person classes
+and the commands. MLOps's only parts are consuming snapshots through the Parquet
+ingestion above, and running `verify`.
 
-**What MLOps needs the register to deliver:**
-- Snapshot tables as Parquet: `entities`, `classes`, `identifiers`, `names`, `facts`,
-  `observations` and `exclusions`, each conforming to its `entity_register.*@1` contract
-  in MLOps (`src/mlops/ingest/contracts/`).
-- A snapshot manifest giving the id, date, source versions and a hash per table.
-- A writable `observations` intake, so `verify` can add its results in a new snapshot.
+What MLOps can now read: snapshot `2026-11-14`, seven tables, every one passing
+`mlops ingest check` against its `entity_register.*@1` contract on the real output.
+`mlops ingest inspect` on the snapshot directory records its DVC hash from
+`snapshots/2026-11-14.dvc`.
 
-### Sources
+**The register keeps people (decision 29).** It is internal and not for publishing, so
+individuals, sole traders, SMSFs, family partnerships, deceased estates, sanctioned
+individuals and vessels are entities, marked by class. A derived set that should hold
+organisations only filters on those classes.
 
-| Source | Gives | Size (*measured* 2026-11-14 unless noted) | Local path |
-| :--- | :--- | :--- | :--- |
-| ABR bulk extract, via Womblex `ingest-abn` | ABN, status and date, entity type, ACN, state, postcode, GST; every name with its type | 20,257,451 records. Name types: MN 9.25M, TRD 4.52M, BN 2.55M, OTN 446k, LGL 11.0M | `DeepCivic_Probe/analysis/grants_procurement/corpus/abn/` (files dated 20260610) |
-| AusTender contract notices | Supplier name **as written on the notice**, ABN, country, city | 122,433 notices; 16,581 supplier ABNs; **4,423 distinct foreign supplier names** (US 1,109, UK 412, MY 176, SG 148) | same corpus, `corpus.duckdb` table `cn_au` |
-| GrantConnect awards | Recipient name and ABN | 20,753 recipient ABNs (from the corpus REPORT, not re-measured) | `corpus.duckdb` table `grants` |
-| ACECQA national registers, 2026-02-19 | Approved providers (`PR-` id, legal and trading names, address) and services (`SE-` id, places, ratings, postcode) | 11,187 provider rows, **10,812 distinct legal names**; 31,611 services | `DeepCivic_Notebooks/output/ACT_EarlyChildhoodIncidents/*-export_20260219.csv` |
-| GLEIF Level 1 (LEI records) | LEI, legal and other names, jurisdiction, status, and **`registeredAs`**: the ABN (RA000013) or ACN (RA000014) | **53,816 LEIs with an Australian legal address**: 28,176 issued, 21,756 lapsed, 3,747 retired, 122 duplicate, 8 annulled (GLEIF API) | Not local. The golden copy is downloaded into the register's raw area (agreed 2026-11-14) |
-| GLEIF Level 2 (relationships) | Direct and ultimate parents, and reporting exceptions | Not measured | Not local |
-| GLEIF BIC and ISIN mapping files | LEI to BIC and LEI to ISIN | Not measured | Not local |
-| DFAT Consolidated Sanctions List, 2026-11-13 | Entity names, aliases (with strength) and original script; addresses; regime | 11,431 rows: 3,747 entity rows (**1,077 primary names**), 383 vessel, 7,301 individual. 6 entity rows mention an LEI, 14 an OGRN. None has an Australian address | `~/Downloads/Australian_Sanctions_Consolidated_List.xlsx` |
-| ABF register of sanctioned sponsors | Australian sponsor name, trading name, ABN, sanction and dates | 1,850 records fetched last session; only 20 saved | `data/seeds/abf-sanctioned-sponsors-sample.jsonl` |
-| `ownership_top73.csv` | Ultimate parent and country for the 73 largest suppliers | 73 rows; **drafted by a model**, 19 flagged low or medium confidence by its author | Probe corpus |
-| ACT childcare regulatory documents | Provider and service names, `PR-` and `SE-` ids in running text | about 1,760 files | Notebooks `output/ACT_EarlyChildhoodIncidents/` (later phase; see below) |
+| Table | Rows |
+| :--- | ---: |
+| `entities` | 20,292,096 |
+| `classes` | 33,451,537 |
+| `identifiers` | 24,748,575 |
+| `names` | 38,967,504 |
+| `facts` | 122,558,173 |
+| `observations` | 0 (no `verify` yet) |
+| `exclusions` | 6 (records with no route in) |
 
-The Probe README calls its raw ABR and AusTender inputs **transient**: the plan there is
-to prune the bulk extracts. The register has to keep everything it uses from them, and
-must not point back into the Probe tree for answers.
+Classes, *measured* on that snapshot: `au_active` 8,967,793; `au_cancelled` 11,289,658;
+`individual` 11,004,219; `smsf` 1,007,602; `family_partnership` 967,833;
+`deceased_estate` 34,582; `au_with_lei` 42,401; `lei_issued` 29,447; `lei_lapsed` 22,085;
+`lei_retired` 3,772; `lei_duplicate` 123; `lei_annulled` 8; `sole_proprietor` 227;
+`foreign_parent` 1,035; `foreign_supplier` 4,281; `foreign_with_abn` 69; `government`
+15,937; `regulated_provider` 10,820; `sanctioned_dfat` 4,014 (of which `dfat_individual`
+2,578 and `dfat_vessel` 359); `sanctioned_sponsor` 1,823; `name_looks_individual` 1,183;
+`commonwealth_supplier` 16,572; `grant_recipient` 20,751; `synthetic` 2,359.
 
-**Two extract dates are on disk:** `local-data/abn-bulk-full/` (2026-04-22, per last
-session's listing) and the corpus parquet (2026-06-10). I propose building from the
-2026-06-10 parquet, recording the date as `source_version`, and leaving the older
-extract alone.
+The name rule, *measured*: ACECQA providers 7,169 unique, 206 ambiguous, 3,445 unmatched;
+AusTender foreign suppliers 498 unique, 13 ambiguous, 3,770 unmatched.
 
-### Entity classes
+**A sample set with a known failing share.** `uv run register sample --snapshot 2026-11-14
+-n 500 --fail-fraction 0.3` wrote `samples/2026-11-14/sample-n500-f30-s1.parquet`: 350 rows
+expected to pass (real records: exact ABN, sole trader, ACN, LEI, legal form dropped, ABN
+written with spaces) and 150 expected to fail, about 17 each of nine kinds (checksum-invalid
+and valid-but-unissued ABN, ACN and LEI; a truncated ABN; a real ABN with another
+organisation's name; an invented name). Every row was checked against the snapshot
+independently of the generator, and none disagreed. A valid-but-unissued row is absent from
+the extracts, not confirmed absent from the live register: `verify` must confirm it first.
 
-These are the classes you listed: valid, invalid, international, sanctioned and
-synthetic. They are refined so that each one exercises a different behaviour. One entity
-can carry several classes. A sanctioned Russian bank with a lapsed LEI is both
-`sanctioned` and `lei_lapsed`.
+What the build showed that the design did not know:
 
-| Class | Definition | From | What it tests |
-| :--- | :--- | :--- | :--- |
-| `au_active` | ABR status ACT, a non-individual entity type | ABR | Plain lookup and verification |
-| `au_cancelled` | ABR status CAN. About half of all private companies (2.12M active, 1.87M cancelled, *measured*) | ABR | Reporting cancellation, with its date, rather than "not found" |
-| `au_with_lei` | ABN or ACN appears as a GLEIF `registeredAs` | GLEIF ⨝ ABR | Moving between servers on a declared key |
-| `lei_issued` / `lei_lapsed` / `lei_retired` / `lei_duplicate` / `lei_annulled` | GLEIF registration status | GLEIF | "Exists but isn't current" versus "doesn't exist" |
-| `foreign_supplier` | Supplier to the Commonwealth with a non-Australian country and no ABN | AusTender | Search by name and country in GLEIF; the ABR can't help. An expected LEI is stated only under the name rule below |
-| `foreign_with_abn` | Declares a foreign country but holds a valid ABN (137 notices, per the corpus REPORT) | AusTender | Local registration of a foreign entity: both servers |
-| `foreign_parent` | Ultimate parent outside Australia, as GLEIF Level 2 states it (a fact on the entity, not a traversed graph) | GLEIF | Who owns X; `ownership_top73` is checked against this, not the other way round |
-| `sanctioned_dfat` | Entity on the DFAT list, **taken as published** (a `record`, no QA of its content) | DFAT | Fuzzy search with the listed name and its aliases, scored against the pinned results. Neither server knows sanctions, so sanction status is an abstention |
-| `sanctioned_sponsor` | On the ABF register | ABF | An Australian ABN that is active in the ABR and sanctioned elsewhere. "Active" must not be read as "in good standing" |
-| `regulated_provider` | ACECQA approved provider | ACECQA | Resolving a provider name with no ABN through `search_names` with state and postcode filters. An expected ABN is stated only under the name rule below |
-| `government` | Commonwealth, state or local government entity types, and AusTender agencies | ABR, AusTender | Agencies as entities; many have no LEI |
-| `synthetic` | Constructed by rule (see below) | rule | Invalid, unissued and malformed identifiers |
-
-### Identifiers the registers state, and the name rule
-
-**Resolving the entity network is out of scope for now (decision 26).** Nothing decides
-which record is "really" which entity, and nothing links documents or graph nodes to the
-register. There is no review queue: published sources are taken as published, and search
-results are taken as returned. What the register holds about identity is what the source
-registers state themselves. Those are recorded facts, stored in the `identifiers` table
-beside the entity:
-
-- ABN to ACN (ABR `asic_number`)
-- LEI to ABN or ACN (GLEIF `registeredAs`)
-- LEI to BIC and LEI to ISIN (GLEIF mapping files)
-- an LEI's direct and ultimate parent (GLEIF Level 2)
-- the supplier ABN on an AusTender notice and the recipient ABN on a GrantConnect award
-
-**Where a source has no identifier, a deterministic name rule is the only bridge.** It
-applies to ACECQA providers and AusTender foreign suppliers. A case may state an expected
-ABN or LEI only when the normalised legal name, plus state (ACECQA) or country (AusTender),
-matches **exactly one** non-individual record. That is a `rule` label, with no review. Names
-matching none or several records are not used for lookup cases. Names matching several
-records are a natural **hard negative** for partial-detail search: the right behaviour is
-to use a qualifier or say the name is ambiguous. In the ACECQA measurement, 6,265 of
-10,812 distinct names matched some ABR name (any status, any entity type). The share that
-matches exactly one organisation will be lower and is not measured.
-
-**Fuzzy searches are tested, and the results are the results.** `verify` runs the
-servers' fuzzy and name searches (abr `search_names`, gleif `search_entity` and
-`autocomplete`) directly, with names drawn from the `names` table, and pins what came back
-as a `tool_run` observation with its date. A fuzzy-search case expects the assistant to:
-- call the right search tool with the right qualifiers (state, postcode, country);
-- report the hits the tool returned, matching the pinned observation;
-- not present a hit as something the tool did not say. A search hit is not a confirmed
-  identity, and a register record does not confirm sanction status.
-
-Nobody QAs whether a hit is the "right" entity. Results drift as the live registers
-change, so each observation is re-run by `verify` before a reported evaluation, and a
-changed result set is recorded as a new observation, not corrected.
-
-For example, the DFAT list names "Sberbank" (reference 6771), taken as published. GLEIF's
-`fuzzycompletions` for "Sberbank" returned Sberbank CIB USA, Sberbank Slovensko and
-Sberbank CIB (UK) first on 2026-11-14. A case built on it expects that search and those
-hits to be reported. It expects an abstention on sanction status. It does not decide which
-hit, if any, is the listed entity.
-
-### Names and partial details
-
-Most real use is searching on partial details, so names get their own table:
-`(entity_id, name, name_kind, source, observed_at)`. Observed variants come first,
-because they are what users actually type:
-
-- ABR name types: MN (main), TRD (trading), BN (business), OTN (other). **LGL is
-  excluded**: its 11.0M rows match the 11.0M individual records, so it is individuals'
-  names.
-- AusTender's supplier names as written. In the IT subset alone, 5,220 strings map to
-  2,432 ABNs (`ict_market_sizing/README.md`). That is real noise: typos, "formerly known
-  as", trading names.
-- ACECQA legal names compared with trading names, and service names compared with
-  provider names.
-- DFAT aliases with their stated strength (`Good`, `Weak`) and original-script names.
-- GLEIF other names and transliterations.
-
-Synthetic variants come second and are labelled as such: a dropped `PTY LTD`, an
-abbreviation (`ASSOC INC`, `CO-OP`), a truncation, one keyboard typo, reordered tokens.
-Each records the transform that made it, so a case can say what the search had to
-survive. Partial-detail cases combine one variant with zero to two qualifiers (state,
-postcode, country, entity type), which is how `search_names` and GLEIF `search_entity`
-are actually called.
-
-### Synthetic identifiers
-
-Every synthetic row is labelled `synthetic` permanently.
-
-- **Checksum-invalid:** a real identifier with one known mutation (one digit changed, two
-  adjacent digits transposed, a check digit dropped). The mutation is recorded.
-- **Checksum-valid, never issued:** the identifier passes its checksum and is absent from
-  the ABR extract or the GLEIF golden copy. It must also be confirmed absent by a `verify`
-  call before use, because the extract lags the live register.
-- **Format variants:** spaces, hyphens, an `ABN:` prefix, lower-case LEIs, `O` for `0`,
-  an ACN supplied where an ABN is asked for, an ABN supplied where an LEI is asked for.
-- **No synthetic names that could be real.** An invented company name is checked against
-  every ABR and GLEIF name before use. Without that check, a "fictional" company may be
-  someone's business.
-
-The ABN and ACN checks are already implemented by the abr server
-(`identifiers.py: validate_abn`, `validate_acn`). The register uses the same algorithm,
-tested against real numbers from the extract before it is trusted. The 11 ABF ABNs that
-failed my from-memory checksum last session get looked at in step 1.
-
-### Personal information
-
-The register holds organisations only. Exclusion is by rule, and the `exclusions` table
-records counts per rule and per source, **never names**:
-
-- ABR entity type `IND` (11.0M records) and the LGL name type.
-- Family partnerships, self-managed super funds and deceased estates, whose names are
-  usually people's names.
-- **Trusts are included** (decided 2026-11-14). They are real entities, and some hold
-  LEIs. A trust's name is kept as registered. A family trust's name contains a family
-  name, so nothing is derived from it: it is never split into person fields or matched
-  against people.
-- DFAT individuals (7,301 rows) and vessels (383 rows, not organisations).
-- ABF rows that aren't company-like (140, per last session).
-- ACECQA providers that look like individuals: no corporate token, no exact match to a
-  non-individual ABR name. Family day care educators appear here. In a random sample of
-  three unmatched names, one was a personal name.
-- AusTender foreign suppliers that look like individuals, by the same rule. For example,
-  one sampled supplier is a person in the Solomon Islands.
-
-Both rule-based filters are reviewed on a sample before the build trusts them.
-
-### Maintenance
-
-| Source | Refresh route | Proposed cadence |
-| :--- | :--- | :--- |
-| ABR | Weekly bulk extract from data.gov.au, or `verify` through the abr server with your GUID | Snapshot quarterly; verify a sample before each reported eval |
-| GLEIF | Golden copy (published several times a day) or the API | Same |
-| DFAT list | xlsx from DFAT | When the list changes |
-| ABF register | The page's own data endpoint | Quarterly |
-| ACECQA | National register export | Quarterly |
-| AusTender, GrantConnect | Via the Probe corpus, which is moving to APIs | When the Probe corpus refreshes |
-
-The register's `diff <old> <new>` reports per class: added, removed, status changed and
-name changed. MLOps reads that diff through the Parquet ingestion and turns changed
-entities into `drift` cases.
-
----
+- **DFAT states one LEI, and it is malformed.** The "6 entity rows" are Bank Rossiya and
+  its five alias rows, with a 19-character LEI. No DFAT listing attaches to a GLEIF entity.
+- **5,901 Australian LEIs stated an ABN or ACN that is not in the ABR extract** in the
+  organisations-only build, and 112 LEIs state an ABN another LEI also states. Neither kind
+  merges into an ABN entity.
 
 ## Asset 2: the ausecon question bank
 
@@ -624,6 +496,12 @@ imported as a further `record` source and ours compared with theirs.
 `(snapshot id, class mix, template ids, seed)`. That tuple is written to `meta.yaml`, so
 any set can be rebuilt exactly.
 
+The first such view exists: the register's `register sample` writes a seeded set of
+entities, labelled `pass` (real records) or `fail` (built to fail, with the reason), at a
+chosen fail share. It is a set of entity inputs, not yet of cases: no task template, no
+expected tool call. Classes for people (`individual`, `smsf`, `dfat_individual` ...) are in
+every snapshot, so a derivation that should hold organisations only filters on them.
+
 ### Task types per server
 
 | Server | Task | Built from | Polarity |
@@ -705,8 +583,14 @@ MLOps needs from each, not how they build it.
 
 ### Entity register: `/run/media/toothy/DeepCivic_1/datasets/entity_register/`
 
-A git and DVC repo holding both code and data, with its own local DVC store, so nothing
-leaves the machine.
+As planned below, before decision 29 dropped the personal-information exclusions in step 1
+and added `register sample`.
+
+A git and DVC repo holding both code and data, with its own local DVC store
+(`/run/media/toothy/DeepCivic_1/datasets/.dvcstore/entity_register`), so nothing leaves the
+machine. **Steps 1 to 5 built 2026-11-14** (decision 28); see "Asset 1" above. Proved by 25
+fixture tests in that repo (`uv run pytest`), and by building snapshot `2026-11-14` from the
+real sources.
 
 1. Skeleton: `AGENTS.md` with the personal-information exclusion rules, an attribution
    file, the snapshot manifest, and the build command. Move the design section above into
@@ -720,7 +604,8 @@ leaves the machine.
    foreign suppliers, with the counts of unique, ambiguous and unmatched names reported.
 5. `diff` and the `observations` intake.
 
-Dependencies: `duckdb`, `openpyxl`.
+Dependencies, pinned: `duckdb==1.5.6` (2.0.0 is newer but a new major line nobody here
+has run), `openpyxl==3.1.5`, `dvc==3.67.1`; `pytest==9.2.0` and `pyarrow==26.0.0` for tests.
 
 ### Geography and ABS reference: `/run/media/toothy/DeepCivic_1/datasets/geography/`
 
@@ -753,8 +638,8 @@ Later: extend the reference-set loop from element text and boxes to span labels,
 
 ### DeepCivic_Probe
 
-No code. Please don't prune the raw ABR, AusTender and GrantConnect inputs until the
-register has ingested them.
+No code. The register has ingested the ABR, AusTender and GrantConnect inputs it uses
+(2026-11-14), into its own `raw/`, so pruning them no longer breaks the register.
 
 ### Echidnet, DeepCivic_Notebooks, JohnCanNotCode, the website, civic-lab
 
@@ -770,6 +655,8 @@ the register is out of scope with the rest of linking.
 - **Register steps 3 and 4** unblock gleif cases.
 - **MLOps step 7** needs register step 2 for abr, register step 3 for gleif, and step 5
   for ausecon.
+- **Done on 2026-11-14:** MLOps steps 1 and 2, and register steps 1 to 5. So abr and gleif
+  case derivation (MLOps step 7) now waits only on MLOps steps 6 and 7 themselves.
 
 Dependencies are agreed (2026-11-14). Each one is pinned exactly when it is added, to a
 release at least two weeks old, in the repo that uses it.
@@ -778,15 +665,14 @@ release at least two weeks old, in the repo that uses it.
 
 - ausecon answering SA2 Census questions through its container. I checked the ABS API
   directly, not the tool.
-- Licences: GLEIF's (I believe it is CC0 and have not checked), ACECQA's export terms,
-  DFAT's list terms, the ABR extract's CC BY attribution wording.
+- Licences: AusTender, GrantConnect, ACECQA and ABF terms (their copyright pages returned
+  403 or 404 on 2026-11-14). GLEIF is CC0 and the ABR extract CC BY 3.0 AU, both read from
+  the publisher; DFAT's website states CC BY 4.0. Details in the register's `ATTRIBUTION.md`.
 - Whether the SA1 level or a CPI child care class exist in the ABS API.
-- The current ABF register (I counted it last session but saved 20 rows), and whether the
-  DFAT list on disk is the latest.
-- The GLEIF filter on `registeredAt` failed in my one attempt, so I have not counted how
-  many Australian LEIs carry an ABN rather than an ACN.
-- The ACECQA match rate counts matches against any ABR name of any status, including
-  business names held by individuals. The organisation-only rate will be lower.
+- Whether the DFAT list on disk (13 Nov 2026) is the latest.
+- (Resolved 2026-11-14: the ABF register was fetched in full, 1,850 records; Australian
+  LEIs with an ABN versus an ACN were counted, 13,829 and 34,380 valid; the ACECQA rate is
+  now measured under the name rule, in the register's `docs/design.md`.)
 - The limits of MLOps steps 1 and 2, listed under "What step 1 built" and "What step 2
   built".
   (`data.py`'s sidecar lookup for a DVC repo outside this one is now tested, with a
@@ -794,7 +680,8 @@ release at least two weeks old, in the repo that uses it.
 
 ## Open questions
 
-None. Anything new goes here.
+None. Anything new goes here. (Open question 1, the `looks_individual` filter, was closed
+on 2026-11-14 by decision 29: nothing is excluded for looking like a person.)
 
 ## Settled on 2026-11-14
 
@@ -808,12 +695,14 @@ None. Anything new goes here.
 - If Womblex's `stats` stage is late, a throwaway interim extractor fills in under the same
   contract, and is deleted at its trigger.
 - Trusts are included.
+- The entity register is internal and keeps people, marked by class (decision 29).
 - Fuzzy searches are tested, and their results are pinned as returned, with no QA. Published
   sources such as the sanctions list are taken as published. Resolving the entity network
   (which record is which entity, link review, document and node linking) is out of scope
   for now. The register's identity data is the identifiers its sources state, plus the
   deterministic name rule.
-- `data/seeds/abf-sanctioned-sponsors-sample.jsonl` moves into the register's raw area.
+- `data/seeds/abf-sanctioned-sponsors-sample.jsonl` moves into the register's raw area
+  (done: it is `raw/abf_seed/2026-11-14/` there, and gone from MLOps).
 - The demand corpus is the local data on this machine, broadly.
 - Model rewrites are parked.
 - Numbatch's review surface stays in Numbatch.

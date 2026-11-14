@@ -1,4 +1,4 @@
-# One row per organisation. No individuals (the register's exclusion rules).
+# One row per entity. People are included and marked by class (decision 29).
 name: entity_register.entities
 version: 1
 producer: entity_register
