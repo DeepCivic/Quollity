@@ -477,3 +477,23 @@ decisions:
         in the forge.
       - A reporting page on the surface - deferred; the evaluation page already shows the
         same facts, and a document is what gets sent to someone else.
+
+  - id: 16
+    title: Unused id, recorded as withdrawn
+    status: withdrawn
+    date: "2026-11-14"
+    context: >-
+      The records went from 15 to 17. Decision 17 was committed before 15, so 16 was most
+      likely held for something between them, but no commit on any branch has ever
+      contained a record 16. The session that built PR #1 left no local transcript, so
+      what 16 was meant to cover cannot be recovered.
+    decision: >-
+      Id 16 is recorded as withdrawn with no content. It is never reused (header rule), so
+      the sequence has no silent gap.
+    consequences: >-
+      None for the code. If what 16 was meant to cover turns up, it is recorded under a new
+      id that names this one.
+    reason_recorded: true
+    alternatives_considered:
+      - Renumber 17 and 18 to close the gap - rejected; ids are stable and commits,
+        code comments and docs already cite 17 and 18.
