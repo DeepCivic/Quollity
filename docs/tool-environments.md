@@ -95,6 +95,8 @@ Recorded so nobody rediscovers them. Each was seen in a sample run on 2026-11-14
   path GLEIF does not serve; `validate_lei` called a never-issued LEI invalid. The sanctions-au
   notes say the BIC and relationship-field defects are fixed. The two that mattered here
   (exceptions, never-issued LEIs) were checked live on 2026-11-15; the BIC one was not.
+  The Go artefacts (its Containerfile, fetched binary, local patch checkout and the
+  `3ae59c4a45cb-03038685` image) were removed on 2026-11-15 with the owner's approval.
 - **gleif.** `get_relationships` for an entity with no parent of the requested type is
   still `not_found`: GLEIF itself answers 404. sanctions-au's message now says so and points
   to `get_reporting_exceptions`. Errors come back as plain text, `Error executing tool <name>:
