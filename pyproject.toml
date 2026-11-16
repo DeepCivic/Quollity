@@ -35,12 +35,20 @@ train = [
     "datasets==5.1.0",
     "accelerate==1.15.0",
     "safetensors==0.8.0",
+    # 4-bit QLoRA (model.load_in_4bit), the round's method. Newest release at least two weeks old on
+    # 2026-11-15 (0.50.2, 2026-08-27); ships a CPU library. Added with the owner's approval.
+    "bitsandbytes==0.50.2",
 ]
 eval = [
     "inspect-ai==0.3.286",
     "inspect-mlflow==0.9.0",
     # inspect-ai imports mcp lazily and only lists it under its own dev extra.
     "mcp==2.3.0",
+    # Provider SDKs for `mlops dataset requests` (request generation, decision 35). Each was the
+    # newest release at least two weeks old on 2026-11-15; added with the owner's approval.
+    "groq==1.7.0",
+    "openai==3.42.0",
+    "anthropic==2.3.0",
 ]
 
 [project.scripts]
