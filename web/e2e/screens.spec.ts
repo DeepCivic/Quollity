@@ -14,6 +14,12 @@ test("runs: every kind is listed, filtered, and opens to its record", async ({ p
   await shot(page, "runs");
   await page.getByRole("tab", { name: /performance/ }).click();
   await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByRole("tabpanel", { name: /performance/ })).toBeVisible();
+  // The tab pattern's keyboard: an arrow key moves to, and selects, the neighbouring tab.
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: /quantisation/ })).toHaveAttribute("aria-selected", "true");
+  await expect(rows(page)).toHaveCount(2);
+  await page.keyboard.press("ArrowRight");
   await expect(page.getByText("not measured")).toHaveCount(1);
   await page.getByRole("link", { name: "perf-fixture-q8-c1" }).click();
   await expect(page.getByRole("heading", { name: "perf-fixture-q8-c1" })).toBeVisible();
@@ -61,6 +67,7 @@ test("evaluation detail: a reviewer's judgement is saved beside the score", asyn
   await page.getByLabel("Note").fill("answer was right");
   await page.getByRole("button", { name: "Scorer is wrong" }).click();
   await expect(page.getByText("scorer wrong")).toBeVisible();
+  await expect(page.getByText("e2e: answer was right")).toBeVisible(); // who and why, readable without hovering
   await page.reload();
   await expect(page.getByText("scorer wrong")).toBeVisible(); // it came from the record, not page state
 });
@@ -95,8 +102,18 @@ test("adjudication: verdicts, finalise, and a wrong case reopening the set", asy
   await page.getByLabel("Reviewer").fill("e2e");
   await shot(page, "adjudication");
 
-  page.once("dialog", (d) => d.accept("answer is stale"));
-  await page.locator("tbody tr", { hasText: "lookup-001" }).getByRole("button", { name: "Reject" }).click();
+  const reject = page.locator("tbody tr", { hasText: "lookup-001" }).getByRole("button", { name: "Reject" });
+  await reject.click();
+  const dialog = page.getByRole("dialog", { name: "Reject lookup-001" });
+  await expect(dialog.getByLabel("Reason (optional)")).toBeFocused();
+  // Cancelling records nothing and puts focus back on the button that asked.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(reject).toBeFocused();
+  await expect(page.getByText("12 pending")).toBeVisible();
+  await reject.click();
+  await dialog.getByLabel("Reason (optional)").fill("answer is stale");
+  await dialog.getByRole("button", { name: "Reject case" }).click();
   await expect(page.getByText("1 rejected")).toBeVisible();
   await expect(page.locator("tbody tr", { hasText: "lookup-001" })).toHaveCount(0);
 

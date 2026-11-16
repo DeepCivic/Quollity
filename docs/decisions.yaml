@@ -1272,3 +1272,37 @@ decisions:
       - Lighthouse's accessibility audit - not chosen; it runs the same axe rules through a heavier tool and scores them, where a list of findings is what a fix needs.
       - eslint-plugin-jsx-a11y (MIT) alone - not chosen as the check; it reads source, so it cannot measure contrast or a rendered page. It could be added beside the scan.
       - Level AAA - not chosen; 7:1 contrast would change the whole palette and several AAA criteria cannot be met for all content.
+  - id: 45
+    title: Interactive controls on the surface come from Radix Primitives; the browser's own controls stay native
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      The owner asked on 2026-11-16 for frameworks and permissively licensed components over a fully custom build, to
+      keep the surface coherent. Decision 15 already chose Tailwind with shadcn/ui-style components kept as source,
+      and @radix-ui/react-slot was the one Radix package in use. Two controls were written by hand and were wrong for
+      a keyboard or screen-reader user: the kind filter on Runs was buttons given role="tab" with no tab panel and no
+      arrow keys, and flagging or rejecting a case asked for its reason with window.prompt. A reviewer's note on a
+      sample was in a title attribute, which a keyboard or touch screen never shows. The choice is the agent's and
+      stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) A control with its own keyboard, focus or ARIA behaviour is a Radix Primitive wrapped in
+      web/src/components/ui, in the shadcn/ui manner the tree already follows. (2) Added, pinned exactly, both MIT:
+      @radix-ui/react-tabs 1.2.1 and @radix-ui/react-dialog 1.3.1 (released 2026-10-12, the same release as the
+      react-slot 1.5.0 already pinned). (3) Runs uses Tabs with one panel for the selected kind. Adjudication asks
+      for a reason in a Dialog; focus returns to the button that asked. (4) A reviewer's name and note are shown in
+      the samples table, not in a title attribute. (5) Buttons, links, checkboxes, inputs and tables stay native.
+    consequences: >-
+      The tabs answer arrow keys, Home and End and name their panel; the dialog traps focus, closes on Escape and
+      makes the page behind inert. The built script grows from 336 kB to 380 kB (104 to 118 kB gzipped). The
+      adjudication end-to-end test now fills the dialog where it accepted a browser prompt, so it was edited; the
+      other existing tests are unchanged apart from added assertions. The reason stays optional, as with the prompt.
+      After a reject the row leaves the table, so focus has no button to return to and falls to the document. Not
+      done: a tooltip primitive (the note is shown in the page instead), and Radix checkboxes (the native one is
+      already accessible).
+    reason_recorded: true
+    alternatives_considered:
+      - React Aria Components (Apache-2.0) - not chosen; as strong on accessibility, but it would sit beside the Radix slot and the shadcn/ui conventions already in the tree, which is two systems where the request was for coherence.
+      - A full component library with its own styling (Mantine, MUI, Chakra; all MIT) - not chosen; each brings a theme system that replaces Tailwind and the five components already written.
+      - The single `radix-ui` package - not chosen; it installs every primitive, where the tree pins the two it uses.
+      - Fix the hand-written tabs and write a modal by hand - not chosen; the tab pattern and a correct focus trap are exactly the code the owner asked not to build.
+      - The native dialog element - not chosen as the base; it would work for this one case, but the tabs need a library regardless and one source for both is simpler to keep.

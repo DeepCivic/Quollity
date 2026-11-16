@@ -197,14 +197,17 @@ function Samples({ ev, reload }: { ev: Evaluation; reload: () => void }) {
                   <TD className="text-right tabular-nums">{s.tokens.total ?? ""}</TD>
                   <TD className="text-right tabular-nums">{num(s.duration_seconds)}</TD>
                   <TD className="whitespace-nowrap">
-                    {note && (
-                      <Badge tone={note.judgement === "agree" ? "neutral" : "warn"} title={`${note.reviewer}${note.note ? `: ${note.note}` : ""}`}>
-                        {note.judgement.replace("_", " ")}
-                      </Badge>
-                    )}{" "}
+                    {note && <Badge tone={note.judgement === "agree" ? "neutral" : "warn"}>{note.judgement.replace("_", " ")}</Badge>}{" "}
                     <Button size="sm" variant="ghost" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
                       {open === key ? "Close" : "Review"}
                     </Button>
+                    {/* In the page, not a title attribute: a hover tooltip never reaches a keyboard or a touch screen. */}
+                    {note && (
+                      <div className="max-w-56 text-xs whitespace-normal text-muted-foreground">
+                        {note.reviewer}
+                        {note.note ? `: ${note.note}` : ""}
+                      </div>
+                    )}
                   </TD>
                 </TR>,
                 open === key && (

@@ -89,6 +89,11 @@ npm dependencies are pinned exactly in `web/package.json` (each the newest relea
 least two weeks old on 2026-11-13) and locked in `web/package-lock.json`. Components under
 `web/src/components/ui` are shadcn/ui-style source kept in the tree, not a package.
 
+A control with behaviour of its own (keyboard handling, focus management, ARIA wiring) is a
+Radix Primitive (MIT) wrapped in a file under `web/src/components/ui`, not written by hand
+(decision 45). Today those are the kind tabs on Runs and the reason dialog on Adjudication.
+A control the browser already provides (button, link, checkbox, text input, table) stays native.
+
 ## Accessibility
 
 The target is WCAG 2.2 level AA (decision 44). Two things are checked on every `npm run e2e`,
@@ -96,6 +101,7 @@ in `web/e2e/a11y.spec.ts`:
 
 - **An axe-core scan of every page**, in the light and the dark scheme, against the rules
   tagged WCAG 2.0, 2.1 and 2.2 A and AA. Any finding fails the test.
+- **The same scan with a control opened**: the reason dialog and a sample's review row.
 - **A keyboard pass over the shell**: the first Tab stop is "Skip to content", a page change
   moves focus to the new content, and each page sets its own title.
 

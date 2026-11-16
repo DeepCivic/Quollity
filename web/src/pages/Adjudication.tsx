@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AdjudicatedBadge, Gate, Mono, PageHeader } from "@/components/bits";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api, type Case, type SetStatus } from "@/lib/api";
@@ -99,12 +100,68 @@ function Expected({ c }: { c: Case }) {
   );
 }
 
+interface Asking {
+  id: string;
+  verdict: "flag" | "reject";
+  opener: HTMLElement;
+}
+
+/** Asks why a case is flagged or rejected. The reason is optional, as it was; cancelling records nothing. */
+function ReasonDialog({ asking, onClose, onSubmit }: { asking: Asking | null; onClose: () => void; onSubmit: (a: Asking, note?: string) => void }) {
+  const label = asking?.verdict === "reject" ? "Reject" : "Flag";
+  // Radix returns focus to a Dialog.Trigger, and this dialog has none: one dialog serves
+  // every row. So remember the button that asked and hand focus back to it on close.
+  const opener = useRef<HTMLElement | null>(null);
+  if (asking) opener.current = asking.opener;
+  return (
+    <Dialog open={asking !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          opener.current?.focus();
+        }}
+      >
+        <DialogTitle>
+          {label} {asking?.id}
+        </DialogTitle>
+        <DialogDescription>
+          {asking?.verdict === "reject" ? "A rejected case leaves the set." : "A flagged case keeps the set from being finalised."} The reason is kept with the case.
+        </DialogDescription>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const note = String(new FormData(e.currentTarget).get("note") ?? "").trim();
+            if (asking) onSubmit(asking, note || undefined);
+          }}
+        >
+          <label className="grid gap-1 text-sm">
+            Reason (optional)
+            <Input name="note" autoComplete="off" />
+          </label>
+          <div className="flex justify-end gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button type="submit" variant={asking?.verdict === "reject" ? "destructive" : "default"}>
+              {label} case
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function AdjudicationSet() {
   const { name = "" } = useParams();
   const state = useLoad(() => api.evalset(name), [name]);
   const [reviewer, setReviewer] = useReviewer();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
 
   const act = async (what: string, fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -120,6 +177,7 @@ export function AdjudicationSet() {
     }
   };
   const who = reviewer.trim();
+  const send = (id: string, verdict: string, note?: string) => act(`${id}: ${verdict}.`, () => api.verdicts(name, who, [{ id, verdict, note }]));
 
   return (
     <Gate state={state}>
@@ -152,6 +210,14 @@ export function AdjudicationSet() {
                 Adjudicated but not DVC-tracked. Next: <Mono>uv run dvc add data/evalsets/{set.name}</Mono> and commit.
               </p>
             )}
+            <ReasonDialog
+              asking={asking}
+              onClose={() => setAsking(null)}
+              onSubmit={(a, note) => {
+                setAsking(null);
+                void send(a.id, a.verdict, note);
+              }}
+            />
             <div className="grid gap-4">
               <Card>
                 <CardHeader>
@@ -193,15 +259,6 @@ export function AdjudicationSet() {
                   <TBody>
                     {set.cases.map((c) => {
                       const v = c.metadata.adjudication;
-                      const send = (verdict: string, label: string) => {
-                        let note: string | undefined;
-                        if (verdict !== "accept") {
-                          const asked = window.prompt(`Why ${label.toLowerCase()} ${c.id}? (kept with the case)`);
-                          if (asked === null) return;
-                          note = asked.trim() || undefined;
-                        }
-                        void act(`${c.id}: ${verdict}.`, () => api.verdicts(name, who, [{ id: c.id, verdict, note }]));
-                      };
                       return (
                         <TR key={c.id}>
                           <TD>
@@ -227,13 +284,13 @@ export function AdjudicationSet() {
                           </TD>
                           <TD>
                             <div className="flex gap-1">
-                              <Button size="sm" variant="outline" disabled={busy || !who || v?.verdict === "accept"} onClick={() => send("accept", "Accept")}>
+                              <Button size="sm" variant="outline" disabled={busy || !who || v?.verdict === "accept"} onClick={() => void send(c.id, "accept")}>
                                 Accept
                               </Button>
-                              <Button size="sm" variant="ghost" disabled={busy || !who} onClick={() => send("flag", "Flag")}>
+                              <Button size="sm" variant="ghost" disabled={busy || !who} onClick={(e) => setAsking({ id: c.id, verdict: "flag", opener: e.currentTarget })}>
                                 Flag
                               </Button>
-                              <Button size="sm" variant="destructive" disabled={busy || !who} onClick={() => send("reject", "Reject")}>
+                              <Button size="sm" variant="destructive" disabled={busy || !who} onClick={(e) => setAsking({ id: c.id, verdict: "reject", opener: e.currentTarget })}>
                                 Reject
                               </Button>
                             </div>

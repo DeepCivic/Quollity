@@ -33,6 +33,17 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("link", { name: "Compare" }).first().click();
     await expect(page.getByText("aligned samples")).toBeVisible();
     await scan(page, `compare (${scheme})`);
+    // Opened states: the reason dialog, and a sample's review row.
+    await page.goto("/adjudication/fixture-set");
+    await page.getByLabel("Reviewer").fill("a11y");
+    await page.getByRole("button", { name: "Flag" }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await scan(page, `reason dialog (${scheme})`);
+    await page.keyboard.press("Escape");
+    await page.goto("/evaluation");
+    await page.locator("tbody tr a").first().click();
+    await page.getByRole("button", { name: "Review" }).first().click();
+    await scan(page, `sample review row (${scheme})`);
     await page.goto("/runs/does-not-exist");
     await expect(page.getByRole("alert")).toBeVisible();
     await scan(page, `error state (${scheme})`);
