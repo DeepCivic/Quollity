@@ -78,6 +78,9 @@ There are no exceptions today. The four that existed when the test was written (
 and `run` importing `eval/tools`, `run` importing the MCP task, `record` importing
 `eval/scorers`) went when the seams below landed.
 
+**Not followed:** a module loaded by name at run time (`importlib.import_module`).
+`cli.py` loads its subcommands that way, and the test does not read the names.
+
 **Not enforced:** coupling that is not an import. Three core modules are MCP-shaped in what
 they *contain*, and the test cannot see that:
 
