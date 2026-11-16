@@ -25,3 +25,6 @@ tools/llama.cpp/env/
 
 #fix this later
 .github/workflows/ci.yml
+# API keys for request generation. The owner's file is named `env.`; neither name is ever committed.
+.env
+env.

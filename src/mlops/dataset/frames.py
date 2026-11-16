@@ -311,18 +311,24 @@ def family_key(frame: dict[str, Any], idents: list[dict[str, str]]) -> str:
     return abn or next(iter(frame["tokens"]), frame["frame_id"])
 
 
+def sample_rows(snapshot: Snapshot, sample_path: str | Path | None) -> list[dict[str, Any]]:
+    """The rows of a `register sample` set, refused when it was drawn from another snapshot."""
+    if not sample_path:
+        return []
+    side = Path(sample_path).with_suffix(".json")
+    if side.is_file():
+        sid = json.loads(side.read_text()).get("snapshot_id")
+        if sid and sid != snapshot.id:
+            raise ValueError(f"{sample_path} was drawn from snapshot {sid}, not {snapshot.id}")
+    return pq.read_table(sample_path).to_pylist()
+
+
 def derive(snapshot: Snapshot, sample_path: str | Path | None, n: int, seed: int, exclude_people: bool = False) -> list[dict[str, Any]]:
     frames: list[dict[str, Any]] = []
-    if sample_path:
-        side = Path(sample_path).with_suffix(".json")
-        if side.is_file():
-            sid = json.loads(side.read_text()).get("snapshot_id")
-            if sid and sid != snapshot.id:
-                raise ValueError(f"{sample_path} was drawn from snapshot {sid}, not {snapshot.id}")
-        for row in pq.read_table(sample_path).to_pylist():
-            f = frames_from_sample_row(row)
-            if f is not None:
-                frames.append(f)
+    for row in sample_rows(snapshot, sample_path):
+        f = frames_from_sample_row(row)
+        if f is not None:
+            frames.append(f)
     frames += frames_from_snapshot(snapshot, n, seed)
     if exclude_people:
         frames = [f for f in frames if not f["person"]]

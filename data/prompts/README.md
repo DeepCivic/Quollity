@@ -6,6 +6,7 @@ instructions to that model. Notes for people go here, not in the briefs.
 
 | Brief | Server | Cases | Status |
 | :--- | :--- | ---: | :--- |
+| `assemble-v1.md` | abr + sanctions | 20 | Draft by Claude, 2026-11-15 (decision 33). Not yet reviewed by the owner |
 | `gleif-v1.md` | gleif | 20 | Draft by Claude, 2026-11-14. Not yet reviewed by the owner |
 | `ausecon-v1.md` | ausecon | 20 | Draft by Claude, 2026-11-14. Not yet reviewed by the owner |
 | `abr-v1.md` | abr | 20 | Draft by Claude, 2026-11-14. Not yet reviewed by the owner |

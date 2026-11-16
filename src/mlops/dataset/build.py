@@ -54,6 +54,7 @@ class Trajectory:
     expected: dict[str, Any]
     polarity: str
     kind: str
+    record: dict[str, Any] | None = None  # the fields a correct answer states, for field-level scoring (assemble)
 
 
 class Observations:
@@ -173,6 +174,10 @@ def trajectory(frame: dict[str, Any], obs: Observations) -> Trajectory | Skip:
     steps = _steps(frame, obs)
     if isinstance(steps, Skip):
         return steps
+    if frame["task"] == "assemble":
+        from mlops.dataset import assemble  # imported here: assemble builds on this module
+
+        return assemble.trajectory(frame, steps)
     fn = {"verify_identifier": _verify, "find_abn_partial": _find_abn, "find_foreign_lei": _find_lei,
           "ownership": _ownership, "sanctions": _sanctions}[frame["task"]]
     got = fn(frame, steps)
@@ -364,7 +369,7 @@ def conversation(frame: dict[str, Any], traj: Trajectory, tools: list[dict[str, 
     msgs.append({"role": "assistant", "content": traj.answer})
     # A JSON string, not a list: TRL accepts it, and Arrow need not unify twenty different parameter schemas into one type.
     return {"messages": msgs, "tools": json.dumps(tools, sort_keys=True), "frame_id": frame["frame_id"], "task": frame["task"], "kind": traj.kind,
-            "polarity": traj.polarity}
+            "polarity": traj.polarity, **({"request": frame["request"]} if frame.get("request") else {})}
 
 
 def case(frame: dict[str, Any], expected: dict[str, Any], confirmed_: bool, traj: Trajectory | None) -> dict[str, Any]:
@@ -372,4 +377,6 @@ def case(frame: dict[str, Any], expected: dict[str, Any], confirmed_: bool, traj
             "expected": expected, "adjudicated": False,
             "metadata": {"task": frame["task"], "kind": traj.kind if traj else frame["kind"], "polarity": traj.polarity if traj else frame["polarity"],
                          "template_id": frame["template_id"], "confirmed_by_tool": confirmed_, "person": frame["person"],
+                         **({"request": frame["request"]} if frame.get("request") else {}),
+                         **({"record": traj.record} if traj and traj.record is not None else {}),
                          "check": "Draft: built from the register and pinned tool results; not read by a person (decision 8)."}}
