@@ -34,6 +34,8 @@ same files.
 | `added: <path>` | On disk, not listed |
 | `unsafe path in checksums.json: <path>` | The checksum file names a path outside the bundle. Nothing else is checked |
 | `missing: checksums.json` | Not a bundle, or its checksum file is gone |
+| `unreadable: checksums.json` | The checksum file is not JSON, or not a map of path to sha256. Nothing else is checked |
+| `symlink: <path>` | A symbolic link inside the bundle. An export never writes one, and `verify` does not read through it |
 
 A checksum shows a file is the one that was exported. It does not show who exported it or
 that the run was honest: the checksum file is not signed, and anyone who can edit a file

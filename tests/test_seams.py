@@ -51,6 +51,15 @@ def test_check_takes_the_pack_from_meta_when_none_is_named(evalset: Path, probe_
     assert not any(f.check == "probe_set" for f in A.check(evalset, registry=False, pack=roles.DEFAULT_PACK))
 
 
+def test_check_reports_an_unlisted_pack_as_a_finding(evalset: Path):
+    """`adjudicate check` exits 1 with a line a person can read; the same set with a listed pack has no such line."""
+    assert not any(f.check == "unknown_pack" for f in A.check(evalset, registry=False))
+    meta = yaml.safe_load((evalset / "meta.yaml").read_text())
+    (evalset / "meta.yaml").write_text(yaml.safe_dump({**meta, "pack": "nope"}))
+    found = A.check(evalset, registry=False)
+    assert [(f.level, f.check) for f in found] == [("error", "unknown_pack")] and "known: mcp-tool-use" in found[0].message
+
+
 def test_mcp_pack_still_reports_unknown_servers_in_case_order(evalset: Path):
     """The check moved from the core to the pack; where it is reported did not."""
     f = evalset / "cases.jsonl"

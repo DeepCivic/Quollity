@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -45,12 +46,25 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _walk(root: Path) -> tuple[list[str], list[str]]:
+    """(regular files, symbolic links) under *root*, as sorted posix paths relative to it. A link is listed
+    and never followed: what it points at may be outside the bundle."""
+    files: list[str] = []
+    links: list[str] = []
+    for here, dirs, names in os.walk(root, followlinks=False):
+        for name in [*dirs, *names]:
+            p = Path(here) / name
+            rel = p.relative_to(root).as_posix()
+            if p.is_symlink():
+                links.append(rel)
+            elif p.is_file():
+                files.append(rel)
+    return sorted(files), sorted(links)
+
+
 def checksums(root: Path) -> dict[str, str]:
-    """{posix path relative to *root*: sha256} for every file but the checksum file itself."""
-    return {
-        p.relative_to(root).as_posix(): _sha256(p)
-        for p in sorted(root.rglob("*")) if p.is_file() and p.relative_to(root).as_posix() != CHECKSUMS
-    }
+    """{posix path relative to *root*: sha256} for every regular file but the checksum file itself."""
+    return {rel: _sha256(root / rel) for rel in _walk(root)[0] if rel != CHECKSUMS}
 
 
 def lineage(model_id: str | None) -> list[dict[str, Any]]:
@@ -80,8 +94,26 @@ def export(run_id: str, out: str | Path) -> Path:
     root = Path(out)
     if root.exists() and any(root.iterdir()):
         raise FileExistsError(f"{root} is not empty; a bundle is written whole, never into existing files")
+    run = mlflow.get_run(run_id)  # before anything is written: an unknown run leaves no directory
+    existed = root.exists()
     root.mkdir(parents=True, exist_ok=True)
-    run = mlflow.get_run(run_id)
+    try:
+        return _write(root, run)
+    except BaseException:
+        # Whole or not at all. A part-written directory has no checksum file, and the next export would
+        # refuse it as not empty.
+        shutil.rmtree(root)
+        if existed:
+            root.mkdir()
+        raise
+
+
+def _write(root: Path, run: Any) -> Path:
+    import mlflow
+
+    import mlops
+
+    run_id = run.info.run_id
     tags = {k: v for k, v in sorted(run.data.tags.items()) if k.startswith(("mlops.", "inspect."))}
 
     mlflow.artifacts.download_artifacts(run_id=run_id, dst_path=str(root / ARTIFACTS))
@@ -95,7 +127,6 @@ def export(run_id: str, out: str | Path) -> Path:
             newest = json.loads(f.read_text())
             present[name] = int(newest["schema_version"])
     if newest is None:
-        shutil.rmtree(root)
         raise ValueError(f"run {run_id} has no result contract ({', '.join(RESULTS)}); only evaluation runs can be bundled")
     with (root / SAMPLES).open("w") as fh:
         for s in newest["samples"]:
@@ -119,19 +150,27 @@ def export(run_id: str, out: str | Path) -> Path:
 
 
 def verify(bundle: str | Path) -> list[str]:
-    """Problems found in *bundle*; an empty list means every file is present and unchanged and none was added."""
+    """Problems found in *bundle*; an empty list means every file is present and unchanged, none was added,
+    and nothing in it is a symbolic link."""
     root = Path(bundle)
     f = root / CHECKSUMS
-    if not f.is_file():
+    # A bundle is input from outside. Nothing below opens a path that leaves it: not one named in the
+    # checksum file, and not one a symbolic link inside the bundle points at.
+    links = _walk(root)[1]
+    if not f.is_file() and CHECKSUMS not in links:
         return [f"missing: {CHECKSUMS}"]
-    stated: dict[str, str] = json.loads(f.read_text())
-    problems = []
-    for rel in stated:
-        # A checksum file is input from outside: a path that leaves the bundle must not be opened.
-        if Path(rel).is_absolute() or ".." in Path(rel).parts:
-            problems.append(f"unsafe path in {CHECKSUMS}: {rel}")
-    if problems:
+    problems = [f"symlink: {rel}" for rel in links]
+    if CHECKSUMS in links:
         return problems
+    try:
+        stated = json.loads(f.read_text())
+    except ValueError:
+        stated = None
+    if not isinstance(stated, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in stated.items()):
+        return [*problems, f"unreadable: {CHECKSUMS}"]
+    unsafe = [f"unsafe path in {CHECKSUMS}: {rel}" for rel in stated if Path(rel).is_absolute() or ".." in Path(rel).parts]
+    if unsafe:
+        return unsafe
     actual = checksums(root)
     problems += [f"missing: {rel}" for rel in sorted(set(stated) - set(actual))]
     problems += [f"added: {rel}" for rel in sorted(set(actual) - set(stated))]

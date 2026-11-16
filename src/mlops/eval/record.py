@@ -223,13 +223,16 @@ def to_v2(result: EvalResult, pack: str = roles.DEFAULT_PACK) -> contract_v2.Eva
 def attach(result: EvalResult, experiment: str, pack: str = roles.DEFAULT_PACK) -> str:
     """Write the contract onto the run for this eval (creating one if needed); return run id."""
     tracking.configure()
+    # Derived before anything is written: a pack whose facet cannot be built must not leave a run that
+    # carries version 1 and no version 2.
+    result_v2 = to_v2(result, pack)
     run_id = find_run(result.framework.eval_id) if result.framework.eval_id else None
     if run_id is None:
         mlflow.set_experiment(experiment)
     with mlflow.start_run(run_id=run_id, run_name=None if run_id else f"eval-{result.dataset.name}") as run:
         provenance.log_execution_conditions()
         mlflow.log_dict(result.model_dump(mode="json"), ARTIFACT_PATH)
-        mlflow.log_dict(to_v2(result, pack).model_dump(mode="json"), contract_v2.ARTIFACT_PATH)
+        mlflow.log_dict(result_v2.model_dump(mode="json"), contract_v2.ARTIFACT_PATH)
         rows = [
             {"sample_id": s.sample_id, "epoch": s.epoch, "failure": s.failure.value, "tool_calls": s.tool_calls,
              "tokens_total": s.tokens.get("total", 0), "duration_seconds": s.duration_seconds, **{f"score.{k}": v for k, v in s.scores.items()}}
