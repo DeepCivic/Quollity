@@ -16,7 +16,9 @@ function Headline({ run }: { run: RunSummary }) {
   const entries = Object.entries(run.metrics);
   if (!entries.length) return <span className="text-muted-foreground">none recorded</span>;
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+    // Metric keys are long unbroken identifiers. They may break anywhere, so this column
+    // gives way before the table has to scroll sideways.
+    <span className="flex min-w-40 flex-wrap gap-x-3 gap-y-0.5 text-xs wrap-anywhere">
       {entries.map(([k, v]) => (
         <span key={k}>
           <span className="text-muted-foreground">{k.replace(/^(eval|perf|resource|gguf)\./, "")}</span> <span className="tabular-nums">{num(v)}</span>
@@ -82,7 +84,7 @@ function RunsTable({ rows }: { rows: RunSummary[] }) {
               <TD>{r.experiment}</TD>
               <TD className="whitespace-nowrap tabular-nums">{when(r.start_time)}</TD>
               <TD>{r.status === "FINISHED" ? "finished" : <Badge tone={r.status === "FAILED" ? "bad" : "warn"}>{r.status.toLowerCase()}</Badge>}</TD>
-              <TD>{r.model_id ? <Mono>{shortId(r.model_id)}</Mono> : ""}</TD>
+              <TD>{r.model_id ? <Mono className="break-normal whitespace-nowrap">{shortId(r.model_id)}</Mono> : ""}</TD>
               <TD>
                 <EnergyBadge run={r} />
               </TD>
@@ -135,7 +137,7 @@ export function RunDetailPage() {
     <Gate state={run}>
       {(r) => (
         <>
-          <PageHeader title={r.name} sub={<Mono>{r.run_id}</Mono>}>
+          <PageHeader title={r.name} crumbs={[{ to: "/", label: "Runs" }]} sub={<Mono>{r.run_id}</Mono>}>
             {r.kind === "evaluation" && (
               <Button asChild variant="outline">
                 <Link to={`/evaluation/${r.run_id}`}>Open evaluation</Link>

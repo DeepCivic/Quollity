@@ -12,7 +12,7 @@ export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>)
   );
 }
 
-export const THead = (props: HTMLAttributes<HTMLTableSectionElement>) => <thead className="border-b border-border" {...props} />;
+export const THead = (props: HTMLAttributes<HTMLTableSectionElement>) => <thead className="border-b border-border bg-muted/50" {...props} />;
 export const TBody = (props: HTMLAttributes<HTMLTableSectionElement>) => <tbody {...props} />;
 
 export function TR({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {

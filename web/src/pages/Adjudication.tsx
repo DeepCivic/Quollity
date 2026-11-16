@@ -185,7 +185,7 @@ export function AdjudicationSet() {
         const problems = set.findings.filter((f) => f.level !== "info");
         return (
           <>
-            <PageHeader title={set.name} sub={<Tally st={set.status} />}>
+            <PageHeader title={set.name} crumbs={[{ to: "/adjudication", label: "Adjudication" }]} sub={<Tally st={set.status} />}>
               <AdjudicatedBadge value={set.status.meta_adjudicated} />
               <Input aria-label="Reviewer" placeholder="Your name" value={reviewer} onChange={(e) => setReviewer(e.target.value)} className="w-40" />
               <Button
