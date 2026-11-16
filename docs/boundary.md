@@ -23,7 +23,7 @@ That file is the source; this table is a reading of it, and
 
 | Role | Modules |
 | :--- | :--- |
-| Core | `provenance`, `tracking`, `data`, `cli`, `roles`, `ingest/`; in `eval/`: `contract`, `cases`, `compare`, `annotate`, `report`, `adjudicate` |
+| Core | `provenance`, `tracking`, `data`, `cli`, `roles`, `bundle`, `ingest/`; in `eval/`: `contract`, `cases`, `compare`, `annotate`, `report`, `adjudicate` |
 | Adapter: train | `train/` |
 | Adapter: evaluate | `adapters/inspect_ai/`, `eval/run`, `eval/record` |
 | Adapter: serve and measure | `quant/`, `perf/` |

@@ -1362,4 +1362,32 @@ decisions:
       - Facet contents validated by the core against a schema the pack registers - not chosen yet; one facet exists, and its tests pin its content. Worth revisiting when a second facet exists.
       - Build version 2 from the Inspect log directly - not chosen now; it duplicates record.build while version 1 is still written, and the derivation proves no information is lost.
       - A free-text outcome - not chosen; four values are what MLflow run status and Inspect sample status can both be mapped to.
+  - id: 42
+    title: Evidence bundles - an evaluation run exported as checksummed plain files, verifiable without MLflow
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 5 makes the MLflow run the experimental record. The record is then only readable through MLflow and its
+      storage layout. The brief proposed a portable export, derived from the run as reports are (decision 18), and did
+      not mark it as needing a decision; it is recorded here because a file layout others may come to rely on is a
+      choice between alternatives. It stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) `mlops bundle export <run> --out <dir>` writes manifest.json, result-v1.json (and result-v2.json where
+      present), samples.jsonl, lineage.json, artifacts/ (every artefact of the run) and checksums.json (sha256 of
+      every other file). (2) Nothing written is computed from the clock. (3) `mlops bundle verify <dir>` reads only
+      the directory, reports missing, changed and added files, refuses a checksum path that leaves the bundle, and
+      exits 1 on any problem, including an absent checksum file. (4) Export refuses a non-empty directory and a run
+      with no result contract. (5) bundle_version is 1; a changed layout is a new number.
+    consequences: >-
+      The record stays in MLflow; a bundle is a copy and can go stale if the run is annotated afterwards. Traces are
+      not exported and the manifest says so; a bundle cannot be imported back; dataset files and model weights are
+      not copied, only their identities. The checksum file is unsigned, so a bundle shows integrity in transit, not
+      authorship. Exporting the fixture record twice gave identical checksum files; that was not tried across machines
+      or MLflow versions. Not measured: export time or size for a real run with Inspect logs.
+    reason_recorded: true
+    alternatives_considered:
+      - A single archive file (tar or zip) - not chosen; a directory can be read and diffed without a tool, and archiving it is one command for whoever needs to.
+      - Leave samples.jsonl out, since the contract holds the samples - not chosen; line-per-sample is what other tools read without loading the whole result.
+      - Export traces through mlflow.search_traces - not done; no run in the tests has traces, so it could not be verified here.
+      - Sign the checksum file - not chosen; one user and no key management (decisions 9, 15). Revisit when a bundle leaves the machine for someone who must trust it.
 
