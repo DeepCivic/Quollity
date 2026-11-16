@@ -1325,4 +1325,41 @@ decisions:
       - A generic prepare() returning an opaque dict instead of environments() - not chosen; the v1 record needs ToolEnvironment objects, and an opaque dict would hide that until contract v2 exists.
       - Run the pack's checks after the core's instead of per case - not chosen; it would reorder the findings a reviewer already reads.
       - Keep run.verified_environments as a wrapper - not chosen; the wrapper would itself be the crossing the seam removes.
+  - id: 41
+    title: Result contract version 2 - a pack-neutral core plus per-pack facets, written beside version 1
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 7 fixed the result contract at version 1 and ruled that a changed field means a new version. Version 1
+      requires `tools`, a scorer `dimension` from ten tool-use dimensions and a `failure` from a tool-use failure set,
+      so a result that is not about tool use cannot be recorded without pretending. The brief's treatment 5 and its
+      "core plus facets" shape were its open questions 1 and 2; the choice here was made by the agent building the
+      stack and stands only if the owner merges the PR that carries it. Decision 7 is not superseded: version 1 is
+      unchanged and still written.
+    decision: >-
+      (1) mlops/eval/contract_v2.py defines schema_version 2: pack, adapter, model, dataset, framework, scorers (name,
+      version), samples (scores, outcome, tokens, duration, trace, error), aggregates, execution, and facets. (2) A
+      sample's outcome is one of pass, fail, error, limit. (3) A facet is {version, data} under the pack's name, with
+      a per-sample part on each sample; the core never reads inside one, and a sample facet the result does not
+      declare is refused. (4) The mcp-tool-use facet, version 1, holds the tool environments, the scorer dimensions
+      and, per sample, the failure class and tool-call count. (5) Version 2 is derived from the version 1 record of
+      the same run by from_v1, a pure function, and written to evaluation/result-v2.json beside result-v1.json.
+      (6) The schema is generated to docs/schemas/eval-result-v2.json and a test fails on drift.
+    consequences: >-
+      Every evaluation run carries two artefacts until version 1 is retired, which is a later decision. No reader
+      changed: compare, report, annotate and the surface read version 1, and mlops.schema_version stays "1". An MCP
+      record loses nothing: a test checks the facet holds the tools, dimensions, failure classes and tool-call counts
+      version 1 held, and that none of those words remain in the core part. Because version 2 is derived from version
+      1, a second pack must still produce a version 1 record first, naming one of the ten dimensions for each scorer
+      and an empty tools list; that constraint goes only when the adapter builds version 2 directly. Version 2 reuses
+      version 1's ModelIdentity (with lineage_kind base, finetuned or quantised), DatasetIdentity, FrameworkIdentity
+      and Aggregate; they looked pack-neutral, and that is a judgement, not a measurement. Runs recorded before this
+      decision have no version 2 artefact; none was backfilled.
+    reason_recorded: true
+    alternatives_considered:
+      - Edit version 1 to make tools and dimension optional - not allowed by decision 7.
+      - One schema per pack, no shared core - not chosen; compare and report would need a reader per pack.
+      - Facet contents validated by the core against a schema the pack registers - not chosen yet; one facet exists, and its tests pin its content. Worth revisiting when a second facet exists.
+      - Build version 2 from the Inspect log directly - not chosen now; it duplicates record.build while version 1 is still written, and the derivation proves no information is lost.
+      - A free-text outcome - not chosen; four values are what MLflow run status and Inspect sample status can both be mapped to.
 

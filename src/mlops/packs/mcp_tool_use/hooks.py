@@ -56,6 +56,25 @@ def scorer_identities() -> list[ScorerIdentity]:
     return [ScorerIdentity(name=n, version=v, dimension=scorers.DIMENSIONS[n]) for n, v in scorers.VERSIONS.items()]
 
 
+FACET_VERSION = "1"  # tools, dimensions; per sample: failure, tool_calls
+
+
+def facet(result: Any) -> dict[str, Any]:
+    """What version 1 of the contract said that only this pack understands, kept for version 2 (decision 41)."""
+    from mlops.eval.contract_v2 import sample_key
+
+    return {
+        "version": FACET_VERSION,
+        "data": {
+            "tools": [t.model_dump(mode="json") for t in result.tools],
+            "dimensions": {s.name: s.dimension for s in result.scorers},
+        },
+        "samples": {
+            sample_key(s.sample_id, s.epoch): {"failure": s.failure.value, "tool_calls": s.tool_calls} for s in result.samples
+        },
+    }
+
+
 def check_case(case: C.Case) -> list[Finding]:
     known = set(tools.all_keys())
     return [

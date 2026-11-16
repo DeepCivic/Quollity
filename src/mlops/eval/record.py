@@ -21,6 +21,7 @@ from inspect_ai.scorer import CORRECT, NOANSWER
 from mlops import provenance, roles, tracking
 from mlops.data import DatasetRevision, UntrackedFile
 from mlops.eval import cases as C
+from mlops.eval import contract_v2
 from mlops.eval.contract import (
     ARTIFACT_PATH,
     Aggregate,
@@ -212,6 +213,13 @@ TAG_PACK = "mlops.pack"
 TAG_ADAPTER = "mlops.adapter.evaluate"
 
 
+def to_v2(result: EvalResult, pack: str = roles.DEFAULT_PACK) -> contract_v2.EvalResult:
+    """The version 2 record for the same run, with the pack's facet if it has one (decision 41)."""
+    chosen = roles.pack(pack)
+    make_facet = getattr(chosen.hooks(), "facet", None)
+    return contract_v2.from_v1(result, pack=chosen, adapter=roles.adapter(ADAPTER), facet=make_facet(result) if make_facet else None)
+
+
 def attach(result: EvalResult, experiment: str, pack: str = roles.DEFAULT_PACK) -> str:
     """Write the contract onto the run for this eval (creating one if needed); return run id."""
     tracking.configure()
@@ -221,6 +229,7 @@ def attach(result: EvalResult, experiment: str, pack: str = roles.DEFAULT_PACK) 
     with mlflow.start_run(run_id=run_id, run_name=None if run_id else f"eval-{result.dataset.name}") as run:
         provenance.log_execution_conditions()
         mlflow.log_dict(result.model_dump(mode="json"), ARTIFACT_PATH)
+        mlflow.log_dict(to_v2(result, pack).model_dump(mode="json"), contract_v2.ARTIFACT_PATH)
         rows = [
             {"sample_id": s.sample_id, "epoch": s.epoch, "failure": s.failure.value, "tool_calls": s.tool_calls,
              "tokens_total": s.tokens.get("total", 0), "duration_seconds": s.duration_seconds, **{f"score.{k}": v for k, v in s.scores.items()}}

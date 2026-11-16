@@ -88,7 +88,32 @@ they *contain*, and the test cannot see that:
 | `eval/adjudicate` | The checks on `Expected` and on server keys inside `check` |
 
 These need a contract change (decision 7: a new schema version, never an edit), not an
-import fix.
+import fix. The result contract has one: version 2, below. `cases` and `adjudicate` do not
+yet.
+
+## The result contract, version 2
+
+Every evaluation run carries two records: `evaluation/result-v1.json`, as before, and
+`evaluation/result-v2.json` (`eval/contract_v2`, schema in
+`docs/schemas/eval-result-v2.json`). Version 2 holds what any evaluation has, says which
+pack and adapter produced it, and puts what one pack owns in a **facet** under that pack's
+name:
+
+| In the core of v2 | In the `mcp-tool-use` facet (version 1) |
+| :--- | :--- |
+| `pack`, `adapter`, `model`, `dataset`, `framework`, `execution` | `data.tools`: the verified tool environments |
+| `scorers`: name and version | `data.dimensions`: scorer name to tool-use dimension |
+| `samples[].outcome`: `pass`, `fail`, `error` or `limit` | `samples[].facets`: `failure` (the v1 failure class) and `tool_calls` |
+| `samples[]` scores, tokens, duration, trace; `aggregates` | |
+
+The core stores a facet and never reads inside it. A sample may only carry a facet the
+result declares, because the declaration is where the facet's version is.
+
+Version 2 is derived from the version 1 record of the same run (`contract_v2.from_v1`),
+with no clock and no outside state. Nothing reads it yet: `compare`, `report`, `annotate`
+and the surface still read version 1, and the run's `mlops.schema_version` tag still says
+`1`. A pack's hooks module adds a facet by defining `facet(result)`; without it the record
+has none.
 
 ## Adding a module
 

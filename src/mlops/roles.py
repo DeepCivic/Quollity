@@ -36,6 +36,10 @@ class PackHooks(Protocol):
     def scorer_identities(self) -> list[Any]:
         """A contract ScorerIdentity for each scorer the task applies."""
 
+    def facet(self, result: Any) -> dict[str, Any] | None:
+        """The pack's own part of a version 2 record, from the version 1 record: {"version", "data", "samples":
+        {"<sample id>/<epoch>": {...}}}. Optional: a hooks module without it has no facet."""
+
     def check_case(self, case: Any) -> list[Any]:
         """adjudicate Findings for one case, in the place the core's own per-case checks are reported."""
 

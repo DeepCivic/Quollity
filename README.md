@@ -57,6 +57,7 @@ uv run mlops surface                                         # the pages, http:/
 | `docs/surface.md` | the BFF and pages, what they write, how to test them |
 | `docs/boundary.md` | core, adapters, packs and surface; which module is which; the import rule |
 | `docs/schemas/eval-result-v1.json` | the evaluation result contract |
+| `docs/schemas/eval-result-v2.json` | version 2 of it: a pack-neutral core plus facets, written beside v1 |
 
 ## Where this is going
 
