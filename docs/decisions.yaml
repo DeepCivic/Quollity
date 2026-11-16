@@ -1294,10 +1294,10 @@ decisions:
       the samples table, not in a title attribute. (5) Buttons, links, checkboxes, inputs and tables stay native.
     consequences: >-
       The tabs answer arrow keys, Home and End and name their panel; the dialog traps focus, closes on Escape and
-      makes the page behind inert. The built script grows from 336 kB to 390 kB (104 to 121 kB gzipped). The
+      makes the page behind inert. The built script grows from 336 kB to 390 kB (104 to 122 kB gzipped). The
       adjudication end-to-end test now fills the dialog where it accepted a browser prompt, so it was edited; the
       other existing tests are unchanged apart from added assertions. The reason stays optional, as with the prompt.
-      After a reject the row leaves the table, so focus has no button to return to and falls to the document. Not
+      Once a flag or reject is saved, focus returns to the button that asked; after a reject the row has left the table, so focus goes to the content area. Not
       done: a tooltip primitive (the note is shown in the page instead), and Radix checkboxes (the native one is
       already accessible).
     reason_recorded: true

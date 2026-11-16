@@ -111,11 +111,19 @@ test("adjudication: verdicts, finalise, and a wrong case reopening the set", asy
   await expect(dialog).toBeHidden();
   await expect(reject).toBeFocused();
   await expect(page.getByText("12 pending")).toBeVisible();
+  // A saved flag leaves its row in the table, so focus returns to the button that asked.
+  const flag = page.locator("tbody tr", { hasText: "lookup-001" }).getByRole("button", { name: "Flag" });
+  await flag.click();
+  await page.getByRole("dialog", { name: "Flag lookup-001" }).getByRole("button", { name: "Flag case" }).click();
+  await expect(page.getByText("1 flagged")).toBeVisible();
+  await expect(flag).toBeFocused();
   await reject.click();
   await dialog.getByLabel("Reason (optional)").fill("answer is stale");
   await dialog.getByRole("button", { name: "Reject case" }).click();
   await expect(page.getByText("1 rejected")).toBeVisible();
   await expect(page.locator("tbody tr", { hasText: "lookup-001" })).toHaveCount(0);
+  // The rejected row is gone and its button with it: focus goes to the content, not to the document.
+  await expect(page.locator("main")).toBeFocused();
 
   await page.getByRole("button", { name: "Accept all pending" }).click();
   await expect(page.getByText("0 pending")).toBeVisible();

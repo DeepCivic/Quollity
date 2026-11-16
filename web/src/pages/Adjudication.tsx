@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AdjudicatedBadge, Gate, Mono, PageHeader } from "@/components/bits";
 import { Badge, type Tone } from "@/components/ui/badge";
@@ -179,6 +179,19 @@ export function AdjudicationSet() {
   const who = reviewer.trim();
   const send = (id: string, verdict: string, note?: string) => act(`${id}: ${verdict}.`, () => api.verdicts(name, who, [{ id, verdict, note }]));
 
+  // Saving a flag or reject drops keyboard focus to the document: the dialog has closed, and the button
+  // that opened it is disabled while saving and, after a reject, removed with its row. Put focus back once
+  // the outcome is on the page: on that button if it is still there, else on the content area.
+  const [returnTo, setReturnTo] = useState<{ opener: HTMLElement; data: unknown } | null>(null);
+  useEffect(() => {
+    if (!returnTo || busy) return;
+    // A save is followed by a reload, which is what removes a rejected row; wait for it. A failed save reloads nothing.
+    if (state.data === returnTo.data && message?.tone !== "bad") return;
+    const { opener } = returnTo;
+    (opener.isConnected && !opener.matches(":disabled") ? opener : document.getElementById("main"))?.focus();
+    setReturnTo(null);
+  }, [returnTo, busy, state.data, message]);
+
   return (
     <Gate state={state}>
       {(set) => {
@@ -215,6 +228,7 @@ export function AdjudicationSet() {
               onClose={() => setAsking(null)}
               onSubmit={(a, note) => {
                 setAsking(null);
+                setReturnTo({ opener: a.opener, data: state.data });
                 void send(a.id, a.verdict, note);
               }}
             />

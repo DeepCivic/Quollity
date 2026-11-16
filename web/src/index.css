@@ -12,7 +12,8 @@
   --primary-foreground: oklch(0.985 0 0);
   --accent: oklch(0.95 0 0);
   /* Status hues are used as 12px text on their own 10% tint, so each is dark enough for
-     4.5:1 there (WCAG 1.4.3); e2e/a11y.spec.ts measures it. */
+     4.5:1 there (WCAG 1.4.3). No test measures this (decision 44): re-measure by hand
+     when changing one. */
   --good: oklch(0.44 0.12 150);
   --warn: oklch(0.46 0.1 70);
   --bad: oklch(0.5 0.19 27);
