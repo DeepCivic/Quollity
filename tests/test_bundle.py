@@ -55,6 +55,37 @@ def test_verify_refuses_a_checksum_path_that_leaves_the_bundle(exported: Path):
     assert bundle.verify(exported) == ["unsafe path in checksums.json: ../outside"]
 
 
+def test_verify_reports_a_symlink_and_does_not_read_through_it(exported: Path, tmp_path: Path):
+    """A link is how a bundle from elsewhere could make verify read a file outside it, and pass."""
+    outside = tmp_path / "outside.json"
+    outside.write_bytes((exported / "lineage.json").read_bytes())
+    (exported / "lineage.json").unlink()
+    (exported / "lineage.json").symlink_to(outside)  # same bytes, so a reader that followed it would say ok
+    (exported / "artifacts" / "elsewhere").symlink_to(tmp_path, target_is_directory=True)
+    assert bundle.verify(exported) == ["symlink: artifacts/elsewhere", "symlink: lineage.json", "missing: lineage.json"]
+
+
+@pytest.mark.parametrize("text", ["not json", "[]", '{"manifest.json": 1}'])
+def test_verify_reports_a_checksum_file_it_cannot_read(exported: Path, text: str):
+    (exported / "checksums.json").write_text(text)
+    assert bundle.verify(exported) == ["unreadable: checksums.json"]
+
+
+def test_export_that_fails_part_way_leaves_nothing(ids, tmp_path: Path, monkeypatch):
+    def broken(model_id):
+        raise RuntimeError("lineage")
+
+    monkeypatch.setattr(bundle, "lineage", broken)
+    (tmp_path / "empty").mkdir()
+    for out, left in ((tmp_path / "new", False), (tmp_path / "empty", True)):
+        with pytest.raises(RuntimeError, match="lineage"):
+            bundle.export(ids["eval_q8"], out)
+        assert out.exists() is left and not (left and any(out.iterdir()))
+    with pytest.raises(Exception):  # noqa: B017 - whatever MLflow raises for a run it does not have
+        bundle.export("0" * 32, tmp_path / "unknown")
+    assert not (tmp_path / "unknown").exists()
+
+
 def test_verify_without_a_checksum_file_is_a_failure_not_a_pass(tmp_path: Path):
     assert bundle.verify(tmp_path) == ["missing: checksums.json"]
 
