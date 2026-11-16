@@ -79,7 +79,7 @@ MLFLOW_TRACKING_URI=sqlite:////tmp/mlops-demo/mlflow.db uv run mlops surface --e
 | Command | Proves |
 | :--- | :--- |
 | `uv run pytest tests/test_surface.py tests/test_annotate.py` | Every endpoint over a seeded record: shapes, the two writes, 404/400/409/422, path traversal refused, public bind refused |
-| `cd web && npm run e2e` | The built pages in Chromium against the real server over a seeded record: each page, compare, annotate, the adjudicate-finalise-reopen cycle, phone-width overflow |
+| `cd web && npm run e2e` | The built pages in Chromium against the real server over a seeded record: each page, compare, annotate, the adjudicate-finalise-reopen cycle, phone-width overflow, and the accessibility checks below |
 
 `npm run e2e` needs `uv sync --extra eval` and a Chromium for the pinned
 `@playwright/test` (`npx playwright install chromium`). Both suites use the synthetic
@@ -88,6 +88,21 @@ record; neither proves the pages against a real training or evaluation run.
 npm dependencies are pinned exactly in `web/package.json` (each the newest release at
 least two weeks old on 2026-11-13) and locked in `web/package-lock.json`. Components under
 `web/src/components/ui` are shadcn/ui-style source kept in the tree, not a package.
+
+## Accessibility
+
+The target is WCAG 2.2 level AA (decision 44). Two things are checked on every `npm run e2e`,
+in `web/e2e/a11y.spec.ts`:
+
+- **An axe-core scan of every page**, in the light and the dark scheme, against the rules
+  tagged WCAG 2.0, 2.1 and 2.2 A and AA. Any finding fails the test.
+- **A keyboard pass over the shell**: the first Tab stop is "Skip to content", a page change
+  moves focus to the new content, and each page sets its own title.
+
+A clean scan is not a conformance claim. axe decides only the rules a machine can decide
+(contrast, names, roles, structure). Nobody has used these pages with a screen reader, and
+reading order, wording and the keyboard path through each page's own controls have not been
+reviewed by a person.
 
 ## Plan: what the surface does not do yet (proposed 2026-11-15, not accepted)
 

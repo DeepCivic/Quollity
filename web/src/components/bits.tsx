@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, type Tone } from "@/components/ui/badge";
 import type { Kind, RunSummary } from "@/lib/api";
@@ -6,6 +6,10 @@ import type { Loaded } from "@/lib/hooks";
 import { cn, pct, shortId } from "@/lib/utils";
 
 export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+  // The tab, the history entry and a screen reader's page announcement all read the title (WCAG 2.4.2).
+  useEffect(() => {
+    document.title = `${title} · mlops surface`;
+  }, [title]);
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -20,7 +24,7 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: Reac
 /** Loading, failure and empty are three different facts; each gets its own line. */
 export function Gate<T>({ state, empty, children }: { state: Loaded<T>; empty?: (d: T) => string | false; children: (d: T) => ReactNode }) {
   if (state.error) return <p role="alert" className="rounded-md border border-bad/30 bg-bad/10 p-3 text-sm text-bad">Could not load: {state.error}</p>;
-  if (state.data === null) return <p className="p-3 text-sm text-muted-foreground">Loading…</p>;
+  if (state.data === null) return <p role="status" className="p-3 text-sm text-muted-foreground">Loading…</p>;
   const none = empty?.(state.data);
   if (none) return <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{none}</p>;
   return <>{children(state.data)}</>;

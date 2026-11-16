@@ -1,6 +1,7 @@
 import { Activity, Boxes, ClipboardCheck, Gauge, ListChecks, Minimize2 } from "lucide-react";
-import { NavLink, Route, Routes } from "react-router-dom";
-import { Mono } from "@/components/bits";
+import { useEffect, useRef } from "react";
+import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Mono, PageHeader } from "@/components/bits";
 import { api } from "@/lib/api";
 import { useLoad } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -21,11 +22,31 @@ const NAV = [
   { to: "/adjudication", label: "Adjudication", icon: ClipboardCheck },
 ];
 
+/** A client-side route change moves no focus by itself, so a keyboard or screen-reader user
+    is left on the link they pressed. Move focus to the new page's content; not on first load. */
+function useFocusOnNavigate() {
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else main.current?.focus();
+  }, [pathname]);
+  return main;
+}
+
 export function App() {
   const health = useLoad(api.health, []);
+  const main = useFocusOnNavigate();
   return (
     <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col md:flex-row">
-      <aside className="shrink-0 border-b border-border p-3 md:w-52 md:border-r md:border-b-0">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+      <header className="shrink-0 border-b border-border p-3 md:w-52 md:border-r md:border-b-0">
         <div className="mb-3 px-2 text-sm font-semibold">mlops surface</div>
         <nav aria-label="Sections" className="flex flex-wrap gap-1 md:flex-col">
           {NAV.map(({ to, label, icon: Icon }) => (
@@ -48,8 +69,8 @@ export function App() {
             <Mono>{health.data.tracking_uri}</Mono>
           </div>
         )}
-      </aside>
-      <main className="min-w-0 flex-1 p-4 md:p-6">
+      </header>
+      <main id="main" ref={main} tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-6">
         <Routes>
           <Route path="/" element={<Runs />} />
           <Route path="/runs/:id" element={<RunDetailPage />} />
@@ -61,7 +82,7 @@ export function App() {
           <Route path="/performance" element={<Performance />} />
           <Route path="/adjudication" element={<Adjudication />} />
           <Route path="/adjudication/:name" element={<AdjudicationSet />} />
-          <Route path="*" element={<p className="text-muted-foreground">No such page.</p>} />
+          <Route path="*" element={<PageHeader title="No such page" sub="Nothing is served at this address." />} />
         </Routes>
       </main>
     </div>

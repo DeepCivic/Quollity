@@ -20,7 +20,8 @@ export function TR({ className, ...props }: HTMLAttributes<HTMLTableRowElement>)
 }
 
 export function TH({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn("px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground", className)} {...props} />;
+  // scope defaults to "col": every header cell in these tables heads a column.
+  return <th scope="col" className={cn("px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground", className)} {...props} />;
 }
 
 export function TD({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
