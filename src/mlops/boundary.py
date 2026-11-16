@@ -25,7 +25,9 @@ Role = Literal["core", "adapter", "pack", "surface"]
 
 # Longest prefix wins, so a package can have a role and one module in it another.
 ROLES: dict[str, Role] = {
-    "mlops": "core",  # __init__, cli, boundary, provenance, tracking, data
+    "mlops": "core",  # __init__, cli, boundary, roles, _facade, provenance, tracking, data
+    "mlops.packs": "pack",
+    "mlops.adapters": "adapter",
     "mlops.ingest": "core",
     "mlops.eval": "core",  # contract, cases, compare, annotate, report, adjudicate
     "mlops.eval.run": "adapter",  # evaluate: Inspect AI

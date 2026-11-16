@@ -1266,4 +1266,32 @@ decisions:
       - The boundary as a document only (treatment 1 alone) - not chosen; nothing would keep it true.
       - Roles declared in each module (a marker constant) - not chosen; one table is easier to read whole and a missing marker would need its own check.
       - An import-linter dependency - not chosen; the rule is forty lines of ast and adds no dependency.
+  - id: 39
+    title: Packs and adapters get a name, a version of ours and a façade package; nothing moves
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 38 gave each module a role. The brief's identity gap remained: no recorded identity for a task pack or
+      an adapter version, so a run could not say which pack's rules produced it. Treatment 3 of the brief (additive
+      façades) and the names adapters/ and packs/ were the brief's open question 1; as with 38, the choice was made by
+      the agent building the stack and stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) src/mlops/roles.py defines Pack (name, version, summary) and Adapter (name, version, kind, engine, summary)
+      and lists them in two plain dicts of name to module; a module is imported only when its name is asked for.
+      (2) The first pack is mcp-tool-use, version 1, at mlops.packs.mcp_tool_use; the first adapter is inspect-ai,
+      version 1, kind evaluate, at mlops.adapters.inspect_ai. Both packages re-export the existing modules lazily and
+      move nothing. (3) A version is ours, not the engine's: it changes when results under the old value stop being
+      comparable with results under the new. The engine's installed version is read at the time of asking.
+      (4) `mlops --versions` prints packs and adapters beside versions and upstream.
+    consequences: >-
+      There are two import paths for the same code until something moves (treatment 6 or 7, not taken). The identity
+      exists but is not yet on a run; that needs the seam in the evaluation adapter. train/, quant/ and perf/ have a
+      role but no Adapter identity. `mlops --versions` output gains two keys; the existing two are unchanged. Reading
+      identities loads no engine: a test runs it in a fresh interpreter and checks inspect_ai and torch stay unloaded.
+    reason_recorded: true
+    alternatives_considered:
+      - Entry points (importlib.metadata) as the registry - not chosen; the brief rules out a registry, and everything is in one distribution.
+      - Identity as constants inside eval/scorers and eval/run - not chosen; a second pack would have nowhere to put its own.
+      - Version derived from the scorer and task versions - not chosen; a rule can change comparability without either of those changing, and a derived string hides which.
+      - Moving the modules now (treatment 6) - not chosen; about 30 files, and the seams can be proved without it.
 

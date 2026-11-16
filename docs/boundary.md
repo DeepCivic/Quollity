@@ -23,12 +23,31 @@ That file is the source; this table is a reading of it, and
 
 | Role | Modules |
 | :--- | :--- |
-| Core | `provenance`, `tracking`, `data`, `cli`, `ingest/`; in `eval/`: `contract`, `cases`, `compare`, `annotate`, `report`, `adjudicate` |
+| Core | `provenance`, `tracking`, `data`, `cli`, `roles`, `ingest/`; in `eval/`: `contract`, `cases`, `compare`, `annotate`, `report`, `adjudicate` |
 | Adapter: train | `train/` |
-| Adapter: evaluate | `eval/run`, `eval/record` |
+| Adapter: evaluate | `adapters/inspect_ai/`, `eval/run`, `eval/record` |
 | Adapter: serve and measure | `quant/`, `perf/` |
-| Pack: `mcp-tool-use` | `eval/tools`, `eval/scorers`, `eval/generate`, `eval/tasks/`, `dataset/`, `register/` |
+| Pack: `mcp-tool-use` | `packs/mcp_tool_use/`, `eval/tools`, `eval/scorers`, `eval/generate`, `eval/tasks/`, `dataset/`, `register/` |
 | Surface | `surface/` |
+
+## Naming a pack or an adapter
+
+[`src/mlops/roles.py`](../src/mlops/roles.py) lists the packs and adapters and gives each an
+identity: a name and a version of ours. `mlops --versions` prints them, with the installed
+version of each adapter's engine.
+
+| Kind | Name | Package | Names the code in |
+| :--- | :--- | :--- | :--- |
+| Pack | `mcp-tool-use` | `mlops.packs.mcp_tool_use` | `eval/tools`, `eval/scorers`, `eval/generate`, `eval/tasks/mcp_tooluse`, `dataset/`, `register/` |
+| Adapter (evaluate) | `inspect-ai` | `mlops.adapters.inspect_ai` | `eval/run`, `eval/record` |
+
+Both packages are façades: the code has not moved, and `mlops.packs.mcp_tool_use.scorers`
+*is* `mlops.eval.scorers`. New code imports by role; the old paths keep working. The
+training, serving and measuring adapters (`train/`, `quant/`, `perf/`) have a role in the
+table above but no identity yet.
+
+A pack's or adapter's version is bumped when results recorded under the old value stop
+being comparable with results under the new one. It is not yet written on a run.
 
 ## What is enforced, and what is not
 

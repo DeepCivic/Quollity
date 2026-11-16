@@ -1,0 +1,97 @@
+"""Identity of a pack or an adapter, and the two in-repository lists of them (decision 39).
+
+A pack is one kind of task; an adapter is one outside engine. Both live in this repository
+and this distribution: the lists below are plain tuples, not entry points, and a name maps
+to a module that is imported only when asked for, so `mlops --versions` and the base
+install never load torch or inspect_ai to say what exists.
+
+`version` is ours, not the engine's. It changes when results recorded under the old value
+stop being comparable with results under the new one (a scorer's rule, the task's prompt,
+how a log becomes a record). The engine's own version is read from the installed
+distribution at the time of asking and reported beside it.
+"""
+
+from __future__ import annotations
+
+import importlib
+from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as dist_version
+from typing import Literal
+
+AdapterKind = Literal["train", "evaluate", "serve", "measure"]
+
+
+@dataclass(frozen=True)
+class Pack:
+    name: str  # as written on a run: lower case, hyphens
+    version: str
+    summary: str
+
+    @property
+    def ref(self) -> str:
+        return f"{self.name}@{self.version}"
+
+
+@dataclass(frozen=True)
+class Adapter:
+    name: str
+    version: str
+    kind: AdapterKind
+    engine: str  # distribution name of the outside engine this adapter drives
+    summary: str
+
+    @property
+    def ref(self) -> str:
+        return f"{self.name}@{self.version}"
+
+    def engine_version(self) -> str | None:
+        """Installed version of the engine; None when its extra is not installed."""
+        try:
+            return dist_version(self.engine)
+        except PackageNotFoundError:
+            return None
+
+
+# name -> module holding a module-level PACK / ADAPTER. Order is the order listed to a reader.
+_PACKS: dict[str, str] = {"mcp-tool-use": "mlops.packs.mcp_tool_use"}
+_ADAPTERS: dict[str, str] = {"inspect-ai": "mlops.adapters.inspect_ai"}
+
+DEFAULT_PACK = "mcp-tool-use"  # every run before decision 39 was this pack
+
+
+def _load(table: dict[str, str], name: str, attr: str, what: str):
+    if name not in table:
+        raise KeyError(f"unknown {what} {name!r}; known: {', '.join(table)}")
+    obj = getattr(importlib.import_module(table[name]), attr)
+    if obj.name != name:
+        # The run tag is written from the object and looked up by the table's key; the two must be one name.
+        raise ValueError(f"{table[name]}.{attr} is named {obj.name!r} but is listed as {name!r}")
+    return obj
+
+
+def pack(name: str = DEFAULT_PACK) -> Pack:
+    return _load(_PACKS, name, "PACK", "pack")
+
+
+def adapter(name: str) -> Adapter:
+    return _load(_ADAPTERS, name, "ADAPTER", "adapter")
+
+
+def packs() -> list[Pack]:
+    return [pack(n) for n in _PACKS]
+
+
+def adapters() -> list[Adapter]:
+    return [adapter(n) for n in _ADAPTERS]
+
+
+def identities() -> dict[str, dict[str, dict[str, str | None]]]:
+    """What `mlops --versions` prints: every pack and adapter, with the engine version found."""
+    return {
+        "packs": {p.name: {"version": p.version} for p in packs()},
+        "adapters": {
+            a.name: {"version": a.version, "kind": a.kind, "engine": a.engine, "engine_version": a.engine_version()}
+            for a in adapters()
+        },
+    }
