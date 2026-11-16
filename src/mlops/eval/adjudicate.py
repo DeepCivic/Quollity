@@ -204,7 +204,11 @@ def check(set_path: str | Path, registry: bool = True, pack: str | None = None) 
     if not cases:
         return [Finding("error", "empty", f"{set_path}: no cases")]
 
-    hooks = roles.pack(pack or (C.read_meta(set_path) or {}).get("pack") or roles.DEFAULT_PACK).hooks()
+    try:
+        hooks = roles.pack(pack or (C.read_meta(set_path) or {}).get("pack") or roles.DEFAULT_PACK).hooks()
+    except KeyError as e:
+        # A set that names a pack nobody lists is a fault in the set, reported like any other, not a traceback.
+        return [Finding("error", "unknown_pack", str(e.args[0]))]
     seen_inputs: dict[str, str] = {}
     dims: dict[str, int] = {}
     n_abstain = 0
