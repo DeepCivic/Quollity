@@ -65,41 +65,39 @@ result (model, dataset, framework, scorers, samples, aggregates, execution) plus
 versioned **facet** for each pack, MCP's tools, dimensions and failure classes becoming the
 `mcp-tool-use` facet. v1 records stay readable as they are. *Needs a decision.*
 
-## Proposed layout
+## How modules sort today
 
-Everything stays in `src/mlops/`. Names are placeholders.
+| Role | Modules |
+| :--- | :--- |
+| Core | `provenance`, `tracking`, `data`, `ingest/`; in `eval/`: `contract` (core part), `cases` (core fields), `compare`, `annotate`, `report`, `adjudicate` (structural checks) |
+| Adapter: train | `train/` (TRL/PEFT), already tool-neutral |
+| Adapter: evaluate | `eval/run`, `eval/record` (Inspect log to contract) |
+| Adapter: serve / measure | `quant/`, `perf/` |
+| Pack: `mcp-tool-use` | `eval/tools`, `eval/scorers`, `eval/generate`, `eval/tasks/mcp_tooluse`; MCP parts of `contract`, `cases`, `adjudicate`; `dataset/`, `register/` |
+| Surface | `surface/` |
 
-```text
-src/mlops/
-  provenance.py tracking.py data.py ingest/      # core, unchanged
-  eval/          # neutral: contract, cases (core fields), compare, annotate, report, adjudicate (core checks)
-  train/         # unchanged; already neutral
-  adapters/
-    inspect/     # run + record: Inspect log -> contract
-  packs/
-    mcp_tool_use/
-      tools.py scorers.py generate.py task.py    # moved from eval/
-      cases.py   # the Expected fields that are tool-specific
-      dataset/ register/                         # moved; both build MCP data from the pinned servers
-  quant/ perf/ surface/                          # unchanged
-```
+## Treatments
 
-The CLI keeps every command name (`mlops tools`, `mlops eval`, …); only the module each one
-imports changes.
+These are alternatives and complements, ordered from least to most disruptive. None deletes
+or rewrites existing code until treatment 6. Each can stop where it is; later ones do not
+depend on earlier ones unless stated.
 
-## Order of work
+| # | Treatment | What it changes | Buys | Costs | Undo |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | **Boundary map only** | Adds a doc (the table above, kept current) | A shared picture; no code risk | Nothing enforces it; drifts unless maintained | Delete the doc |
+| 2 | **Import-direction test** | Adds one test: core modules may not import pack modules. Today's crossings (`contract`, `cases`, `adjudicate`, `run`) are listed as named exceptions | Stops new coupling; the exception list is a to-do list | One more test; exceptions must be removed by hand as seams land | Delete the test |
+| 3 | **Additive façades** | Adds `packs/mcp_tool_use/` and `adapters/inspect/` as packages that re-export the existing modules; nothing moves | New code can import by role now; files stay put | Two import paths for the same code until something moves | Delete the two packages |
+| 4 | **Seams in place** | `run` gains a `--pack` option defaulting to `mcp-tool-use`; `adjudicate check` calls the pack's checks; `cases` accepts pack-supplied expectations. Files stay where they are | The second pack has somewhere to plug in; MCP behaviour unchanged | Touches existing modules; needs the existing tests to pass unchanged as proof | Revert the commit |
+| 5 | **Contract v2 beside v1** | A new schema (core plus per-pack facets) written *in addition to* v1, under its own artefact path. v1 writer untouched | Non-tool results become recordable; every existing reader keeps working | Two artefacts per run until v1 is retired; needs its decision record (decision 7 rule) | Stop writing v2 |
+| 6 | **Physical move with shims** | Moves modules into `packs/` and `adapters/`; the old paths stay as thin re-exports | The tree shows the boundary | Largest diff (~30 files with tests); shims to retire later | Revert the move; shims mean no caller broke |
+| 7 | **Physical move, no shims** | As 6, old paths removed | Single import path | Breaks any caller outside this repo's tests; not non-destructive | Revert the commit |
+| 8 | **Second pack as new code only** | Adds `packs/<task>/` beside the existing code; nothing existing moves | Tests the boundary directly: whatever it cannot do without touching the core is the real coupling list | Needs 4 and 5 to record a result honestly; otherwise it stops at the v1 contract | Delete the directory |
 
-Each step is one commit, keeps the existing record identical, and stays inside the diff-size
-rule in `AGENTS.md`.
+Combinations that hold together: 1 alone; 1 + 2; 2 + 3 + 4; 4 + 5 + 8 (tests the idea
+without moving anything); 6 or 7 at any later point.
 
-1. **Move without changing behaviour.** Move the MCP modules into `packs/mcp_tool_use/`, the
-   Inspect runner and record writer into `adapters/inspect/`, and update imports, the CLI
-   table and tests. Contract v1 untouched. Old import paths are not kept.
-2. **Neutral seams.** `cases.py` keeps the core fields; the pack supplies its expectations.
-   `adjudicate check` runs core checks and calls the pack's checks. `run` takes a pack name,
-   defaulting to `mcp-tool-use`.
-3. **Contract v2** with facets, after its decision record. v1 stays readable.
-4. **A second pack** against v2. If it needs no core change, the boundary holds.
+In every treatment the CLI keeps every command name (`mlops tools`, `mlops eval`, …) and the
+existing MLflow record stays identical for MCP runs.
 
 ## Portable evidence
 
@@ -115,7 +113,7 @@ bundle/
   checksums.json
 ```
 
-Derived from the MLflow run, as reports are (decision 18). Not part of steps 1–4.
+Derived from the MLflow run, as reports are (decision 18). Independent of the treatments.
 
 ## Kept out of the core
 
@@ -125,7 +123,7 @@ components. Each belongs to an adapter or a pack.
 
 ## Open questions
 
-1. **Layout and names** above (`adapters/`, `packs/`, what moves where).
+1. **Which treatments**, and the names `adapters/` and `packs/` if 3, 6 or 7 are used.
 2. **Contract v2 shape.** Core plus facets, or another shape? (affects decision 7)
 3. **Which non-tool task** is the second pack, and its data source.
 4. **Evaluation spec file**: replaces the `eval` flags, or sits beside them?
