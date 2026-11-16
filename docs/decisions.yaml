@@ -1241,34 +1241,35 @@ decisions:
           of why it is faster. 150 steps at 96.7 s is about 4.0 h, so the runbook's "about 4 h" stands.
           Still not measured: any model's score, and any scored case, since podman cannot start from the agent's sandbox.
   - id: 44
-    title: The surface targets WCAG 2.2 AA; an axe-core scan of every page runs in the end-to-end tests
+    title: The surface targets WCAG 2.2 AA; no automated scan is kept, because the scanner is not permissively licensed
     status: accepted
     date: "2026-11-16"
     context: >-
       The owner asked on 2026-11-16 for an uplift of the surface's interface, preferring frameworks and permissively
       licensed components to custom building, and pointed to WCAG and the A11Y Project for the standard. The surface
-      (decision 15) had no stated accessibility target and nothing measured one. A first axe-core scan of the pages as
-      they stood found one kind of failure: status badges in the light scheme (12px text at 3.58:1 and 4.01:1 against a
-      4.5:1 minimum) on 8 of the 11 page states scanned; the dark scheme was clean. The choice of target and of tool is
-      the agent's and stands only if the owner merges the PR that carries it. Numbered 44 because 38-43 are taken by
-      the open platform PRs (#5 to #10), which this change does not depend on.
+      (decision 15) had no stated accessibility target and nothing measured one. The agent first added an axe-core
+      scan of every page to the end-to-end tests (@axe-core/playwright 4.14.0). On the pages as they stood it found
+      one kind of failure: status badges in the light scheme (12px text at 3.58:1 and 4.01:1 against a 4.5:1 minimum)
+      on 8 of the 11 page states scanned; the dark scheme was clean. axe-core is MPL-2.0, and the owner ruled the same
+      day that tools which are not permissively licensed are not retained. The target is the agent's choice and stands
+      only if the owner merges the PR that carries it. Numbered 44 because 38-43 are taken by the open platform PRs
+      (#5 to #10), which this change does not depend on.
     decision: >-
-      (1) The target is WCAG 2.2 level AA. (2) web/e2e/a11y.spec.ts scans every page in both colour schemes with
-      @axe-core/playwright 4.14.0 (a devDependency, pinned exactly; MPL-2.0, as is axe-core) against the WCAG 2.0, 2.1
-      and 2.2 A and AA rule tags, and fails on any finding. (3) The light-scheme status colours are darkened to pass.
-      (4) The shell gains a skip link, a header landmark, one focus ring for every focusable element, a document title
-      per page, and focus moved to the content on a page change. Table header cells carry scope="col".
+      (1) The target is WCAG 2.2 level AA. (2) No tool under a licence that is not permissive is kept, test tools
+      included; the axe-core scan and its dependency are removed. (3) The light-scheme status colours stay darkened
+      to the values that passed the scan. (4) The shell gains a skip link, a header landmark, one focus ring for
+      every focusable element, a document title per page, and focus moved to the content on a page change; a keyboard
+      test in web/e2e/a11y.spec.ts covers these. Table header cells carry scope="col".
     consequences: >-
-      The scan passes on all 11 page states in both schemes, and the nine existing end-to-end tests pass unchanged.
-      The light-scheme good, warn, bad and info colours are darker everywhere they are used, bars and deltas included.
-      MPL-2.0 is file-level copyleft, not a permissive licence; axe-core is used unmodified as a test tool and is not
-      in web/dist, so nothing shipped carries it, but it is the one addition here that is not MIT or Apache-2.0. A scan
-      is not conformance: axe covers only machine-decidable rules, and no screen reader or manual keyboard review has
-      been done. Not checked: 200% zoom and text spacing, the forced-colours mode, and the samples and adjudication
-      controls after they are opened.
+      The nine existing end-to-end tests pass unchanged, with one keyboard test added. Nothing now measures colour
+      contrast or ARIA structure: the colours passed when measured, and a later change to them, or a new page, is not
+      checked. The light-scheme good, warn, bad and info colours are darker everywhere they are used, bars and deltas
+      included. No screen reader or manual keyboard review has been done. Not checked: 200% zoom and text spacing,
+      and the forced-colours mode.
     reason_recorded: true
     alternatives_considered:
-      - No automated check, fix what is seen by eye - not chosen; the contrast failure was not visible by eye and would come back with the next colour change.
-      - Lighthouse's accessibility audit - not chosen; it runs the same axe rules through a heavier tool and scores them, where a list of findings is what a fix needs.
-      - eslint-plugin-jsx-a11y (MIT) alone - not chosen as the check; it reads source, so it cannot measure contrast or a rendered page. It could be added beside the scan.
+      - Keep axe-core as a devDependency (MPL-2.0, unmodified, not in web/dist) - rejected by the owner; not permissive.
+      - Lighthouse (Apache-2.0) - not chosen; its accessibility audit runs axe-core underneath, so the same MPL-2.0 code would be installed.
+      - eslint-plugin-jsx-a11y (MIT) - not added; it reads source, so it cannot measure contrast or a rendered page. It remains open to the owner as a partial check.
+      - A contrast check written here over the rendered pages - not chosen; a custom build of what the owner asked not to build.
       - Level AAA - not chosen; 7:1 contrast would change the whole palette and several AAA criteria cannot be met for all content.
