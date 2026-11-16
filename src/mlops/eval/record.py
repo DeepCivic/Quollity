@@ -18,10 +18,9 @@ from inspect_ai.log import EvalLog, EvalSample
 from inspect_ai.model import ChatMessageAssistant
 from inspect_ai.scorer import CORRECT, NOANSWER
 
-from mlops import provenance, tracking
+from mlops import provenance, roles, tracking
 from mlops.data import DatasetRevision, UntrackedFile
 from mlops.eval import cases as C
-from mlops.eval import scorers
 from mlops.eval.contract import (
     ARTIFACT_PATH,
     Aggregate,
@@ -175,15 +174,14 @@ def build(
     tools: list[ToolEnvironment],
     mlflow_model_id: str | None = None,
     resource: dict[str, Any] | None = None,
+    pack: str = roles.DEFAULT_PACK,
 ) -> EvalResult:
     aggregates = []
     if log.results:
         for es in log.results.scores:
             for mname, m in es.metrics.items():
                 aggregates.append(Aggregate(scorer=es.name, metric=mname, value=float(m.value), n=log.results.completed_samples))
-    scorer_ids = [
-        ScorerIdentity(name=n, version=v, dimension=scorers.DIMENSIONS[n]) for n, v in scorers.VERSIONS.items()
-    ]
+    scorer_ids: list[ScorerIdentity] = roles.pack(pack).hooks().scorer_identities()
     return EvalResult(
         model=model_identity(log, mlflow_model_id),
         dataset=dataset_identity(dataset_path, identity, cases),
@@ -209,7 +207,12 @@ def find_run(eval_id: str) -> str | None:
     return runs[0].info.run_id if runs else None
 
 
-def attach(result: EvalResult, experiment: str) -> str:
+ADAPTER = "inspect-ai"
+TAG_PACK = "mlops.pack"
+TAG_ADAPTER = "mlops.adapter.evaluate"
+
+
+def attach(result: EvalResult, experiment: str, pack: str = roles.DEFAULT_PACK) -> str:
     """Write the contract onto the run for this eval (creating one if needed); return run id."""
     tracking.configure()
     run_id = find_run(result.framework.eval_id) if result.framework.eval_id else None
@@ -234,6 +237,9 @@ def attach(result: EvalResult, experiment: str) -> str:
                              "mlops.energy_instrument": str(res.get("energy_instrument") or "none")})
         tags = {
             "mlops.schema_version": str(result.schema_version),
+            # Which rules produced this record. The v1 contract has no field for them (decision 7: no edits).
+            TAG_PACK: roles.pack(pack).ref,
+            TAG_ADAPTER: roles.adapter(ADAPTER).ref,
             "mlops.dataset.path": result.dataset.path,
             "mlops.dataset.hash": result.dataset.hash,
             "mlops.dataset.tracking": result.dataset.tracking,

@@ -1294,4 +1294,35 @@ decisions:
       - Identity as constants inside eval/scorers and eval/run - not chosen; a second pack would have nowhere to put its own.
       - Version derived from the scorer and task versions - not chosen; a rule can change comparability without either of those changing, and a derived string hides which.
       - Moving the modules now (treatment 6) - not chosen; about 30 files, and the seams can be proved without it.
+  - id: 40
+    title: Seams in place - eval and adjudicate check ask the selected pack; pack and adapter identity go on the run
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 38 named four imports that crossed from the core or the evaluation adapter into the mcp-tool-use pack,
+      and decision 39 gave the pack an identity that no run yet carried. Treatment 4 of the brief (seams in place) was
+      part of its open question 1; as with 38 and 39, the choice stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) roles.PackHooks names five things a pack answers: environments, inspect_task, scorer_identities, check_case,
+      check_set. A Pack names its hooks module, imported on first use. (2) `mlops eval` and `mlops adjudicate check`
+      gain --pack; without it they take `pack` from the case set's meta.yaml, else mcp-tool-use. (3) The code behind
+      the four crossings moved, unchanged, to mlops/packs/mcp_tool_use/hooks.py: the registry check of live MCP
+      servers (was run.verified_environments), the unknown_server check and the registry tool-name checks (were in
+      adjudicate.check), and the scorer identities (were built in record.build). (4) record.attach writes the tags
+      mlops.pack and mlops.adapter.evaluate. (5) boundary.EXCEPTIONS is empty.
+    consequences: >-
+      The existing tests pass unchanged, including the offline evaluation and the adjudication checks; findings come
+      out in the same order as before. An MCP run's record gains two tags and `mlops eval` prints pack=<ref> on its
+      summary line; the contract JSON, metrics and other tags are as they were. run.verified_environments and
+      adjudicate._registered_tools no longer exist (no caller in this repository; a caller outside it would break).
+      --servers keeps its default of gleif,ausecon and is passed to every pack as an option, so it is still an MCP
+      word on a general command. Not changed: contract, cases and the remaining checks in adjudicate.check are
+      MCP-shaped in content, and a second pack still records to the v1 contract, with its ten tool-use dimensions.
+      A pack named in meta.yaml and a different one passed as --pack are not reconciled; the flag wins silently.
+    reason_recorded: true
+    alternatives_considered:
+      - Hooks as methods on a Pack subclass - not chosen; the pack package must load without its extra, and a module imported on first use does that without a second object.
+      - A generic prepare() returning an opaque dict instead of environments() - not chosen; the v1 record needs ToolEnvironment objects, and an opaque dict would hide that until contract v2 exists.
+      - Run the pack's checks after the core's instead of per case - not chosen; it would reorder the findings a reviewer already reads.
+      - Keep run.verified_environments as a wrapper - not chosen; the wrapper would itself be the crossing the seam removes.
 

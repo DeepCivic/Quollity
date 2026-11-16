@@ -17,9 +17,30 @@ import importlib
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as dist_version
-from typing import Literal
+from typing import Any, Literal, Protocol
 
 AdapterKind = Literal["train", "evaluate", "serve", "measure"]
+
+
+class PackHooks(Protocol):
+    """What the core and the evaluation adapter ask of a pack (decision 40). A pack's hooks module provides
+    these as plain functions. *options* is what the command was given (servers, message_limit,
+    allow_unadjudicated); a pack reads what it knows and ignores the rest."""
+
+    def environments(self, options: dict[str, Any]) -> list[Any]:
+        """Verified tool environments for the v1 record's `tools`; [] for a pack with none. Raise to stop the run."""
+
+    def inspect_task(self, dataset: str, options: dict[str, Any]) -> Any:
+        """The Inspect task for a case set. Offered per evaluation adapter; Inspect is the only one (decision 9)."""
+
+    def scorer_identities(self) -> list[Any]:
+        """A contract ScorerIdentity for each scorer the task applies."""
+
+    def check_case(self, case: Any) -> list[Any]:
+        """adjudicate Findings for one case, in the place the core's own per-case checks are reported."""
+
+    def check_set(self, cases: list[Any], registry: bool) -> list[Any]:
+        """adjudicate Findings that need the whole set or an outside registry."""
 
 
 @dataclass(frozen=True)
@@ -27,10 +48,14 @@ class Pack:
     name: str  # as written on a run: lower case, hyphens
     version: str
     summary: str
+    hooks_module: str  # imported on first use: it may need an extra the base install lacks
 
     @property
     def ref(self) -> str:
         return f"{self.name}@{self.version}"
+
+    def hooks(self) -> PackHooks:
+        return importlib.import_module(self.hooks_module)  # type: ignore[return-value]
 
 
 @dataclass(frozen=True)

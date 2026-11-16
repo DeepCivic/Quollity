@@ -52,12 +52,7 @@ ALLOWED: dict[Role, frozenset[Role]] = {
 }
 
 # (importing module, imported module): why it crosses today and what removes it.
-EXCEPTIONS: dict[tuple[str, str], str] = {
-    ("mlops.eval.adjudicate", "mlops.eval.tools"): "check validates server keys and tool names; goes when check calls the pack's checks",
-    ("mlops.eval.run", "mlops.eval.tools"): "verifies MCP environments before every run; goes when the pack prepares its own environment",
-    ("mlops.eval.run", "mlops.eval.tasks.mcp_tooluse"): "always runs the one task; goes when run asks the selected pack for its task",
-    ("mlops.eval.record", "mlops.eval.scorers"): "reads scorer names, versions and dimensions; goes when the pack hands them to the record",
-}
+EXCEPTIONS: dict[tuple[str, str], str] = {}
 
 
 def role_of(module: str) -> Role:

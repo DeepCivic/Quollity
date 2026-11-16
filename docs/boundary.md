@@ -47,7 +47,25 @@ training, serving and measuring adapters (`train/`, `quant/`, `perf/`) have a ro
 table above but no identity yet.
 
 A pack's or adapter's version is bumped when results recorded under the old value stop
-being comparable with results under the new one. It is not yet written on a run.
+being comparable with results under the new one. An evaluation run carries both, as the
+tags `mlops.pack` (`mcp-tool-use@1`) and `mlops.adapter.evaluate` (`inspect-ai@1`).
+
+## What a pack is asked
+
+`mlops eval` and `mlops adjudicate check` choose a pack (`--pack`, else `pack:` in the case
+set's `meta.yaml`, else `mcp-tool-use`) and ask its hooks module five things
+(`roles.PackHooks`). They know nothing else about the task.
+
+| Hook | Asked by | For |
+| :--- | :--- | :--- |
+| `environments(options)` | `eval/run` | The verified tool environments the record cites. It raises to stop a run |
+| `inspect_task(dataset, options)` | `eval/run` | The Inspect task for the case set |
+| `scorer_identities()` | `eval/record` | Name, version and dimension of each scorer |
+| `check_case(case)` | `eval/adjudicate` | Findings on one case |
+| `check_set(cases, registry)` | `eval/adjudicate` | Findings that need the whole set or an outside registry |
+
+`options` is what the command was given (`servers`, `message_limit`,
+`allow_unadjudicated`). A pack reads what it knows and ignores the rest.
 
 ## What is enforced, and what is not
 
@@ -56,14 +74,9 @@ ones written inside functions) and fails on one that goes against the table abov
 it is named in `boundary.EXCEPTIONS`. It also fails on a named exception that no longer
 crosses, so the list only shrinks.
 
-Today's exceptions, each with what removes it:
-
-| Importer | Imports | Removed when |
-| :--- | :--- | :--- |
-| `eval/adjudicate` (core) | `eval/tools` (pack) | `adjudicate check` calls the pack's checks |
-| `eval/run` (adapter) | `eval/tools` (pack) | The pack prepares its own environment |
-| `eval/run` (adapter) | `eval/tasks/mcp_tooluse` (pack) | `run` asks the selected pack for its task |
-| `eval/record` (adapter) | `eval/scorers` (pack) | The pack hands scorer identities to the record |
+There are no exceptions today. The four that existed when the test was written (`adjudicate`
+and `run` importing `eval/tools`, `run` importing the MCP task, `record` importing
+`eval/scorers`) went when the seams below landed.
 
 **Not enforced:** coupling that is not an import. Three core modules are MCP-shaped in what
 they *contain*, and the test cannot see that:

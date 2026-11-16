@@ -15,6 +15,7 @@ PACK = Pack(
     # 1: the pack as it stood when it was named (scorers at "1", task version 2, decision 36).
     version="1",
     summary="tool selection, argument construction, task completion and abstention on pinned MCP servers",
+    hooks_module="mlops.packs.mcp_tool_use.hooks",
 )
 
 EXPORTS = {
