@@ -1,0 +1,31 @@
+{#- Phi-4-mini-instruct with tools. Stock renders `tools=` nowhere and a tool call as an empty turn.
+    Tool list: README "Tool-enabled function-calling format" - system message, <|tool|>JSON<|/tool|>, each tool
+    {name, description, parameters: {arg: {description, type}}} (flattened from JSON Schema).
+    Call: the form the model itself emitted when probed on that prompt (2026-11-15): [{"name": ..., "parameters": {...}}].
+    Result: stock's rendering of role "tool" (<|tool|>...<|end|>); undocumented, kept as stock for inference parity. -#}
+{%- macro tool_list() -%}
+[{%- for t in tools -%}{%- set f = t.function if t.function is defined else t -%}
+{"name": {{ f.name | tojson }}, "description": {{ (f.description or "") | tojson }}, "parameters": {
+{%- for k, v in ((f.parameters or {}).properties or {}).items() -%}
+{{ k | tojson }}: {"description": {{ (v.description or "") | tojson }}, "type": {{ (v.type or "str") | tojson }}}{{ ", " if not loop.last }}
+{%- endfor -%}}}{{ ", " if not loop.last }}
+{%- endfor -%}]
+{%- endmacro -%}
+{%- if tools and messages[0].role != 'system' -%}{{ '<|system|><|tool|>' + tool_list() + '<|/tool|><|end|>' }}{%- endif -%}
+{%- for message in messages -%}
+{%- if message.role == 'system' -%}
+{{ '<|system|>' + message.content }}{% if tools %}{{ '<|tool|>' + tool_list() + '<|/tool|>' }}{% endif %}{{ '<|end|>' }}
+{%- elif message.role == 'assistant' -%}
+{{ '<|assistant|>' }}{% generation %}
+{%- if message.tool_calls -%}
+{{ '[' }}{%- for tc in message.tool_calls -%}
+{#- Training data gives OpenAI's {function: {name, arguments}}; Inspect's hf/ provider gives {function: name, arguments}. -#}
+{%- set fn = tc.function if tc.function is mapping else {"name": tc.function, "arguments": tc.arguments} -%}
+{{ {"name": fn.name, "parameters": fn.arguments} | tojson }}{{ ", " if not loop.last }}{%- endfor -%}{{ ']' }}
+{%- else -%}{{ message.content }}{%- endif -%}
+{{ '<|end|>' }}{% endgeneration %}
+{%- else -%}
+{{ '<|' + message.role + '|>' + message.content + '<|end|>' }}
+{%- endif -%}
+{%- endfor -%}
+{%- if add_generation_prompt -%}{{ '<|assistant|>' }}{%- else -%}{{ eos_token }}{%- endif -%}

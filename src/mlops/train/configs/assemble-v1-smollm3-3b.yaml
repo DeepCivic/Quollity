@@ -1,0 +1,45 @@
+# SmolLM3-3B, one epoch of assemble-v1 (decision 37). Same recipe as the Phi config (decision 36).
+#   uv run mlops train --config src/mlops/train/configs/assemble-v1-smollm3-3b.yaml
+# A short run without editing this file:  ... --max-steps 2
+
+experiment: assemble-v1-smollm3-3b
+run_name: smollm3-3b-assemble-v1-epoch1
+
+model:
+  id: runs/models/SmolLM3-3B              # a direct download of the Hub repo below
+  revision: main                          # ignored for a local directory; the hub commit is what's recorded
+  hub:
+    id: HuggingFaceTB/SmolLM3-3B
+    commit: a07cc9a04f16550a088caea529712d1d335b0ac1   # all 12 files of the local copy match this commit # pragma: allowlist secret -- hash pin of a public Hub file, not a secret
+  # The Hub's LFS sha256 at that commit. The run refuses a copy that differs.
+  weights_sha256:
+    model-00001-of-00002.safetensors: e5eed4113a925264c33e3cdf76cd9f547c06a207ef2270914a7274a2bf685ffd  # pragma: allowlist secret -- hash pin of a public Hub file, not a secret
+    model-00002-of-00002.safetensors: 6c3ad90646457295723e4da5ee8afac47006e20407b122df5174693dd8d68a43  # pragma: allowlist secret -- hash pin of a public Hub file, not a secret
+  # Stock plus two edits and a fixed date: docs/chat-templates/smollm3-3b.md. Stock drops every tool call.
+  chat_template: src/mlops/train/templates/smollm3-3b-tools.jinja
+  load_in_4bit: true                      # QLoRA, the round's method
+
+dataset:
+  path: data/datasets/assemble-v1/train.jsonl   # inside the DVC-tracked data/datasets/assemble-v1
+  allow_untracked: false
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  # Llama-family layer names, checked against model.safetensors.index.json: separate q/k/v/o and gate/up/down.
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+training:
+  num_train_epochs: 1                     # no max_steps: one full pass over the 490 rows
+  per_device_train_batch_size: 1
+  learning_rate: 2.0e-4
+  max_length: 8192                        # measured longest row is 7,995 tokens
+  seed: 0
+  bf16: true
+  logging_steps: 10
+  assistant_only_loss: true               # loss on the calls and the answer, not on tool results
+  gradient_checkpointing: true            # rows run to ~8k tokens; trades compute for activation memory
+
+device: cpu
+output_dir: runs/assemble-v1-smollm3-3b

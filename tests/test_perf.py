@@ -97,7 +97,7 @@ def test_eval_record_carries_resource_and_cost_metrics(tmp_path: Path, monkeypat
 
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(provenance, "_RAPL_ROOT", tmp_path / "nowhere")
-    outputs = [ModelOutput.for_tool_call("mockllm/model", "submit", {"answer": "I cannot determine that."}) for _ in range(4)]
+    outputs = [ModelOutput.from_content("mockllm/model", "I cannot determine that.") for _ in range(4)]
     run_id = run.evaluate(dataset="tests/fixtures/evalset", model="mockllm/model", servers="", model_args={"custom_outputs": outputs},
                           experiment="fixture-eval", log_dir=str(tmp_path / "logs"), allow_unadjudicated=True, allow_untracked=True, tracing=False)
     r = mlflow.get_run(run_id)

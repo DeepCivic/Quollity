@@ -1,0 +1,6 @@
+outs:
+- md5: 77cf4a517f6722d13a04b45ff6c947e2.dir
+  size: 12222395
+  nfiles: 14
+  hash: md5
+  path: assemble-v1

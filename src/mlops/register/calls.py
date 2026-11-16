@@ -120,6 +120,9 @@ def registry_checked(envelope: str) -> bool:
     return not err and isinstance(body, dict) and body.get("registry_checked") is True
 
 
+_ABR_NO_RECORD = "ABR web service: No record found"
+
+
 def found(call: Call, envelope: str) -> bool | None:
     """lookup_abn / lookup_acn / lei_lookup: was a record returned. None when the tool failed
     for any reason other than 'no such record' (a network error says nothing about the register)."""
@@ -128,6 +131,10 @@ def found(call: Call, envelope: str) -> bool | None:
         if isinstance(body, dict) and isinstance(body.get("found"), bool):
             # A found:false with a web_fallback_error is a failed lookup, not an absent record.
             return None if body.get("web_fallback_error") else body["found"]
+        # abr-au raises for a well-formed number the live register does not hold; the SDK sends the text.
+        # Only that text means absent: any other error says nothing about the register.
+        if err and isinstance(body, str) and body.strip().endswith(_ABR_NO_RECORD):
+            return False
         return None
     if call.tool == "lei_lookup":
         if _not_found(err, body):
@@ -223,6 +230,9 @@ def _check(key: str, want: Any, call: Call, envelope: str) -> bool | None:
     elif key == "status":
         rec = abr_record(envelope)
         got = None if rec is None else rec.get("abn_status")
+    elif key == "overall":  # screen_subject: potential_match, no_match or incomplete
+        err, body = payload(envelope)
+        got = body.get("overall") if not err and isinstance(body, dict) else None
     elif key == "has_parent":
         p = parent_lei(envelope)
         got = None if p is None else bool(p)

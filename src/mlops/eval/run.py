@@ -47,6 +47,7 @@ def evaluate(
     servers: str = "gleif,ausecon",
     model_args: dict[str, Any] | None = None,
     limit: int | None = None,
+    sample: int | None = None,
     epochs: int = 1,
     message_limit: int = 20,
     experiment: str = DEFAULT_EXPERIMENT,
@@ -63,6 +64,8 @@ def evaluate(
     os.environ.setdefault("MLFLOW_INSPECT_TRACING", "true" if tracing else "false")
     os.environ.setdefault("MLFLOW_INSPECT_LOG_ARTIFACTS", "true")
 
+    if sample and limit:
+        raise ValueError("--sample and --limit both choose which cases run; pass one")
     keys = [k for k in servers.split(",") if k]
     case_list = C.load_cases(dataset)
     cases_file = Path(dataset) / C.CASES_FILE if Path(dataset).is_dir() else Path(dataset)
@@ -80,7 +83,8 @@ def evaluate(
 
     with provenance.ResourceMeter() as meter, EnergySampler() as sampler:
         logs = inspect_eval(
-            task, model=model, model_args=model_args or {}, limit=limit, epochs=epochs, log_dir=log_dir, display="plain"
+            task, model=model, model_args=model_args or {}, limit=limit, sample_id=C.stratified_ids(case_list, sample) if sample else None,
+            epochs=epochs, log_dir=log_dir, display="plain"
         )
     log = logs[0]
     if log.status != "success":
@@ -98,10 +102,18 @@ def evaluate(
 
 
 def _parse_model_args(items: list[str] | None) -> dict[str, Any]:
+    """KEY=VALUE pairs. 'true'/'false' become booleans: Inspect's hf/ provider tests flags like do_sample for
+    truth, and the string "false" is true. '@path' becomes the file's text: chat_template takes the template
+    itself, not a path (the Phi template, decision 36)."""
     out: dict[str, Any] = {}
     for item in items or []:
         k, _, v = item.partition("=")
-        out[k] = v
+        if v.lower() in ("true", "false"):
+            out[k] = v.lower() == "true"
+        elif v.startswith("@"):
+            out[k] = Path(v[1:]).read_text()
+        else:
+            out[k] = v
     return out
 
 
@@ -111,7 +123,8 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     p.add_argument("--model", required=True, help="Inspect model string, e.g. hf/HuggingFaceTB/SmolLM2-135M-Instruct")
     p.add_argument("--servers", default="gleif,ausecon", help="comma-separated tool environment keys ('' for none)")
     p.add_argument("-M", dest="model_args", action="append", metavar="KEY=VALUE", help="model arg, e.g. -M model_path=runs/merged")
-    p.add_argument("--limit", type=int, default=None)
+    p.add_argument("--limit", type=int, default=None, help="the first N cases of the file (a few kinds only on assemble-v1)")
+    p.add_argument("--sample", type=int, default=None, help="N cases spread evenly across the case kinds, the same N each time")
     p.add_argument("--epochs", type=int, default=1)
     p.add_argument("--message-limit", type=int, default=20)
     p.add_argument("--experiment", default=DEFAULT_EXPERIMENT)
@@ -124,7 +137,7 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
         func=lambda a: (
             evaluate(
                 dataset=a.dataset, model=a.model, servers=a.servers, model_args=_parse_model_args(a.model_args),
-                limit=a.limit, epochs=a.epochs, message_limit=a.message_limit, experiment=a.experiment,
+                limit=a.limit, sample=a.sample, epochs=a.epochs, message_limit=a.message_limit, experiment=a.experiment,
                 log_dir=a.log_dir, allow_unadjudicated=a.allow_unadjudicated, allow_untracked=a.allow_untracked,
                 mlflow_model_id=a.mlflow_model_id, tracing=not a.no_tracing,
             )

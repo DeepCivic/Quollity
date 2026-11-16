@@ -1,0 +1,33 @@
+# sanctions: DFAT Consolidated List and ABF Register of Sanctioned Sponsors screening, served by
+# civic-lab's sanctions-au with only its four screening tools on (decision 33). The GLEIF tools stay
+# in tools/mcp/gleif.yaml, same image recipe and same pin, so that records keyed server="gleif"
+# stay valid. The key is ours; a model sees sanctions-au's own tool names.
+# Registered in MLflow's MCP registry under `name`/`version`. The version differs from gleif's
+# because the tool list differs, and the registry refuses one name and version with two schemas.
+key: sanctions
+name: io.github.DeepCivic/sanctions-au
+version: 0.2.0-screening
+source: https://github.com/DeepCivic/civic-lab
+license: Apache-2.0
+network: none            # screening reads local snapshots only; nothing about a subject leaves the machine
+pin:
+  kind: git
+  # Shares gleif's checkout: same repository, same commit.
+  checkout: civic-lab-sanctions
+  commit: 33080e0fc604bfc3e163b249b18e2b13ac737522  # pragma: allowlist secret -- git commit pin, not a secret
+env:
+  SANCTIONS_ENABLE_SCREENING: "1"
+  SANCTIONS_ENABLE_GLEIF: "0"
+  SANCTIONS_DATA_DIR: /data
+container:
+  context: "{checkout}/mcp-servers/sanctions-au"
+  file: "{root}/tools/mcp/containers/sanctions-au.Containerfile"
+  base: docker.io/library/python@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928  # pragma: allowlist secret -- image digest (python:3.15-slim, Python 3.15.2), not a secret
+  network: false
+  # The snapshots, built once from the register's own raw DFAT and ABF files (docs/tool-environments.md).
+  # Mounted read-only: a result names the snapshot it used, so the data cannot change under a run.
+  # Under vendor/ because that is where fetched bytes live and git already ignores it.
+  mounts:
+    - source: "{root}/tools/mcp/vendor/sanctions-data"
+      target: /data
+  cmd: [serve]

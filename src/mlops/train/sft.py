@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,42 @@ def load_config(path: str | Path) -> dict[str, Any]:
     return cfg
 
 
+def quantization_config(cfg: dict[str, Any], dtype: Any) -> Any:
+    """BitsAndBytesConfig for model.load_in_4bit (QLoRA, the round's method), else None.
+
+    NF4 with the training dtype as compute dtype. On 2026-11-15 a 4-bit Phi-4-mini load and LoRA backward ran on
+    this CPU-only host with bitsandbytes 0.50.2 (docs/handoff-phi-test-epoch.md). bitsandbytes is imported by
+    transformers at load time, not here, so a missing package fails at from_pretrained with its own message."""
+    if not cfg["model"].get("load_in_4bit"):
+        return None
+    from transformers import BitsAndBytesConfig
+
+    return BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=dtype)
+
+
+def weights_identity(model_id: str, expected: dict[str, str] | None = None) -> dict[str, str]:
+    """sha256 of each *.safetensors file of a local model directory, checked against *expected* if given.
+
+    A local copy has no commit on disk, so the run records what was actually loaded. On 2026-11-15 the local
+    Phi-4-mini copy had one weight shard of the right size whose sha256 matched no Hub commit: a corrupt copy
+    loads and trains without any error, and only a hash shows it. Empty for a Hub id (the revision pins it)."""
+    d = Path(model_id)
+    if not d.is_dir():
+        return {}
+    got: dict[str, str] = {}
+    for f in sorted(d.glob("*.safetensors")):
+        h = hashlib.sha256()
+        with open(f, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 24), b""):
+                h.update(block)
+        got[f.name] = h.hexdigest()
+    wrong = {k: v for k, v in (expected or {}).items() if got.get(k) != v}
+    if wrong:
+        raise ValueError(f"{model_id}: weight files do not match model.weights_sha256 ({', '.join(sorted(wrong))}). "
+                         "The local copy is not the release the config pins; re-download it.")
+    return got
+
+
 def _flatten(d: dict[str, Any], prefix: str = "") -> dict[str, str]:
     out: dict[str, str] = {}
     for k, v in d.items():
@@ -53,8 +90,8 @@ def _flatten(d: dict[str, Any], prefix: str = "") -> dict[str, str]:
     return out
 
 
-def run(config_path: str | Path) -> str:
-    """Train per *config_path*; return the MLflow run id."""
+def run(config_path: str | Path, max_steps: int | None = None) -> str:
+    """Train per *config_path*; return the MLflow run id. *max_steps* overrides the config (a short proof run)."""
     # Heavy imports stay here so `mlops --versions` works without the train extra.
     import torch
     from datasets import load_dataset
@@ -63,6 +100,9 @@ def run(config_path: str | Path) -> str:
     from trl import SFTConfig, SFTTrainer
 
     cfg = load_config(config_path)
+    if max_steps is not None:
+        # Recorded in cfg.* and as a tag, so a proof run is never mistaken for the configured one.
+        cfg["training"]["max_steps"] = max_steps
     tracking.configure()
     mlflow.set_experiment(cfg["experiment"])
 
@@ -71,6 +111,9 @@ def run(config_path: str | Path) -> str:
     dataset = load_dataset("json", data_files=str(ds_cfg["path"]), split="train")
 
     model_id, revision = cfg["model"]["id"], cfg["model"]["revision"]
+    # Before the tokenizer or model is loaded, so a wrong copy stops the run first.
+    weights = weights_identity(model_id, cfg["model"].get("weights_sha256"))
+    hub = cfg["model"].get("hub") or {}
     device = cfg["device"]
     dtype = torch.bfloat16 if cfg["training"].get("bf16") else torch.float32
     tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
@@ -82,9 +125,22 @@ def run(config_path: str | Path) -> str:
         lambda msgs, tools: tokenizer.apply_chat_template(msgs, tools=tools, tokenize=False), dataset,
         count_tokens=lambda text: len(tokenizer(text, add_special_tokens=False)["input_ids"]),
         max_length=cfg["training"]["max_length"])
-    model = AutoModelForCausalLM.from_pretrained(
-        model_id, revision=revision, dtype=dtype, use_safetensors=True
-    )
+    quant = quantization_config(cfg, dtype)
+    if quant is None:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_id, revision=revision, dtype=dtype, use_safetensors=True
+        )
+    else:
+        from peft import prepare_model_for_kbit_training
+
+        # bitsandbytes places weights at load time, so the device is fixed here rather than by the Trainer.
+        model = AutoModelForCausalLM.from_pretrained(
+            model_id, revision=revision, dtype=dtype, use_safetensors=True,
+            quantization_config=quant, device_map={"": device},
+        )
+        # PEFT's default turns gradient checkpointing on; keep it off unless the config asks for it.
+        model = prepare_model_for_kbit_training(
+            model, use_gradient_checkpointing=bool(cfg["training"].get("gradient_checkpointing", False)))
 
     lora = cfg["lora"]
     peft_config = LoraConfig(
@@ -98,7 +154,9 @@ def run(config_path: str | Path) -> str:
     tr = cfg["training"]
     args = SFTConfig(
         output_dir=str(out_dir / "trainer"),
-        max_steps=tr["max_steps"],
+        # A set max_steps wins over epochs (HF Trainer rule); leave it out to train num_train_epochs passes.
+        max_steps=tr.get("max_steps", -1),
+        num_train_epochs=tr.get("num_train_epochs", 1),
         per_device_train_batch_size=tr["per_device_train_batch_size"],
         learning_rate=tr["learning_rate"],
         max_length=tr["max_length"],
@@ -106,6 +164,7 @@ def run(config_path: str | Path) -> str:
         bf16=bool(tr.get("bf16", False)),
         use_cpu=(device == "cpu"),
         logging_steps=tr.get("logging_steps", 1),
+        gradient_checkpointing=bool(tr.get("gradient_checkpointing", False)),
         save_strategy="no",
         report_to=["mlflow"],
         dataloader_num_workers=0,
@@ -123,7 +182,11 @@ def run(config_path: str | Path) -> str:
             "mlops.chat_template.tools": tool_status,  # verified | not_applicable (no tool content in the data)
             "mlops.chat_template.sha256": hashlib.sha256((tokenizer.chat_template or "").encode()).hexdigest(),
             "mlops.train.assistant_only_loss": str(bool(tr.get("assistant_only_loss", False))).lower(),
+            "mlops.train.method": "qlora-nf4" if quant is not None else "lora",
+            "mlops.train.max_steps_override": str(max_steps) if max_steps is not None else "none",
         })
+        if weights:
+            mlflow.log_dict(weights, "model/weights_sha256.json")
 
         base = mlflow.create_external_model(
             name=model_name("base", model_id),
@@ -131,8 +194,11 @@ def run(config_path: str | Path) -> str:
             tags={
                 LINEAGE_KIND: "base",
                 LINEAGE_PARENT: "",
-                "mlops.hf.id": model_id,
-                "mlops.hf.revision": revision,
+                "mlops.hf.id": hub.get("id", model_id),
+                # A local directory has no revision of its own; the Hub commit its files were matched to does.
+                "mlops.hf.revision": hub.get("commit", revision),
+                "mlops.hf.local_path": model_id if weights else "",
+                "mlops.weights.sha256": hashlib.sha256(json.dumps(weights, sort_keys=True).encode()).hexdigest() if weights else "",
             },
         )
 
@@ -162,7 +228,7 @@ def run(config_path: str | Path) -> str:
                 LINEAGE_KIND: "finetuned",
                 LINEAGE_PARENT: base.model_id,
                 "mlops.hf.base_id": model_id,
-                "mlops.hf.base_revision": revision,
+                "mlops.hf.base_revision": hub.get("commit", revision),
                 "mlops.dataset.hash": identity.to_tags()["mlops.dataset.hash"],
             },
         )
@@ -176,4 +242,5 @@ def run(config_path: str | Path) -> str:
 def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     p = subparsers.add_parser(name, help="LoRA fine-tune per a YAML config; records to MLflow")
     p.add_argument("--config", required=True, help="path to a training config (see train/configs/example.yaml)")
-    p.set_defaults(func=lambda a: run(a.config))
+    p.add_argument("--max-steps", type=int, default=None, help="override training.max_steps (a short proof run); the config is unchanged")
+    p.set_defaults(func=lambda a: run(a.config, max_steps=a.max_steps))

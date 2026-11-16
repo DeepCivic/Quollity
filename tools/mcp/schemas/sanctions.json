@@ -1,0 +1,450 @@
+[
+  {
+    "annotations": null,
+    "description": "Which datasets are installed: version, record count, when each was last confirmed against the\npublished source, its age, whether it is stale, and the SHA-256 of the source file it came from.",
+    "input_schema": {
+      "properties": {},
+      "title": "dataset_statusArguments",
+      "type": "object"
+    },
+    "name": "dataset_status",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "dataset_statusDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Get the full stored record for a match, including every alias for a DFAT listing.\n\nRecord ids belong to one dataset version. After a refresh, screen again for current ids.\n",
+    "input_schema": {
+      "properties": {
+        "record_id": {
+          "description": "record_id from a screening result.",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "source": {
+          "description": "Which dataset the record is in.",
+          "enum": [
+            "dfat",
+            "abf"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "record_id"
+      ],
+      "title": "get_recordArguments",
+      "type": "object"
+    },
+    "name": "get_record",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "get_recordDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Screen up to 100 subjects in one call, for onboarding, supplier review or periodic rescreening.\n\nResults come back in input order with a summary count per overall status. A subject with invalid input\n(for example a badly formatted date) gets overall 'invalid_input' and an error, and the rest are still\nscreened. Dataset versions, warnings and the disclaimer appear once for the whole batch.\n",
+    "input_schema": {
+      "$defs": {
+        "Subject": {
+          "properties": {
+            "abn": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Abn"
+            },
+            "acn": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Acn"
+            },
+            "address": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Address"
+            },
+            "aliases": {
+              "description": "Other names to screen as well.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Aliases",
+              "type": "array"
+            },
+            "country": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Nationality or country, as a country name.",
+              "title": "Country"
+            },
+            "date_of_birth": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Year or full date. Only the year is compared.",
+              "title": "Date Of Birth"
+            },
+            "identifier": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Passport or other identifier number.",
+              "title": "Identifier"
+            },
+            "imo": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Vessel IMO number.",
+              "title": "Imo"
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Person, organisation, vessel or sponsor name.",
+              "title": "Name"
+            },
+            "ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Your own reference, returned unchanged (useful in batches).",
+              "title": "Ref"
+            },
+            "sanctioned_from": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ABF only: earliest sanction date (YYYY-MM-DD).",
+              "title": "Sanctioned From"
+            },
+            "sanctioned_to": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ABF only: latest sanction date (YYYY-MM-DD).",
+              "title": "Sanctioned To"
+            },
+            "subject_type": {
+              "default": "any",
+              "description": "Narrows DFAT to individuals, entities or vessels. 'sponsor' screens individuals and entities, not vessels.",
+              "enum": [
+                "any",
+                "individual",
+                "organisation",
+                "vessel",
+                "sponsor"
+              ],
+              "title": "Subject Type",
+              "type": "string"
+            }
+          },
+          "title": "Subject",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "sources": {
+          "default": "all",
+          "description": "all (default), dfat (Consolidated List only) or abf (Register of Sanctioned Sponsors only).",
+          "enum": [
+            "all",
+            "dfat",
+            "abf"
+          ],
+          "title": "Sources",
+          "type": "string"
+        },
+        "subjects": {
+          "description": "1 to 100 subjects. Give each a `ref` of your own to join results back to your list.",
+          "items": {
+            "$ref": "#/$defs/Subject"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Subjects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "subjects"
+      ],
+      "title": "screen_batchArguments",
+      "type": "object"
+    },
+    "name": "screen_batch",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "screen_batchDictOutput",
+      "type": "object"
+    },
+    "title": null
+  },
+  {
+    "annotations": null,
+    "description": "Screen one subject against the DFAT Consolidated List and/or the ABF Register of Sanctioned Sponsors.\n\nReturns, per source, a status (potential_match, no_match, insufficient_information, not_applicable or\ndataset_unavailable) and any potential matches, each with why it matched, what conflicts, a confidence\nlevel and the record. Also returns the dataset versions used, warnings and a disclaimer. These are\npotential matches for human review, never a legal conclusion.\n",
+    "input_schema": {
+      "properties": {
+        "abn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ABN, for sponsors.",
+          "title": "Abn"
+        },
+        "acn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ACN, for sponsors.",
+          "title": "Acn"
+        },
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Address or place; matched on shared words.",
+          "title": "Address"
+        },
+        "aliases": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Other names to screen as well.",
+          "title": "Aliases"
+        },
+        "country": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nationality or country, as a country name.",
+          "title": "Country"
+        },
+        "date_of_birth": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Year or full date. Only the year is compared.",
+          "title": "Date Of Birth"
+        },
+        "identifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Passport or other identifier number.",
+          "title": "Identifier"
+        },
+        "imo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vessel IMO number.",
+          "title": "Imo"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Person, organisation, vessel or sponsor name.",
+          "title": "Name"
+        },
+        "sanctioned_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ABF only: earliest sanction date, YYYY-MM-DD.",
+          "title": "Sanctioned From"
+        },
+        "sanctioned_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ABF only: latest sanction date, YYYY-MM-DD.",
+          "title": "Sanctioned To"
+        },
+        "sources": {
+          "default": "all",
+          "description": "all (default), dfat (Consolidated List only) or abf (Register of Sanctioned Sponsors only).",
+          "enum": [
+            "all",
+            "dfat",
+            "abf"
+          ],
+          "title": "Sources",
+          "type": "string"
+        },
+        "subject_type": {
+          "default": "any",
+          "description": "individual, organisation, vessel, sponsor or any. Narrows DFAT; vessels are not screened against the ABF.",
+          "enum": [
+            "any",
+            "individual",
+            "organisation",
+            "vessel",
+            "sponsor"
+          ],
+          "title": "Subject Type",
+          "type": "string"
+        }
+      },
+      "title": "screen_subjectArguments",
+      "type": "object"
+    },
+    "name": "screen_subject",
+    "output_schema": {
+      "additionalProperties": true,
+      "title": "screen_subjectDictOutput",
+      "type": "object"
+    },
+    "title": null
+  }
+]

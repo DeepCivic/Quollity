@@ -88,3 +88,67 @@ record; neither proves the pages against a real training or evaluation run.
 npm dependencies are pinned exactly in `web/package.json` (each the newest release at
 least two weeks old on 2026-11-13) and locked in `web/package-lock.json`. Components under
 `web/src/components/ui` are shadcn/ui-style source kept in the tree, not a package.
+
+## Plan: what the surface does not do yet (proposed 2026-11-15, not accepted)
+
+The owner's verdict on 2026-11-15 is that the surface is not doing enough. This section says
+where, grounded in the code as it stands, and orders the fixes by what the first milestone
+(decision 33: one model for abr-au and sanctions-au) needs. Nothing below is built. I have not
+started the app or run its end-to-end tests since this section was written, so "works today"
+is not claimed for any page above.
+
+The architecture review warned against a comprehensive dashboard before the workflows are
+used (its "avoid initially" list). The test for each item is therefore the same: does it
+remove a step the owner currently does by reading JSON or running a command to see something?
+
+### Gaps, with their cause
+
+| # | Gap | Cause today |
+| :--- | :--- | :--- |
+| 1 | A failed sample cannot be read: no tool calls, arguments, results or final answer | The result contract carries `tool_calls` as a count and a `trace_ref` only (`docs/schemas/eval-result-v1.json`), so there is nothing to show without opening the Inspect log |
+| 2 | No view of an assembled entity: the model's record against the gold record, field by field, with unsourced fields marked | The assemble case type and its scorers do not exist yet (decision 33) |
+| 3 | No page answers the M1 question: which model and quantisation is the smallest one above the thresholds | Quantisation compares a model to its parent only; the thresholds are not set; no page ranks variants on accuracy, calls, seconds and joules together |
+| 4 | A case cannot be edited, and the 20 assemble cases cannot be read with their `metadata.record` and check note | Only accept, flag, reject and finalise are on the page; `edit` is `mlops adjudicate apply` |
+| 5 | The data side is invisible: which frames the live `verify` confirmed or held back, per server, the split, the audit, the snapshot age of the screening data | These live in files under the register, `data/` and `calls.jsonl`; no endpoint reads them |
+| 6 | Nothing says which tool servers are pinned, at what schema digest, and whether the image and snapshots are present | `mlops tools discover` prints it; the surface does not |
+| 7 | No job can be started or watched: train, quantise, evaluate, benchmark | Deliberate in decision 15 ("stores nothing"), not an oversight |
+
+### Order
+
+1. **Sample transcript (gap 1).** Needs the first choice below. A sample opens to: the input,
+   the expected block, each tool call with its arguments and result, the final answer, the
+   scores, the failure class. Everything else on the Evaluation page already points at samples.
+2. **Case page that can edit and show `metadata` (gap 4).** Reuse `mlops.eval.adjudicate`;
+   add the `edit` verdict, and show `metadata.record` and `metadata.check` beside each case.
+   This is what the owner needs to review `assemble-v1`.
+3. **Assemble view (gap 2)**, once the field-level scorer exists: gold field, model field, and
+   one of matched, wrong, missing or unsourced, so "no field without a tool-result source" is
+   visible, not a number.
+4. **Variants page for M1 (gap 3):** one row per model and quantisation, with field accuracy,
+   calls per entity, seconds per entity and joules per token, each against the threshold in the
+   eval config. A threshold that is not set shows "not set", and no variant is marked as the
+   answer.
+5. **Data and tools pages (gaps 5 and 6)**, read-only: counts from `verify` by server and
+   outcome, split and audit results, tool pins and digests, snapshot version and age.
+6. **Jobs (gap 7)** last, and only if the owner wants it (second choice below).
+
+Each page ships with a fixture-based Playwright test, as the existing seven do. A page that
+reads a file the producing command has not yet written says so and shows no number.
+
+### Choices the owner has to make
+
+- **Where a transcript comes from.** (a) Read the Inspect log named by `trace_ref`. This keeps
+  the contract at v1, but I have not checked that the log is kept, where, or that its format is
+  stable enough to read. (b) Add the call sequence to the contract as `result-v2`, so a run is
+  self-contained; v1 runs keep showing as v1, and old runs are not rewritten. I would check (a)
+  first, since (b) is a schema change.
+- **Whether the surface starts jobs.** (a) No: each page shows the exact command to copy,
+  filled in. Decision 15 stands. (b) Yes: the server launches the command, keeps its log and
+  status in MLflow tags, and a job table appears. This changes decision 15 and adds a long-running
+  process to a server that today is a pure read. Recommended for M1: (a).
+- **Whether the surface may read outside MLflow and the case sets.** Gaps 5 and 6 need
+  the register snapshots, `calls.jsonl` and the tool specs. Decision 15 says a page "can never hold
+  a fact MLflow does not"; those pages would hold facts from files. Either log them to MLflow
+  when produced, or amend decision 15 to name these paths.
+
+A decision record (34) is written when the owner chooses, not before.

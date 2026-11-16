@@ -745,6 +745,12 @@ the register is out of scope with the rest of linking.
 
 ### Order
 
+**Resequenced 2026-11-15 (decision 33).** The first milestone (M1) is one tuned and quantised model for
+abr-au and sanctions-au that turns a partial identifier into a verified entity view. It comes before the
+ausecon work: MLOps steps 3 to 5, the ausecon half of step 7, Womblex `stats` and the geography repo move
+to a later milestone. Steps 6 and 7 for abr and gleif stay on the path; step 7 gains an "assemble" case
+type. The list below is the earlier order and is kept as it was.
+
 - **In parallel from the start:** MLOps step 1, register steps 1 and 2, geography steps 1
   to 3, and Womblex `stats`.
 - **Once the contracts are agreed (MLOps step 2):** MLOps steps 3 and 4. Step 4 uses

@@ -79,6 +79,22 @@ def is_adjudicated(path: str | Path, cases: list[Case]) -> bool | None:
     return all(flags) if flags else None
 
 
+def stratified_ids(cases: list[Case], n: int) -> list[str]:
+    """Ids of *n* cases taken round-robin across metadata.kind, in file order within a kind, so the same *n* gives
+    the same cases every time. `--limit n` takes the first n, and assemble-v1's cases are grouped by kind: the first 16
+    hold 2 of its 17 kinds, so a small sample would measure two kinds and say nothing of the others."""
+    by_kind: dict[str, list[str]] = {}
+    for c in cases:
+        by_kind.setdefault(str(c.metadata.get("kind", c.dimension)), []).append(c.id)
+    picked: set[str] = set()
+    while len(picked) < min(n, len(cases)):
+        for ids in by_kind.values():
+            nxt = next((i for i in ids if i not in picked), None)
+            if nxt is not None and len(picked) < n:
+                picked.add(nxt)
+    return [c.id for c in cases if c.id in picked]
+
+
 def to_samples(cases: list[Case]):
     from inspect_ai.dataset import Sample
 

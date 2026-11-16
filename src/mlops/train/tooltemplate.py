@@ -50,6 +50,13 @@ def problems(render: Render, example: dict[str, Any]) -> list[str]:
             found.append(f"tool definition {name!r} is not in the rendered text")
     if tools and render(msgs, None) == text:
         found.append("rendering with and without the tools list gives the same text: the template ignores `tools`")
+    # The substring checks below cannot see a dropped call on their own: the call's name is also in the tools list
+    # and the argument value is usually in the user's request. SmolLM3-3B's template passed them on 474 of 490
+    # assemble-v1 examples while rendering every call as an empty turn (2026-11-15). Comparing renders can.
+    if any(m.get("tool_calls") for m in msgs):
+        stripped = [{k: v for k, v in m.items() if k != "tool_calls"} for m in msgs]
+        if render(stripped, tools) == text:
+            found.append("rendering with and without the assistant's tool_calls gives the same text: the template drops tool calls")
     for m in msgs:
         for call in m.get("tool_calls") or []:
             fn = call.get("function", {})

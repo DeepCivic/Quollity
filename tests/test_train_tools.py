@@ -53,6 +53,19 @@ def test_a_template_that_drops_tool_use_is_refused_with_what_it_dropped():
         T.preflight(render_dropping_tools, [EXAMPLE])
 
 
+def render_keeping_tools_dropping_calls(msgs, tools):
+    """What SmolLM3-3B's template does: tools list kept, assistant tool_calls rendered as an empty turn."""
+    head = "".join(f"<tool>{json.dumps(t)}</tool>\n" for t in tools or [])
+    return head + render_dropping_tools(msgs, tools)
+
+
+def test_a_dropped_call_is_caught_even_when_its_name_and_arguments_appear_elsewhere():
+    # The name is in the tools list and the argument in the user's request, so substring checks alone pass.
+    assert "41000000001" in EXAMPLE["messages"][0]["content"]
+    lost = T.problems(render_keeping_tools_dropping_calls, EXAMPLE)
+    assert lost == ["rendering with and without the assistant's tool_calls gives the same text: the template drops tool calls"]
+
+
 def test_a_template_that_keeps_tool_use_passes_and_plain_data_is_not_applicable():
     assert T.problems(render_keeping_tools, EXAMPLE) == []
     assert T.preflight(render_keeping_tools, [EXAMPLE]) == "verified"
@@ -147,3 +160,35 @@ def test_two_example_tool_use_fixture_run(tmp_path, monkeypatch):
     (tmp_path / "short.yaml").write_text(yaml.safe_dump(cfg))
     with pytest.raises(T.ChatTemplateError, match="would truncate"):
         sft.run(tmp_path / "short.yaml")
+
+
+def test_qlora_is_off_unless_the_config_asks_and_then_is_nf4():
+    import torch
+
+    from mlops.train import sft
+
+    assert sft.quantization_config({"model": {"id": "x"}}, torch.float32) is None
+    q = sft.quantization_config({"model": {"id": "x", "load_in_4bit": True}}, torch.bfloat16)
+    assert q.load_in_4bit and q.bnb_4bit_quant_type == "nf4" and q.bnb_4bit_compute_dtype == torch.bfloat16
+
+
+@slow
+def test_two_example_qlora_fixture_run(tmp_path, monkeypatch):
+    """The 4-bit path end to end on CPU. Skipped where bitsandbytes is not installed (it is not a declared dependency yet)."""
+    pytest.importorskip("bitsandbytes")
+    import mlflow
+    import yaml
+
+    from mlops.train import sft
+
+    cfg = {"experiment": "fixture-sft-qlora", "run_name": "fixture-qlora", "model": {"id": TINY_QWEN, "revision": "main", "load_in_4bit": True},
+           "dataset": {"path": str(two_conversations(tmp_path)), "allow_untracked": True},
+           "lora": {"r": 4, "alpha": 8, "dropout": 0.0, "target_modules": ["q_proj", "v_proj"]},
+           "training": {"max_steps": 2, "per_device_train_batch_size": 1, "learning_rate": 1.0e-4, "max_length": 4096, "seed": 0,
+                        "bf16": False, "logging_steps": 1, "assistant_only_loss": True},
+           "device": "cpu", "output_dir": str(tmp_path / "run")}
+    (tmp_path / "qlora.yaml").write_text(yaml.safe_dump(cfg))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    run = mlflow.get_run(sft.run(tmp_path / "qlora.yaml"))
+    assert run.data.tags["mlops.train.method"] == "qlora-nf4" and "train_loss" in run.data.metrics
+    assert (tmp_path / "run" / "adapter" / "adapter_model.safetensors").exists()
