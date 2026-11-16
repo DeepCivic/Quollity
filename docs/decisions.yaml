@@ -1025,3 +1025,218 @@ decisions:
         "abstain" to "screen and report potential matches", which is the owner's decision.
       - Build from upstream's Dockerfile as it is - not chosen; it resolves `mcp>=1.22` fresh on every build,
         and mcp 1.x and 2.x send error text differently, which calls.py reads.
+  - id: 33
+    title: M1 is one model for abr-au and sanctions-au that turns a partial identifier into a verified entity view
+    status: accepted
+    date: "2026-11-15"
+    context: >-
+      The round named on 2026-11-14 was three small models for tool use against abr and gleif. The owner
+      has narrowed it (2026-11-15) to one model operating civic-lab's abr-au (9 tools) and sanctions-au
+      (4 screening tools and 12 GLEIF tools, 25 names across the two servers) to build a full, verified
+      record from a partial set of details. Decision 32 left screening off and said turning it on was the
+      owner's decision.
+    decision: >-
+      The task is: given partial details (an ABN above all; also an ACN, an LEI, or a name with
+      context), call the servers and return one enriched view of the entity, or a statement that it could not be
+      found, or the partial details the data does show. The view says whether the entity is a registered
+      entity (abr-au) and whether it is a potential match on the DFAT list or the ABF register
+      (sanctions-au screening), plus what the other sources add (ACN, GST, business names, LEI, parents).
+      Screening is turned on for this milestone. It is added as a new server key `sanctions` (screening
+      tools only, GLEIF off) running the same pinned image; `gleif` is unchanged and keeps GLEIF only, so
+      every calls.jsonl, observation and frame already written stays valid. The key is internal: tool
+      names a model sees are the servers' own, so weights trained here do not depend on it, and published
+      weights see sanctions-au's own tool names. When the caller names a person, the model screens that
+      person (subject_type individual); it does not skip people. A screening result is reported as a
+      potential match for human review, never as a conclusion, as the server's own disclaimer says.
+      Acceptance is operational: for an ABN the model returns registered or not, potential match or not,
+      and the enriched view, with few tool calls and a short wall time. The numeric thresholds (field accuracy,
+      calls and seconds per ABN) are not set here, because no baseline has been measured; they are written
+      into the eval config after the baselines and before any tuned run is scored. One model, not one per
+      server, as the starting point; split only if evaluation shows interference. Not in scope for M1:
+      enumerating entities (for example every ABN in a postcode), ausecon and statistical questions, and
+      ism, privacy and writing.
+    consequences: >-
+      Written the same day, with the owner's yes: tools/mcp/sanctions.yaml (no network, version
+      0.2.0-screening because the registry refuses one name and version with two schemas), a fetch at
+      33080e0f, and tools/mcp/schemas/sanctions.json (4 tools, digest b2ddaa3abb40f6fd). Screening
+      reads snapshots from tools/mcp/vendor/sanctions-data, built offline from the register's DFAT
+      list (2026-11-13, 4,014 records) and ABF rows (2026-11-14, 1,850 records, wrapped back into the
+      response envelope the server expects; the stored "source as received" is that reconstruction).
+      Run against it, screening answered for an ABF sponsor, an organisation and a DFAT individual.
+      With an ABN alone, DFAT cannot be screened (overall `incomplete`): the model must look the ABN up
+      and screen on the returned name. Results carry age_days and a staleness warning (7 days DFAT, 35
+      ABF), so tool results from one snapshot will differ in text over time. A new case type, "assemble", is needed in `mlops dataset derive`, with gold taken from live
+      tool results and field-level scoring, and the scorers have to count a field with no tool-result
+      source as wrong. Whether a GLEIF record exposes an ABN or ACN to join on has not been checked. Order of work: (1) this decision, (2)
+      sanctions server spec and fetch, (3) one assemble brief replacing the per-server briefs, reviewed by
+      the owner, (4) derive, (5) live verify, split and sample read by the owner, (6) assemble scorers and baselines
+      for the three small models, (7) the 4-bit QLoRA path (a new dependency, to be asked), SFT, merge and
+      eval, (8) quantisation and perf and RAPL measurement per variant, (9) choose the smallest model above
+      the thresholds. Later milestones: ausecon (steps 3 to 5 and 7, Womblex stats or the interim extractor,
+      geography), then Argilla, the surface and the remaining review phases.
+    reason_recorded: true
+    alternatives_considered:
+      - Turn screening on under the `gleif` key - not chosen; it would change that server's tool list and
+        schema digest and mislabel screening calls as gleif.
+      - One combined `sanctions-au` key with all 16 tools - not chosen; it would orphan the existing
+        server="gleif" records, and the model sees tool names, not keys, so nothing is gained.
+      - One model per server - deferred; the starting point is one model for both.
+  - id: 34
+    title: The assemble sets are derived from pinned tool results in two passes, not drafted from the brief
+    status: accepted
+    date: "2026-11-15"
+    context: >-
+      Decision 33 ordered a reviewed brief (data/prompts/assemble-v1.md) before derivation. The owner asked
+      on 2026-11-15 for a training set and an evaluation set to review directly, built from the register and
+      the two servers. Screening needs the name the ABR returns, and the live ABR writes a sole trader as
+      "SURNAME, GIVEN", which the register does not hold, so the screening call cannot be planned offline.
+    decision: >-
+      `mlops dataset derive --assemble` adds an `assemble` task (src/mlops/dataset/assemble.py). Pass one
+      plans lookups, searches and name-only screenings. After `register verify`, `derive --observations`
+      plans each screening call with the name and ABN its pinned lookup returned, and leaves already pinned
+      calls out of calls.jsonl. Every answer has three labelled lines (Registration, Screening,
+      Disagreements and gaps); not found and partial details are said inside those lines. A case carries
+      `metadata.record`, the fields a correct answer states, for the field-level scorer decision 33 asks
+      for. A name is matched to a search result only when exactly one candidate has that name once case,
+      punctuation and legal-form words are ignored; with more than one the answer lists them and asks.
+      Observations for this set are written beside it (data/datasets/assemble-v1/observations), not into
+      the register's intake. calls.found now reads abr-au's "ABR web service: No record found" error as
+      absent, and only that text.
+    consequences: >-
+      Run on snapshot 2026-11-14 and the 500-row sample with --per-task 50: 658 frames, 1,190 calls
+      (0 transport errors), 490 training conversations, 159 evaluation cases, 9 held back, audit passes.
+      Nothing was read by a person; the set is a draft (decision 8). The brief is kept but has produced
+      no set. The existing scorers check tools, arguments and one regex on the answer; they do not yet
+      score `metadata.record`. data/datasets/ is not ignored by git and holds real names: it is to be
+      DVC-tracked, never added to git directly.
+    reason_recorded: true
+    alternatives_considered:
+      - Generate the evaluation set from the brief with a model - not chosen for this set; a generator can
+        use only the nine facts the brief lists, and derivation gives hundreds of entities with real results.
+      - Screen with the register's name in one pass - not chosen; it would teach a call the model cannot
+        make from what the lookup shows it.
+      - Write the observations into the register's intake - not chosen here; the register is its own
+        project and screening results are not part of its intake contract.
+  - id: 35
+    title: Requests are written by models and checked by program; the answer format waits for measured counts
+    status: accepted
+    date: "2026-11-15"
+    context: >-
+      The owner asked that every assemble request be verify-and-enrich and read like one AI agent talking
+      to another, written by a mix of models. Generator budgets: Groq $10 shared, Anthropic $5, for
+      dataset generation only.
+    decision: >-
+      `mlops dataset requests` (src/mlops/dataset/requests.py) has gpt-oss-120b, gpt-oss-20b and Sonnet 4.6
+      write each frame's request from its given attributes only, in one of four forms (JSON record, terse,
+      verbose, forwarded fragment), chosen by hash. A request must contain every given value and no other
+      9-to-11-digit number, and must not echo the generator prompt; code fences are stripped. A failure is
+      regenerated once, then the frame keeps its template question and is counted. Results append to
+      requests.jsonl, tokens and cost per call to requests_cost.jsonl; the run refuses to start if the
+      worst case (prompt bytes as the token bound) passes a provider's remaining budget. `split` applies
+      requests.jsonl and carries generator, form, prompt hash and date into cases and training rows.
+      groq 1.7.0, openai 3.42.0 and anthropic 2.3.0 were added to the eval extra with the owner's approval.
+      Real names and ABNs were sent as given, on the owner's instruction. No generator is held out of
+      training: the owner said eval budget is separate and will be settled when eval is reached.
+    consequences: >-
+      The pilot showed models wrapping JSON in fences, one echoing the prompt, and several requests naming
+      fields the tools do not hold (ANZSIC, ASIC status); the prompt now forbids listing fields and the
+      check rejects an echo. The compact answer format is not chosen: see tools/answer_tokens.py for the
+      measured counts the owner decides from.
+    reason_recorded: true
+    alternatives_considered:
+      - Hold one generator out of training for eval - deferred by the owner.
+      - Stand-in values for person and sole-trader frames - not chosen; the owner said the data is public.
+      - Call through Inspect's get_model - not chosen; the provider SDKs report usage directly, which the budget needs.
+  - id: 36
+    title: Phi-4-mini first, with a custom tool template, QLoRA on CPU, and an eval that ends on the model's answer
+    status: accepted
+    date: "2026-11-15"
+    context: >-
+      The owner chose Phi-4-mini-instruct as the first test epoch, to rule it in or out cheaply (1.71M epoch
+      tokens against 2.67M for SmolLM3 and 3.20M for Llama 3.2). Phi's stock template drops the tools list and
+      every tool call. The round's method is 4-bit QLoRA (owner, 2026-11-14), which the trainer could not do.
+      `mcp_tooluse` ended a task only through react()'s submit() tool, which no training row calls.
+    decision: >-
+      (1) Phi trains with src/mlops/train/templates/phi-4-mini-tools.jinja. Its three sources are in
+      docs/chat-templates/phi-4-mini.md: the README for the tool list (flattened to {arg: {description, type}}),
+      a greedy generation probe for the call ([{"name", "parameters"}]), and the stock template for results
+      (<|tool|>…<|end|>). It accepts both OpenAI's and Inspect's tool-call shapes, so eval prompts render as in
+      training. (2) bitsandbytes==0.50.2 joins the train extra (owner approval 2026-11-15); `model.load_in_4bit`
+      loads NF4 weights and prepares them for LoRA. It ran on this CPU-only host. (3) mcp_tooluse uses
+      react(submit=False), TASK_VERSION 2: a sample ends when the model answers without a tool call, as the
+      training rows do. (4) A local model directory is recorded by the sha256 of its weight files and the Hub
+      commit its files were matched to (`model.hub`); `model.weights_sha256` makes the run refuse a different copy.
+      (5) The tools shown are all 13 of abr and sanctions-au, the two servers this round optimises for (owner).
+    consequences: >-
+      On 2026-11-15 the local Phi copy matched Hub commit cfbefacb99257ffa30c83adab238a50856ac3083 in 20 of 21
+      files. model-00001-of-00002.safetensors had the right size but 266,075 differing bytes in
+      model.embed_tokens.weight. It was replaced by a verified download, and all 21 files now match. The
+      corrupt file is kept at runs/verify-phi/. The same check found runs/models/SmolLM3-3B matches
+      HuggingFaceTB/SmolLM3-3B a07cc9a04f16550a088caea529712d1d335b0ac1 in all 12 files. With the owner's
+      Hugging Face token (2026-11-16), runs/models/Llama-3.2-3B-Instruct matches meta-llama/Llama-3.2-3B-Instruct
+      0cb88a4f764b7a12671c53f0838cd831a0843b95 in all 12 files; without a token the gated repo hides LFS
+      sha256s, which first read as a mismatch. Inspect's hf/ provider has no Phi parser; its fallback reads
+      every trained call but cuts short a call whose arguments hold an object. Eval results from TASK_VERSION 1
+      and 2 are not comparable. QLoRA on CPU measured slower than bf16 LoRA (7.8 s against 5.5–5.8 s per
+      512-token forward and backward pass), with the same peak RSS. The answers are still prose; the compact
+      format is not chosen.
+    reason_recorded: true
+    alternatives_considered:
+      - Plain bf16 LoRA - not chosen; the owner set QLoRA as the round's method.
+      - Add a submit call to every training row - not chosen; it changes the data for all three models, where dropping submit changes only the eval.
+      - Write a Phi tool-call parser for Inspect - not needed; the fallback parser reads every trained call.
+      - Full JSON Schema in Phi's tool list - built and measured (2.54M epoch tokens), not in use; whether it helps Phi is not measured.
+      - Show only the 4 tools the task calls (1.10M tokens) - not chosen; the owner wants every tool of the two servers.
+  - id: 37
+    title: SmolLM3-3B and Llama-3.2-3B-Instruct brought to Phi's state; a fixed date, one template for eval and training, and a stratified eval sample
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 36 made Phi-4-mini ready for a test epoch. The owner wants a baseline and small-scale tests for all
+      three target models on this CPU host before any GPU is rented. SmolLM3's and Llama's templates were measured on
+      2026-11-15 (docs/chat-templates/) but lived only in documentation, stamped the clock's date into the system turn,
+      and had not been tried with the shapes Inspect's hf/ provider hands a template.
+    decision: >-
+      (1) The two templates are in src/mlops/train/templates/ (smollm3-3b-tools.jinja, llama-3.2-3b-tools.jinja):
+      the documented diffs against stock, with the date fixed ("01 July 2025" for SmolLM3, "26 Jul 2024" for Llama,
+      Meta's own fallback) so a row renders the same on every day. (2) Both accept Inspect's tool-call shape
+      ({function: "<name>", arguments}) as well as the training shape, and rewrite tools to the training shape
+      ({type, function: {...}}), because Inspect passes them flat. Without this the templates crashed on the eval's
+      second turn (SmolLM3) or showed the model a different tool list in eval than in training (both). (3) Configs
+      assemble-v1-smollm3-3b.yaml and assemble-v1-llama-3.2-3b.yaml follow Phi's: QLoRA, gradient checkpointing,
+      pinned hub commit and weight hashes, max_length 8192 and 9216 (longest rows 7,995 and 9,060 tokens), and every
+      projection of the Llama layout as a LoRA target. (4) `mlops eval --sample N` runs N cases spread evenly over the
+      17 case kinds (stable for a given N); `--limit N` takes the first N, which on assemble-v1 are two kinds. (5) The
+      small-scale test runs each model for 150 steps (docs/runbook-small-scale-tests.md), the same number for all three
+      so they see the same amount of data.
+    consequences: >-
+      Rendered tokens are unchanged by the date and the tool rewrite: 4,450 / 5,344 / 7,995 (SmolLM3) and 5,533 / 6,415 /
+      9,060 (Llama), 0 of 490 rows failing, preflight verified. All three templates render each of the 490 conversations
+      identically in both shapes, and each of the 1,363 assistant-turn prompts the eval would build is an exact prefix
+      of the training text. The 873 trained calls parse back through Inspect's HFHandler for both models (SmolLM3 via the
+      fallback's <tool_call> branch, Llama via its own); no parser was needed. The parser is chosen by the model path, so a
+      merged SmolLM3 or Phi directory must not have llama, mistral or qwen in its path. TRL's labels equal the tokenizer's
+      assistant masks on rows 0-2 for both models. `mlops merge` works on a QLoRA adapter (Phi, 2 steps: 50 s, a float32
+      15 GB folder; the weights differ from the base's by up to 1.1e-4 in layer 0) and the merged folder loads through
+      Inspect's hf/ provider with its own saved template and emits a call that parses. 2-step QLoRA runs on this CPU,
+      under a 36 GB address-space cap: SmolLM3 175 s per step, 9.7 GB peak RSS; Llama 215 s per step, 11.1 GB. By
+      tokens (two steps are two rows) a full epoch extrapolates to about 26 h and 32 h; Phi's is about 15 h. Model-only
+      eval time, extrapolated from forward-pass speed and the real turn lengths of 70 training rows: about 84 s (Phi),
+      109 s (SmolLM3) and 133 s (Llama) per case, with the tool servers' time on top, which is not measured: podman cannot
+      be started from the agent's sandbox. Not measured: any model's score before or after training.
+    reason_recorded: true
+    alternatives_considered:
+      - Leave the clock's date in the templates - not chosen; the same row would train and evaluate on different text on different days.
+      - Rewrite the eval's tools in the harness - not chosen; the template is the single place both paths pass through, and Phi's already works that way.
+      - Raise --limit to cover all kinds - not chosen; in file order the first 77 of 159 cases are needed to reach all 17 kinds, nearly half a full eval.
+      - A different step count per model so each run takes the same time - not chosen; the models would then see different amounts of data and the comparison would mix two effects.
+    notes:
+      - date: "2026-11-16"
+        text: >-
+          Phi-4-mini re-measured on the same footing as SmolLM3 and Llama: 2 steps under a 36 GiB address-space cap
+          (RLIMIT_AS), 193 s for the two (96.7 s a step; 116 s and 77 s for the two), peak RSS 11.96 GB. The consequences
+          above gave "Phi's is about 15 h" from the earlier, uncapped run (about 96 s a step, 12.8 GB). The two agree
+          within 1% on time and 7% on memory, so the 15 h stands: by tokens (5,923 in the run, 1,706,129 in an epoch) it
+          extrapolates to about 15.5 h. Phi's rows are shorter (about 3.5k tokens against 5.5k and 6.5k), which is part
+          of why it is faster. 150 steps at 96.7 s is about 4.0 h, so the runbook's "about 4 h" stands.
+          Still not measured: any model's score, and any scored case, since podman cannot start from the agent's sandbox.

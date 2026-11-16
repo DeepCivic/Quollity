@@ -53,6 +53,7 @@ starts from fresh server state, and nothing listens on a port.
 | :--- | :--- | :--- | :--- | :--- |
 | `gleif` | civic-lab `mcp-servers/sanctions-au` 0.2.0, GLEIF tools only (Apache-2.0) | commit `33080e0f…`, own checkout | live, `api.gleif.org` | nothing |
 | `ausecon` | [AnthonyPuggs/ausecon-mcp-server](https://github.com/AnthonyPuggs/ausecon-mcp-server) (Python, MIT) | `v1.18.0`, commit `0b2d925b…` | live, ABS, RBA and APRA | nothing |
+| `sanctions` | civic-lab `mcp-servers/sanctions-au` 0.2.0, screening tools only (Apache-2.0) | commit `33080e0f…`, shares gleif's checkout | none | the screening snapshots at `tools/mcp/vendor/sanctions-data` |
 | `abr` | [DeepCivic/civic-lab](https://github.com/DeepCivic/civic-lab) `mcp-servers/abr-au` (Apache-2.0) | commit `b20d7f92…` | live, `abr.business.gov.au` | the `abr_guid` podman secret |
 | `writing` | civic-lab `mcp-servers/writing-au` (Apache-2.0) | commit `b20d7f92…` | none | nothing |
 | `privacy` | civic-lab `mcp-servers/privacy-review-au` (Apache-2.0) | commit `b20d7f92…` | none | the fixture workspace at `/work` |
@@ -65,7 +66,30 @@ Between the two commits only `mcp-servers/sanctions-au/` and the top-level READM
 
 gleif runs sanctions-au with `SANCTIONS_ENABLE_GLEIF=1` and `SANCTIONS_ENABLE_SCREENING=0`, so it
 lists exactly the twelve GLEIF tools under the names the Go server used. Turning screening on would
-change the sanctions task from "abstain" to "screen and report", and is the owner's decision.
+change the sanctions task from "abstain" to "screen and report"; that was decided in decision 33, which
+adds the `sanctions` server (screening only, no network) rather than turning it on under `gleif`.
+
+### The screening snapshots
+
+`sanctions` screens against snapshots in `tools/mcp/vendor/sanctions-data` (gitignored), mounted
+read-only at `/data`. Build them once, offline, from the register's own raw files. Run from the repo root, with
+`MLOPS_IMG` the image `mlops tools fetch sanctions` printed:
+
+```sh
+D=$PWD/tools/mcp/vendor/sanctions-data; R=/run/media/toothy/DeepCivic_1/datasets/entity_register/raw
+podman run --rm --pull=never --network none --security-opt label=disable --userns=keep-id \
+  --user $(id -u):$(id -g) -e SANCTIONS_DATA_DIR=/data -v $D:/data \
+  -v $R/dfat/2026-11-13/consolidated_list.xlsx:/in/dfat.xlsx:ro -v <abf.json>:/in/abf.json:ro \
+  $MLOPS_IMG refresh --dfat-file /in/dfat.xlsx --abf-file /in/abf.json
+chmod -R a+rX $D     # the server writes owner-only files; the container user is a different uid
+```
+
+Two things to know. The register keeps only the ABF rows, and `refresh --abf-file` wants the
+whole response, so the 2026-11-15 snapshot was built from the same 1,850 rows wrapped as
+`{"d": {"data": <rows>, "success": true}}`: the stored "source file as received" is that
+reconstruction, not the site's bytes. And a result carries `age_days` and a staleness warning
+(7 days for DFAT, 35 for ABF), so an evaluation run weeks later will show different text in the
+tool results from the same snapshot; the `dataset_version` in each result names what was used.
 
 ### The ABR GUID
 

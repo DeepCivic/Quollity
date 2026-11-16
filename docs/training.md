@@ -9,6 +9,7 @@ MLflow that answers "what exactly entered this experiment" (decision 5).
 uv sync --extra train                 # once
 cp src/mlops/train/configs/example.yaml my-run.yaml   # edit it
 uv run mlops train --config my-run.yaml
+uv run mlops train --config my-run.yaml --max-steps 2   # a short proof run; the config is unchanged
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
@@ -25,7 +26,9 @@ The file-based `./mlruns` store is refused by this MLflow build; use SQLite or a
 | Params `cfg.*` + artefact `config/train.yaml` | The resolved config, every field |
 | Metrics `train_loss`, `learning_rate`, ... | From the Trainer's MLflow reporter |
 | Metrics `resource.*` + tags `mlops.energy_*` | Wall-clock, CPU seconds, peak RSS; RAPL joules when `/sys/class/powercap` is readable, else `energy_measured=false` |
-| LoggedModel `base:<name>` | External model, `mlops.lineage.kind=base`, HF id and revision |
+| LoggedModel `base:<name>` | External model, `mlops.lineage.kind=base`, HF id and revision (for a local directory: `model.hub.id` and `model.hub.commit`, plus `mlops.weights.sha256`) |
+| Artefact `model/weights_sha256.json` | For a local model directory: sha256 of each `*.safetensors` file |
+| Tags `mlops.train.method`, `mlops.train.max_steps_override` | `lora` or `qlora-nf4`; the `--max-steps` value, or `none` |
 | LoggedModel `<run_name>` | The adapter (safetensors), `mlops.lineage.kind=finetuned`, `mlops.lineage.parent=<base model id>` |
 
 Tags `mlops.model_id` and `mlops.base_model_id` on the run point at the two models.
@@ -34,6 +37,15 @@ Tags `mlops.model_id` and `mlops.base_model_id` on the run point at the two mode
 
 See the comments in `src/mlops/train/configs/example.yaml`. Pin `model.revision` to a
 commit SHA for anything you intend to cite; `main` moves.
+
+A local directory (`model.id: runs/models/...`) has no revision. Record where it came from with
+`model.hub: {id, commit}` and pin its weights with `model.weights_sha256: {file: sha256}`, using the Hub's
+LFS sha256 for that commit. The run refuses a copy that differs. That is not hypothetical: on 2026-11-15
+the local Phi-4-mini copy had one corrupt weight shard of the right size (decision 36).
+`src/mlops/train/configs/assemble-v1-phi-4-mini.yaml` is the worked example.
+
+`model.load_in_4bit: true` is QLoRA: NF4 base weights via bitsandbytes, with LoRA trained on top. It runs
+on CPU. `training.gradient_checkpointing: true` recomputes activations to save memory on long rows.
 
 ## Dataset format
 

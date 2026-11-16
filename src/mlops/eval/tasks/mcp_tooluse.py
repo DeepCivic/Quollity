@@ -16,7 +16,8 @@ from mlops.eval import cases as C
 from mlops.eval import scorers
 from mlops.eval.tools import inspect_server, load_spec
 
-TASK_VERSION = 1
+# 2: no submit() tool (decision 36); a run ends when the model answers without calling a tool.
+TASK_VERSION = 2
 
 SYSTEM_PROMPT = """You answer questions using the tools available to you. Call a tool only
 when it is needed for the question; do not call tools the question does not require. If the
@@ -43,7 +44,9 @@ def mcp_tooluse(
     tool_sources = [mcp_tools(inspect_server(load_spec(k))) for k in keys]
     return Task(
         dataset=C.to_samples(case_list),
-        solver=react(prompt=SYSTEM_PROMPT, tools=tool_sources, attempts=1),
+        # No submit() tool: training conversations end with a plain answer, so a trained model never calls submit
+        # and would be urged to continue until message_limit. The last assistant message is the completion.
+        solver=react(prompt=SYSTEM_PROMPT, tools=tool_sources, submit=False),
         scorer=scorers.all_scorers(),
         message_limit=message_limit,
         name="mcp_tooluse",
