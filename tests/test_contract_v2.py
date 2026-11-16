@@ -71,6 +71,22 @@ def test_a_sample_facet_must_be_declared_on_the_result():
         K2.EvalResult.model_validate(ok)
 
 
+def test_a_facet_that_cannot_be_built_leaves_no_half_record(tmp_path, monkeypatch):
+    """Both versions or neither: version 2 is derived before the first write, so its failure writes nothing."""
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    run_id = record.attach(_v1(), "half-record")  # the same record attaches whole when the facet builds
+    assert {f.path for f in mlflow.artifacts.list_artifacts(run_id=run_id, artifact_path="evaluation")} >= {K1.ARTIFACT_PATH, K2.ARTIFACT_PATH}
+
+    def broken(result):
+        raise RuntimeError("facet")
+
+    monkeypatch.setattr("mlops.packs.mcp_tool_use.hooks.facet", broken)
+    before = len(mlflow.search_runs(experiment_names=["half-record"]))
+    with pytest.raises(RuntimeError, match="facet"):
+        record.attach(_v1(), "half-record")
+    assert len(mlflow.search_runs(experiment_names=["half-record"])) == before
+
+
 def test_eval_leaves_both_versions_on_the_run(tmp_path, monkeypatch):
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setenv("MLFLOW_INSPECT_TRACING", "false")
