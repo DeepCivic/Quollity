@@ -55,6 +55,7 @@ uv run mlops surface                                         # the pages, http:/
 | `docs/quantisation.md` | GGUF quantisation, the llama.cpp pin, serving |
 | `docs/performance.md` | GenAI-Perf, energy instruments, what each number is |
 | `docs/surface.md` | the BFF and pages, what they write, how to test them |
+| `docs/boundary.md` | core, adapters, packs and surface; which module is which; the import rule |
 | `docs/schemas/eval-result-v1.json` | the evaluation result contract |
 
 ## Where this is going

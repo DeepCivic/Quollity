@@ -1240,3 +1240,30 @@ decisions:
           extrapolates to about 15.5 h. Phi's rows are shorter (about 3.5k tokens against 5.5k and 6.5k), which is part
           of why it is faster. 150 steps at 96.7 s is about 4.0 h, so the runbook's "about 4 h" stands.
           Still not measured: any model's score, and any scored case, since podman cannot start from the agent's sandbox.
+  - id: 38
+    title: A written boundary between core, adapters, packs and surface, enforced on import direction
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      docs/plugin-core-brief.md proposed a small core with adapters and task packs and left the choice of treatments
+      open. On 2026-11-16 the owner asked for the platform to be built out as a stack of small PRs. The stack takes
+      the brief's non-destructive treatments in order; this record covers treatments 1 and 2. Which treatments to
+      take was the brief's open question 1: the choice here was made by the agent building the stack and stands only
+      if the owner merges the PR that carries it.
+    decision: >-
+      (1) src/mlops/boundary.py holds each module's role (core, adapter, pack, surface) and the allowed import
+      directions, as data. docs/boundary.md explains it. (2) tests/test_boundary.py reads every import under
+      src/mlops/ with ast and fails on one that goes against the roles, unless named in boundary.EXCEPTIONS; it also
+      fails on a named exception that no longer crosses. (3) The module assignment is the brief's "How modules sort
+      today" table, unchanged. No module moves and no behaviour changes.
+    consequences: >-
+      Four crossings exist today and are named: adjudicate -> tools, run -> tools, run -> tasks.mcp_tooluse,
+      record -> scorers. New coupling in the same direction fails a test. The test sees imports only: contract,
+      cases and adjudicate are MCP-shaped in their content and nothing here detects or changes that. The test is not
+      run by CI (CI runs the hooks and make provenance, decision 3) and nothing blocks a merge on it.
+    reason_recorded: true
+    alternatives_considered:
+      - The boundary as a document only (treatment 1 alone) - not chosen; nothing would keep it true.
+      - Roles declared in each module (a marker constant) - not chosen; one table is easier to read whole and a missing marker would need its own check.
+      - An import-linter dependency - not chosen; the rule is forty lines of ast and adds no dependency.
+
