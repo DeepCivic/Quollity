@@ -120,3 +120,31 @@ has none.
 Give it a role in `boundary.ROLES` if its package's role does not already fit. If the test
 then reports a crossing, move the dependency to the right side of the boundary; add an
 exception only with a sentence saying what will remove it.
+
+## The second-pack test
+
+The brief's test of all this was: *a second task pack can be added without changing the
+core.* `tests/test_second_pack.py` puts it to the code with `exact-answer`, a pack that
+lives under `tests/fixtures/packs/` and asks a question with no tools. It is a test
+fixture, not the project's second pack; which task that is has not been chosen.
+
+**What held.** With no change under `src/`, the pack is chosen from its case set's
+`meta.yaml`, runs through `mlops eval`, is recorded under its own name with a version 2
+record that has no facet and nothing of MCP in it, bundles and verifies, and has its own
+rule applied by `adjudicate check` with none of the tool-registry checks. A real pack adds
+one line outside its own package: its name in `roles._PACKS`.
+
+**What did not.** Six places where the core still spoke MCP to it. The test pins each one,
+so that fixing one fails an assertion that is then deleted:
+
+| # | Where | What happens to a non-tool pack | Would be fixed by |
+| :--- | :--- | :--- | :--- |
+| 1 | `contract` v1 | A plain wrong answer is recorded as failure class `unclassified` | Retiring v1 as the source of v2 |
+| 2 | `contract` v1 | Each scorer must name one of ten tool-use dimensions | The same |
+| 3 | `record.attach` | The run is tagged `mlops.tools: none` | Moving that tag to the pack |
+| 4 | `adjudicate.check` | Warns that "the abstention scorer will measure nothing" | Moving the coverage checks to the pack |
+| 5 | `cases` | `Expected` offers tools, allowed and forbidden tools, arguments; `Case` offers `servers` | A cases format with pack-owned expectations |
+| 6 | `eval/tasks/mcp_tooluse` | The refusal to run an unreviewed set (decision 8) is inside the first pack's task, so another pack's unreviewed set runs unrefused | Moving the refusal into `eval/run` |
+
+Item 6 is the one that changes what a run means, not only how it is labelled: a rule that
+reads as general is enforced for one pack only.

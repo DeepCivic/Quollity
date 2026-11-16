@@ -1390,4 +1390,35 @@ decisions:
       - Leave samples.jsonl out, since the contract holds the samples - not chosen; line-per-sample is what other tools read without loading the whole result.
       - Export traces through mlflow.search_traces - not done; no run in the tests has traces, so it could not be verified here.
       - Sign the checksum file - not chosen; one user and no key management (decisions 9, 15). Revisit when a bundle leaves the machine for someone who must trust it.
+  - id: 43
+    title: The second-pack test is run with a test-only pack; the six couplings it found are pinned, not fixed
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      The brief's test of the core was that a second task pack can be added without changing it (treatment 8). Which
+      non-tool task is the project's second pack, and its data, is the brief's open question 3 and is the owner's to
+      choose. The test can be run without choosing: a pack that exists only as a test fixture shows what the core does
+      to any non-tool pack.
+    decision: >-
+      (1) tests/fixtures/packs/exact_answer is a pack with one model turn and Inspect's includes scorer, with a
+      three-case set in tests/fixtures/answerset. Nothing under src/ refers to it; the tests list it by patching
+      roles._PACKS. (2) tests/test_second_pack.py runs it through mlops eval, the v2 record, bundle export and
+      adjudicate check with no change under src/. (3) The same file asserts the six places the core still speaks MCP
+      to it, as known defects; docs/boundary.md lists them with what would fix each. (4) None of the six is fixed in
+      this change, and the project's second pack is not chosen.
+    consequences: >-
+      The claim "a second pack needs no core change" holds for running, recording (v2), bundling and pack-owned checks,
+      and is now tested. It does not hold for six things: v1's failure classes and dimensions, the mlops.tools tag,
+      the abstention coverage warning, the tool-shaped Expected and Case.servers, and the unreviewed-set refusal, which
+      is inside the mcp-tool-use task. The last means decision 8's rule is enforced for one pack only; until it moves
+      into eval/run, a second pack's unreviewed case set runs without --allow-unadjudicated. A fixture pack proves
+      the seams, not that they suit a real task: a task needing multi-turn state, a judge model or a non-Inspect
+      engine was not tried. The brief's open questions 3 (the second pack), 4 (an evaluation spec file) and 5
+      (dataset derivations as lineage edges) are untouched.
+    reason_recorded: true
+    alternatives_considered:
+      - Choose and build the real second pack - not done; the choice of task and data is the owner's (brief, open question 3).
+      - Put the fixture pack under src/mlops/packs/ - not chosen; it would appear in mlops --versions as if it were a product.
+      - Fix the six couplings here - not chosen; item 6 changes when a run is refused and items 1, 2 and 5 are contract changes. Each wants its own change and, for some, its own decision.
+      - Leave the couplings out of the tests and list them in the doc only - not chosen; an unpinned list goes stale.
 
