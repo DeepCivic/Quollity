@@ -46,6 +46,9 @@ Today's exceptions, each with what removes it:
 | `eval/run` (adapter) | `eval/tasks/mcp_tooluse` (pack) | `run` asks the selected pack for its task |
 | `eval/record` (adapter) | `eval/scorers` (pack) | The pack hands scorer identities to the record |
 
+**Not followed:** a module loaded by name at run time (`importlib.import_module`).
+`cli.py` loads its subcommands that way, and the test does not read the names.
+
 **Not enforced:** coupling that is not an import. Three core modules are MCP-shaped in what
 they *contain*, and the test cannot see that:
 

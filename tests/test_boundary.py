@@ -24,11 +24,19 @@ def _imports(path: Path) -> set[str]:
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
             out.update(a.name for a in node.names if a.name.split(".")[0] == "mlops")
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and (node.module or "").split(".")[0] == "mlops":
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                # `from . import tools` is the same import as `from mlops.eval import tools`; resolve it against
+                # the importing file's package so a crossing cannot hide behind a relative spelling.
+                package = list(path.relative_to(SRC).parts[:-1])
+                base = ".".join([*package[: len(package) - node.level + 1], *([base] if base else [])])
+            if base.split(".")[0] != "mlops":
+                continue
             for a in node.names:
-                sub = f"{node.module}.{a.name}"
+                sub = f"{base}.{a.name}"
                 is_module = (SRC / Path(*sub.split("."))).is_dir() or (SRC / Path(*sub.split("."))).with_suffix(".py").is_file()
-                out.add(sub if is_module else node.module)
+                out.add(sub if is_module else base)
     return out
 
 
@@ -65,4 +73,8 @@ def test_the_checker_reports_a_crossing_and_accepts_an_allowed_import(tmp_path, 
     (tmp_path / "mlops" / "eval" / "tools.py").write_text("from mlops.eval import cases\n")  # pack -> core
     (tmp_path / "mlops" / "eval" / "cases.py").write_text("def f():\n    from mlops.eval import tools\n")  # core -> pack
     monkeypatch.setattr("tests.test_boundary.SRC", tmp_path)
+    assert crossings() == {("mlops.eval.cases", "mlops.eval.tools")}
+    # The same two imports spelled relatively give the same answer.
+    (tmp_path / "mlops" / "eval" / "tools.py").write_text("from . import cases\nfrom .cases import f\n")
+    (tmp_path / "mlops" / "eval" / "cases.py").write_text("def f():\n    from .tools import x\n")
     assert crossings() == {("mlops.eval.cases", "mlops.eval.tools")}
