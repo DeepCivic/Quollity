@@ -158,17 +158,17 @@ def load_keys(path: str | Path = ".env") -> None:
             os.environ.setdefault(m[1], m[2].strip("'\""))
 
 
-def complete(gen: dict[str, Any], user: str, max_tokens: int) -> tuple[str, int, int]:
+def complete(gen: dict[str, Any], user: str, max_tokens: int, system: str = SYSTEM) -> tuple[str, int, int]:
     """One call. Returns (text, input tokens, output tokens) as the provider reports them."""
     if gen["provider"] == "groq":
         from groq import Groq
 
         r = Groq().chat.completions.create(model=gen["model"], max_tokens=max_tokens, temperature=1.0, reasoning_effort="low",
-                                           messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}])
+                                           messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
         return (r.choices[0].message.content or "").strip(), r.usage.prompt_tokens, r.usage.completion_tokens
     import anthropic
 
-    r = anthropic.Anthropic().messages.create(model=gen["model"], max_tokens=max_tokens, system=SYSTEM,
+    r = anthropic.Anthropic().messages.create(model=gen["model"], max_tokens=max_tokens, system=system,
                                               messages=[{"role": "user", "content": user}])
     return "".join(b.text for b in r.content if b.type == "text").strip(), r.usage.input_tokens, r.usage.output_tokens
 

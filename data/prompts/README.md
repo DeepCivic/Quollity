@@ -66,3 +66,14 @@ uv run mlops adjudicate finalise data/evalsets/gleif-v1 --reviewer <you>
   that tool shares the mistake. A large share of drafts with wrong or unverifiable
   answers is the signal to seed cases from real API records ("Route 3"). Route 3 needs
   new code and its own decision record.
+
+## System prompts (`assemble-v1-system.jsonl`)
+
+Not a brief: the pool of system prompts the assemble model is trained and evaluated under
+(decision 48). `mlops dataset prompts` has the request generators write one per slot from
+the brief in `src/mlops/dataset/sysprompts.py`, and a program checks each one. Slots `p*`
+are for training rows, `e*` only for evaluation cases, so no training row shows an eval
+prompt. Every line is kept, refusals included, with the reason; the latest passing line
+of a slot is the one in use. `-cost.jsonl` logs every call. `-pilot.jsonl` is the first
+run, under an earlier brief, kept for the record and not used. Read every prompt in use
+before re-running `mlops dataset split --prompts`.

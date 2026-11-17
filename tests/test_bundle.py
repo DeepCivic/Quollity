@@ -24,7 +24,7 @@ def test_export_holds_the_record_and_verifies(ids, exported: Path):
     assert bundle.verify(exported) == []
     man = json.loads((exported / "manifest.json").read_text())
     assert man["run"]["run_id"] == ids["eval_q8"] and man["results"] == {"result-v1.json": 1, "result-v2.json": 2}
-    assert man["pack"] == "mcp-tool-use@1" and man["adapter"] == "inspect-ai@1" and man["not_exported"] == ["traces"]
+    assert man["pack"] == "mcp-tool-use@2" and man["adapter"] == "inspect-ai@1" and man["not_exported"] == ["traces"]
     v1 = json.loads((exported / "result-v1.json").read_text())
     lines = [json.loads(x) for x in (exported / "samples.jsonl").read_text().splitlines()]
     assert len(lines) == len(v1["samples"]) == man["samples"]["count"] and "outcome" in lines[0]  # v2 samples

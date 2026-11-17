@@ -107,7 +107,18 @@ that no match does not clear a subject (once, briefly, or as a fixed field); and
 
 ### 4. Gaps already found in the draft set
 
-These were reported to the owner and not yet acted on.
+Settled with the owner on 2026-11-18 (branch `assemble-v1-gaps`). Status, then the original note:
+
+| Gap | Outcome |
+| :--- | :--- |
+| System prompt | A generator-written pool, 5 prompts for training and 2 held out for eval (decisions 48, 49). The eval had also been showing react()'s own prompt; fixed |
+| Tool list size | Kept at all 13 (decision 36 stands). Re-measured: 2,307 / 5,316 / 4,216 tokens per row for Phi / Llama / SmolLM3 |
+| Thin strata | Flagged in meta.yaml `thin_strata` (decision 50); a larger sample is the owner's to run |
+| Field-level scorer | `field_accuracy` 1 (decision 46) |
+| Argument strictness | ABN/ACN compared on digits, `argument_construction` 2 (decision 47) |
+| Training config | Already done: `assistant_only_loss: true` in all three configs |
+
+The original notes, as reported:
 
 - **System prompt.** `build.SYSTEM_PROMPT` is the generic prompt shared with the eval task (a test
   keeps the two equal). It does not state the task or the answer format, so an untuned baseline
@@ -166,7 +177,7 @@ These were reported to the owner and not yet acted on.
   2026-11-14. Use filters and column lists.
 - The owner runs the experiments. Deliver commands, data and proofs; do not train or score models
   and report results as theirs.
-- A choice between real alternatives gets a record in `docs/decisions.yaml` (next id: 35).
+- A choice between real alternatives gets a record in `docs/decisions.yaml` (next id: 51).
 - Keep each change under about 500 lines and 10 code files. There is no `make test`; run
   `uv run pytest tests -q`, then `make scan`. On this machine `uv` is at `~/.local/bin/uv` and
   system `python3` is broken, so use `.venv/bin/python`.

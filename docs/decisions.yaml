@@ -1488,3 +1488,174 @@ decisions:
       - The single `radix-ui` package - not chosen; it installs every primitive, where the tree pins the two it uses.
       - Fix the hand-written tabs and write a modal by hand - not chosen; the tab pattern and a correct focus trap are exactly the code the owner asked not to build.
       - The native dialog element - not chosen as the base; it would work for this one case, but the tabs need a library regardless and one source for both is simpler to keep.
+  - id: 46
+    title: A field_accuracy scorer reads metadata.record, finds fields by value, and counts a field no tool returned as wrong
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      Decision 33 requires field-level scoring of the assemble task, and that a stated field with no tool-result
+      source count as wrong. Decision 34 put the fields a correct answer states in each case's metadata.record; no
+      scorer read it. The answer format is not chosen (decision 35), and no case has been read by a person, so any
+      score from this scorer is provisional.
+    decision: >-
+      (1) `field_accuracy` (version 1) in mlops.eval.scorers, the mcp-tool-use pack's scorers, reported under the
+      task_completion dimension because contract version 1's ten dimensions have none for fields. (2) The fields
+      come from metadata.record: ABN, name, status, status date, entity type, ACN, GST, state and postcode for a
+      registered entity; not found or not valid otherwise; each candidate ABN of an ambiguous search; the overall
+      screening result and each listed match's record id. (3) Each field is found in the answer by value (digits
+      with spaces removed, names case- and punctuation-folded, status and GST from the clauses that mention them),
+      not by label. (4) A field is correct only when it is stated, matches and appears in a tool result of the same
+      run. Stated but not returned is `unsourced`, and wrong. An ABN- or ACN-length number in the answer that
+      neither a tool nor the caller supplied counts as one more wrong field. (5) A sample is CORRECT only when
+      every field is; the `field_rate` metric pools correct fields over all judged fields. A wrong or unsourced
+      field is failure class misread_result, and missing fields alone are incomplete. (6) The pack goes to version 2.
+    consequences: >-
+      Run over the 658 assemble-v1 frames with their pinned results standing in for the run's tool messages, all
+      638 gold answers with a record score CORRECT, and the 20 without one are not applicable. With the ABN in
+      each answer replaced by a valid-looking one no tool returned, all 376 answers that state an ABN score
+      INCORRECT. Two over-matches found while testing were fixed before this record: the disclaimer "no match does
+      not clear a subject" let an answer claiming a potential match pass a no-match case, and "screening reports
+      potential matches only" read as a claimed hit. Contract version 1 and 2 records with the new scorer validate;
+      neither schema changed. Not measured: how the scorer judges a real model's answers, because no model has been
+      scored. The checks are phrase-based, so an unusual wording of "not registered for GST" or of a status could
+      be misjudged; the per-field verdicts are in each score's metadata for a reviewer to read.
+    reason_recorded: true
+    alternatives_considered:
+      - Parse the three labelled lines - not chosen; a baseline that does not use the format would score zero on every field, which measures the format and not the fields, and the format may still change.
+      - Score against metadata.record alone - not chosen; decision 33 asks for a tool-result source, and the record is the pinned result of the gold run, not of the run being scored.
+      - A fraction as the sample's value - not chosen; the record's rate metric and failure classes read CORRECT or INCORRECT, and field_rate gives the fraction.
+      - A new contract dimension for fields - not chosen; it is a version 1 schema change (decision 7), for one label.
+  - id: 47
+    title: ABN and ACN arguments are compared on digits; argument_construction goes to version 2
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      abr-au's lookup_abn and lookup_acn take the number "in any format" and return the same record. Cases expected
+      bare digits and compared the string exactly, so a model that passed the number as the request wrote it
+      ("53 741 742 648") made a correct call and failed argument_construction. In assemble-v1, 79 of the 112 cases
+      with an ABN or ACN argument check write the number with spaces or a prefix. The owner chose on 2026-11-18
+      to loosen the check, not to tell the model to strip the number.
+    decision: >-
+      (1) A case argument may be {"digits": "..."}: it matches when the call's argument has the same digits, with
+      anything else ignored. A value with no digits is compared as written. (2) build.ident_arg gives {"digits": v}
+      for an ABN or ACN and the bare value for an LEI. verify_identifier and assemble cases use it. (3)
+      argument_construction is version 2. Training conversations are unchanged: they still call with bare digits,
+      as the pinned observations were made.
+    consequences: >-
+      On the 658 assemble-v1 frames, every built trajectory's own calls pass under both versions (638 of 638).
+      With the identifier passed as the request wrote it (239 calls changed), version 1 fails 239 and version 2
+      fails none. A check-digit typo still fails, because the digits differ. Scores under argument_construction 1
+      and 2 are not comparable. The case set on disk still has bare strings until the owner re-runs `mlops dataset
+      split`. No model has been scored with either version.
+    reason_recorded: true
+    alternatives_considered:
+      - Tighten - keep the exact check and tell the model in the system prompt to pass bare digits - not chosen by the owner; a copied number gets the right record, so failing it measures the scorer, not the model.
+      - Normalise every argument in the scorer - not chosen; a name or a state is not "any format", and the case says which arguments may be loosened.
+  - id: 48
+    title: The assemble system prompt is a pool written by the request generators; two prompts are held out for evaluation
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      build.SYSTEM_PROMPT, shared with the eval task, was a generic text that stated neither the task nor the answer
+      format, so an untuned model could not produce the format. Asked on 2026-11-18, the owner wanted a coarse set of
+      prompts rather than one, because a deployed agent is configured in its operator's own words and the details a
+      caller holds vary. The owner chose a pool written by the generators, with prompts held out for evaluation. The
+      answer format itself is still open (decision 35); the pool states today's three labelled parts.
+    decision: >-
+      (1) `mlops dataset prompts` (src/mlops/dataset/sysprompts.py) has the decision 35 generators write 8 slots from
+      one brief: 3 styles (role statement, numbered rules, terse) and 2 levels of detail about the caller's input
+      (names the kinds, or "whatever partial details"). Slots p1-p6 are for training and e1-e2 for evaluation only.
+      Each generator writes for both splits, so a held-out prompt is new wording, not a new generator. (2) The brief
+      holds no entity, name or identifier. (3) A program check refuses a prompt that echoes the brief, lacks one of the
+      three labels exactly, does not say "ABN" and "potential match", holds an identifier-length number, markup or a
+      placeholder, names a tool the servers lack, asks for "three lines", or passes 1,400 characters. A refusal is asked
+      again once per run. Stored prompts are re-judged by the check as it stands, so a prompt accepted under an earlier
+      check is asked for again. (4) Each row records `brief_version` (4 now) instead of a prompt hash, because the
+      secret scan reads a hex digest in a committed file as a key; a test pins the brief's CRC-32 beside the version,
+      so the brief cannot change without it. Budgets and the cost log are shared with `dataset requests`. The pool, its refusals
+      and its costs are in git under data/prompts/, because they hold no personal data and the owner reads them.
+    consequences: >-
+      Four runs on 2026-11-18, 48 calls, $0.0069 Groq and $0.0747 Anthropic (totals with requests are about $0.04 of $10
+      and $0.56 of $5). The first run (kept as assemble-v1-system-pilot.jsonl) and the next two showed: prompts over
+      the length (the brief had not given it), Sonnet's bracketed line descriptions refused as placeholders (now
+      allowed), list names required although the brief did not ask for them (no longer required), the generators turning
+      the length limit into an instruction to the agent (now refused), and a brief that said "three lines", against
+      training answers whose Screening part has a line per list. Read by the agent, two accepted prompts also told the
+      model to look a person up on the ABR, against the training data, and one used markdown labels. The brief was
+      rewritten on each point and all 8 slots were regenerated from it. Slot p2 (gpt-oss-120b, rules) was refused on
+      every attempt under the final brief (markdown, no "potential match") and is empty, so training draws from 5
+      prompts. The prompts run 172-271 tokens against the old prompt's 77. Faults the check cannot see remain for the
+      owner's reading: p1 and p4 put "none found." under Screening, and p4's opening sentence is garbled. No model has
+      been trained or scored under any of them.
+    reason_recorded: true
+    alternatives_considered:
+      - One task-specific prompt in both places - offered first and not chosen; the owner wants the model robust to how an operator words it.
+      - The same pool for training and evaluation - not chosen; it cannot show whether the model copes with a configuration it was not trained on.
+      - Every eval prompt on every case - not chosen; it multiplies evaluation time by the number of eval prompts.
+      - Prompts written by the agent - offered and not chosen by the owner.
+  - id: 49
+    title: Each row carries its system prompt; the eval shows exactly that text, without react()'s own prompt
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      Decision 48 made the assemble system prompt a pool, with eval prompts no training row shows, so the prompt
+      becomes part of each row rather than one constant. While wiring it, the agent found that the eval had never
+      shown the training prompt: Inspect's react(prompt=str) wraps the string as AgentPrompt(instructions=...) and
+      appends its default assistant prompt (about 100 tokens: "Prioritize parallel tool calls ... Do some reasoning
+      before your actions"). The test that kept the two prompts equal only checked that the string appeared in the
+      eval task's source.
+    decision: >-
+      (1) `mlops dataset split --prompts <pool>` gives each training row a train prompt and each case an eval prompt,
+      both by a stable hash of the frame id and seed. A row records system_prompt_id; a case records system_prompt and
+      system_prompt_id in its metadata. meta.yaml records the pool path, brief version, prompt ids and the rows per
+      prompt. Without --prompts every row keeps build.SYSTEM_PROMPT, as before. (2) mcp_tooluse starts every sample
+      with a system message (the case's system_prompt, else SYSTEM_PROMPT) and calls react(prompt=None), so nothing
+      is added to it. TASK_VERSION goes to 3. (3) TEMPLATES_VERSION goes to 2, because a conversation's system turn can
+      now differ. (4) The equality test now compares the two constants directly, and a new test runs the task with
+      mockllm and checks that the first message is exactly the case's prompt, or exactly the default.
+    consequences: >-
+      Every eval run before TASK_VERSION 3 showed the model a system message no training row had, including the
+      runs and timings in decisions 36 and 37. No model had been scored, so no reported result changes. Results
+      from task versions 2 and 3 are not comparable. A set split without --prompts keeps the old training text
+      but is evaluated without react()'s addition.
+    reason_recorded: true
+    alternatives_considered:
+      - Pass AgentPrompt(instructions=prompt, assistant_prompt=None) per sample - not possible; react() takes one prompt per task, and decision 48 needs one per case.
+      - A custom solver that inserts the system message - not chosen; Inspect already uses a system message the sample carries, so no code of ours is needed.
+      - Keep react()'s addition and add it to the training rows too - not chosen; it tells the model to reason aloud and to call tools in parallel, which no training answer does.
+  - id: 50
+    title: Thin strata are counted by split and named in meta.yaml; a larger register sample is the owner's to run
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      assemble-v1 has 11 training conversations that end "which of these?", 1 with an incomplete screening and 2 with
+      a conflicting-ABN match (13 conflict on the name instead); its cases have 3, 0 and 1. (Corrected on the
+      day it was written: the conflicting-ABN case count was first given as 0, from a count of metadata.record, which
+      does not hold conflicts; split's own count is 1.) Only a larger `register
+      sample`, run in the register project, adds entities; that project is not this one's to change or plan. The
+      owner chose on 2026-11-18 to go ahead on the current set and flag the thin strata.
+    decision: >-
+      `split` counts, per split, each task's polarities and four assemble answer features (which of these,
+      incomplete screening, conflicting ABN match, conflicting name match). It lists in meta.yaml's thin_strata
+      every one with fewer than 20 training rows or fewer than 5 cases, absent ones included, and prints them. The
+      counts are a visibility rule chosen by the agent, not a threshold for any result. meta.yaml's notes also say
+      that scores are provisional until the cases are adjudicated.
+    consequences: >-
+      Nothing is held back or added because a stratum is thin. A score over a thin stratum is a handful of cases and
+      is to be read as such; reports can quote thin_strata beside it. The fix is a larger sample, then derive,
+      verify, derive --observations and split, run by the owner.
+    reason_recorded: true
+    alternatives_considered:
+      - Up-weight or duplicate thin training rows - not chosen; it teaches the same few entities harder, not the shape.
+      - Write synthetic conflicts - not chosen; every tool message must be a pinned result (decision 30's rule as kept by 34).
+      - Wait for a larger sample - not chosen by the owner.
+    notes:
+      - date: "2026-11-18"
+        text: >-
+          The rebuild that carries decisions 47 to 50 into the data. assemble-v1 rebuilt with `split --prompts data/prompts/assemble-v1-system.jsonl` (seed 0, eval fraction 0.25):
+          159 cases, 490 training rows and 9 held back, as before, and the audit passes. Training rows per prompt: p1 98,
+          p3 96, p4 103, p5 91, p6 102; cases: e1 77, e2 82. The trainer's preflight passes for all three configs with
+          max_length unchanged, but only just: the longest rows are 6,130 of 6,144 tokens (Phi), 9,212 of 9,216 (Llama)
+          and 8,148 of 8,192 (SmolLM3). A longer prompt would be refused there, not truncated. Epoch tokens: 1,788,394
+          (Phi, from 1,706,129), 3,282,706 (Llama, from 3,199,953) and 2,757,376 (SmolLM3, from 2,674,521). DVC hash
+          4597f44a (was 77cf4a51). All 159 cases are pending adjudication.

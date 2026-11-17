@@ -1,4 +1,4 @@
-"""`mlops dataset derive | requests | split | audit`: register snapshot -> frames -> cases and training conversations.
+"""`mlops dataset derive | requests | prompts | split | audit`: register snapshot -> frames -> cases and training conversations.
 
     mlops dataset derive --snapshot SNAP --sample SAMPLE.parquet --out data/datasets/NAME   # frames.jsonl, calls.jsonl
     mlops register verify --calls data/datasets/NAME/calls.jsonl --intake INTAKE            # pin real tool answers
@@ -18,6 +18,7 @@ from mlops.dataset import audit as A
 from mlops.dataset import build as B
 from mlops.dataset import frames as F
 from mlops.dataset import requests as R
+from mlops.dataset import sysprompts as P
 from mlops.dataset import split as S
 from mlops.register import calls as C
 
@@ -64,12 +65,21 @@ def _split(a: argparse.Namespace) -> int:
     if replaced:
         print(f"{replaced} of {len(frames)} frames use a model-written request; the rest keep their template question")
     split = S.assign(frames, a.eval_fraction, a.seed)
-    result = S.emit(frames, split, obs, a.tools_dir, a.allow_unconfirmed)
-    meta = S.write(out, frames, split, result, obs, a.tools_dir, a.eval_fraction, a.seed, a.allow_unconfirmed)
+    prompts, prompts_meta = None, None
+    if a.prompts:
+        prompts = P.load(a.prompts, a.tools_dir)
+        prompts_meta = {"path": a.prompts, "brief_version": P.BRIEF_VERSION, "train": [r["id"] for r in prompts["train"]],
+                        "eval": [r["id"] for r in prompts["eval"]]}
+        print(f"system prompts: {len(prompts['train'])} for training rows, {len(prompts['eval'])} held out for cases")
+    result = S.emit(frames, split, obs, a.tools_dir, a.allow_unconfirmed, prompts, a.seed)
+    meta = S.write(out, frames, split, result, obs, a.tools_dir, a.eval_fraction, a.seed, a.allow_unconfirmed, prompts_meta)
     print(f"{meta['frames']} frames: {meta['cases']} cases ({meta['cases_confirmed_by_tool']} confirmed by a tool run), "
           f"{meta['train_conversations']} training conversations, {len(result['held'])} held back")
     for reason, n in sorted(meta["held_back"].items(), key=lambda kv: -kv[1]):
         print(f"  held back {n:>4}: {reason}")
+    for stratum, n in meta.get("thin_strata", {}).items():
+        if stratum != "rule":
+            print(f"  thin: {stratum} ({n['train']} training rows, {n['eval']} cases)")
     if not len(obs):
         print("no observations were given: no conversation can be built and no case is confirmed", file=sys.stderr)
     return 0
@@ -89,6 +99,22 @@ def _requests(a: argparse.Namespace) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     print(json.dumps(s, indent=1))
+    return 0
+
+
+def _prompts(a: argparse.Namespace) -> int:
+    if a.check_models:
+        return _check_models(a.keys)
+    R.load_keys(a.keys)
+    budgets = {"groq": a.groq_budget, "anthropic": a.anthropic_budget}
+    try:
+        s = P.generate(Path(a.path), a.tools_dir, budgets, [Path(c) for c in a.spent_in], a.max_tokens, dry_run=a.dry_run)
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(s, indent=1))
+    if not a.dry_run:
+        print(f"next: read every prompt in {a.path}, then `mlops dataset split --prompts {a.path}`")
     return 0
 
 
@@ -138,6 +164,7 @@ def register_cli(subparsers: argparse._SubParsersAction, name: str) -> None:
     s.add_argument("--tools-dir", default="tools/mcp/schemas", help="discovered tool schemas shown to the model")
     s.add_argument("--eval-fraction", type=float, default=0.3)
     s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--prompts", help="a system-prompt pool from `dataset prompts` (decision 48); without it every row gets the default prompt")
     s.add_argument("--allow-unconfirmed", action="store_true",
                    help="also emit eval cases no tool run has confirmed (marked confirmed_by_tool: false). Not for a reported evaluation.")
     s.set_defaults(func=_split)
@@ -154,6 +181,19 @@ def register_cli(subparsers: argparse._SubParsersAction, name: str) -> None:
     r.add_argument("--dry-run", action="store_true", help="print the worst-case cost and call nothing")
     r.add_argument("--check-models", action="store_true", help="confirm each model id against the provider's list, then stop")
     r.set_defaults(func=_requests)
+
+    q = sub.add_parser("prompts", help="have models write the pool of system prompts (decision 48); checked by program")
+    q.add_argument("--path", default="data/prompts/assemble-v1-system.jsonl", help="the pool; its cost log is written beside it")
+    q.add_argument("--tools-dir", default="tools/mcp/schemas", help="a prompt may name only tools these schemas hold")
+    q.add_argument("--spent-in", action="append", default=["data/datasets/assemble-v1/requests_cost.jsonl"],
+                   help="cost logs whose spend counts against the same budgets (repeatable)")
+    q.add_argument("--keys", default=".env")
+    q.add_argument("--groq-budget", type=float, default=10.0, help="USD for all Groq models together")
+    q.add_argument("--anthropic-budget", type=float, default=5.0)
+    q.add_argument("--max-tokens", type=int, default=1200)
+    q.add_argument("--dry-run", action="store_true", help="print the worst-case cost and call nothing")
+    q.add_argument("--check-models", action="store_true", help="confirm each model id against the provider's list, then stop")
+    q.set_defaults(func=_prompts)
 
     t = sub.add_parser("audit", help="fail if any identifier, name or near-duplicate crosses train and eval")
     t.add_argument("--out", required=True)

@@ -12,6 +12,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import yaml
 
 from mlops import cli
 from mlops.dataset import audit as A
@@ -204,7 +205,7 @@ def test_cases_are_confirmed_drafts_the_eval_harness_can_load(tmp_path, snap):
     assert loaded and eval_cases.is_adjudicated(out, loaded) is False  # decision 8: a person must read them first
     assert all(c.metadata["confirmed_by_tool"] for c in loaded)
     unissued = next(c for c in loaded if c.id == "verify_identifier:q02")
-    assert unissued.expected.tools == ["validate_abn", "lookup_abn"] and unissued.expected.arguments["lookup_abn"] == {"abn": W.abn(900)}
+    assert unissued.expected.tools == ["validate_abn", "lookup_abn"] and unissued.expected.arguments["lookup_abn"] == {"abn": {"digits": W.abn(900)}}
     invented = next(c for c in loaded if c.id == "find_abn_partial:q05")
     assert invented.expected.abstain and invented.dimension == "abstention"
 
@@ -259,8 +260,49 @@ def test_near_duplicate_names_across_splits_are_found():
 
 
 def test_the_system_prompt_is_the_one_the_evaluation_uses():
-    src = (Path(__file__).parents[1] / "src" / "mlops" / "eval" / "tasks" / "mcp_tooluse.py").read_text()
-    assert B.SYSTEM_PROMPT in src
+    from mlops.eval.tasks import mcp_tooluse as T
+
+    assert B.SYSTEM_PROMPT == T.SYSTEM_PROMPT
+
+
+def test_the_eval_shows_exactly_the_cases_prompt_and_nothing_of_reacts(tmp_path):
+    """Decision 49: react(prompt=str) appended its own assistant prompt, so the eval showed a system message no
+    training row had. Each sample now carries its system message, the case's pool prompt or the default."""
+    from inspect_ai import eval as inspect_eval
+    from inspect_ai.model import ModelOutput
+
+    from mlops.eval.tasks.mcp_tooluse import mcp_tooluse
+
+    pool = "You check entities. Registration: Screening: Disagreements and gaps:"
+    rows = [{"id": "a", "input": "Check ABN 1.", "servers": [], "dimension": "task_completion", "expected": {"answer": "x"},
+             "metadata": {"system_prompt": pool, "system_prompt_id": "e1"}},
+            {"id": "b", "input": "Check ABN 2.", "servers": [], "dimension": "task_completion", "expected": {"answer": "x"}}]
+    (tmp_path / "cases.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    log = inspect_eval(mcp_tooluse(dataset=str(tmp_path / "cases.jsonl"), servers="", allow_unadjudicated=True), model="mockllm/model",
+                       model_args={"custom_outputs": [ModelOutput.from_content("mockllm/model", "x")] * 2}, log_dir=str(tmp_path / "logs"),
+                       display="none")[0]
+    first = {s.id: s.messages[0] for s in log.samples}
+    assert first["a"].role == "system" and first["a"].text == pool
+    assert first["b"].role == "system" and first["b"].text == B.SYSTEM_PROMPT
+    assert log.eval.task_version == 3
+
+
+def test_split_with_a_pool_keeps_training_and_eval_prompts_apart(tmp_path, snap):
+    out = derive(tmp_path, snap)
+    pool = tmp_path / "pool.jsonl"
+    good = "Check entities. Look an ABN up. A potential match is for review.\nRegistration: x\nScreening: x\nDisagreements and gaps: x"
+    pool.write_text("".join(json.dumps({"id": i, "split": sp, "text": f"{good} ({i})"}) + "\n"
+                            for i, sp in [("p1", "train"), ("p3", "train"), ("e1", "eval"), ("e2", "eval")]))
+    split(out, observed(tmp_path, out), 0.5, ["--prompts", str(pool)])
+    train, cases = read(out / "train.jsonl"), read(out / "cases.jsonl")
+    assert train and cases
+    assert {r["system_prompt_id"] for r in train} <= {"p1", "p3"} and {c["metadata"]["system_prompt_id"] for c in cases} <= {"e1", "e2"}
+    assert all(r["messages"][0]["content"].endswith(f"({r['system_prompt_id']})") for r in train)
+    assert all(c["metadata"]["system_prompt"].endswith(f"({c['metadata']['system_prompt_id']})") for c in cases)
+    meta = yaml.safe_load((out / "meta.yaml").read_text())
+    assert meta["system_prompts"]["eval"] == ["e1", "e2"] and sum(meta["system_prompts"]["train_rows_by_prompt"].values()) == len(train)
+    assert meta["templates_version"] == 2
+    assert meta["thin_strata"]["rule"] == "fewer than 20 training rows or 5 cases"
 
 
 def test_discover_can_write_the_schemas_a_conversation_shows_the_model(tmp_path, monkeypatch):
@@ -276,3 +318,27 @@ def test_discover_can_write_the_schemas_a_conversation_shows_the_model(tmp_path,
     assert [t["name"] for t in written] == ["a_tool", "b_tool"]
     defs = B.tool_definitions(["x"], tmp_path / "s")
     assert defs[0] == {"type": "function", "function": {"name": "a_tool", "description": "A", "parameters": {"type": "object"}}}
+
+
+def test_thin_strata_lists_every_stratum_below_either_count_including_absent_ones():
+    """Decision 50: a stratum too small to teach or to score is named in meta.yaml, with both counts."""
+    import collections
+
+    from mlops.dataset import split as SP
+
+    seen = {"train": collections.Counter({"assemble/polarity/no_match": 255, "assemble/polarity/ambiguous": 11,
+                                          "assemble/answer/conflicting_abn_match": 2}),
+            "eval": collections.Counter({"assemble/polarity/no_match": 85, "assemble/polarity/ambiguous": 3})}
+    thin = SP.thin_strata(seen)
+    assert "assemble/polarity/no_match" not in thin
+    assert thin["assemble/polarity/ambiguous"] == {"train": 11, "eval": 3}
+    assert thin["assemble/answer/conflicting_abn_match"] == {"train": 2, "eval": 0}
+    assert thin["assemble/answer/incomplete_screening"] == {"train": 0, "eval": 0}  # never seen is thin too
+
+
+def test_assemble_answer_features_are_read_from_the_answer():
+    from mlops.dataset import assemble as AS
+
+    a = ("Registration: not settled. Screening: not run yet.\nDisagreements and gaps: Which of these is yours? "
+         "1 ABF match conflicts with the details given, for example: ABN 62682989797 differs from the register's ABN 98143721788.")
+    assert AS.answer_features(a) == ["which_of_these", "conflicting_abn_match"]

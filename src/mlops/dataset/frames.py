@@ -27,7 +27,8 @@ import pyarrow.parquet as pq
 
 from mlops.register import calls as C
 
-TEMPLATES_VERSION = 1
+# 2: a conversation's system prompt may come from a pool (decision 48); `split --prompts` records which.
+TEMPLATES_VERSION = 2
 
 # Classes that say the entity is a natural person or a vessel. The register keeps them (decision 29);
 # a derived set that should not teach a model people's names filters here, by choice, not by default.

@@ -83,4 +83,4 @@ def test_eval_writes_pack_and_adapter_identity_on_the_run(tmp_path, monkeypatch)
         experiment="fixture-eval", log_dir=str(tmp_path / "logs"), allow_unadjudicated=True, allow_untracked=True, tracing=False,
     )
     tags = mlflow.get_run(run_id).data.tags
-    assert tags[record.TAG_PACK] == "mcp-tool-use@1" and tags[record.TAG_ADAPTER] == "inspect-ai@1"
+    assert tags[record.TAG_PACK] == "mcp-tool-use@2" and tags[record.TAG_ADAPTER] == "inspect-ai@1"
