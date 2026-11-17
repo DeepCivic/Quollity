@@ -1525,3 +1525,29 @@ decisions:
       - Score against metadata.record alone - not chosen; decision 33 asks for a tool-result source, and the record is the pinned result of the gold run, not of the run being scored.
       - A fraction as the sample's value - not chosen; the record's rate metric and failure classes read CORRECT or INCORRECT, and field_rate gives the fraction.
       - A new contract dimension for fields - not chosen; it is a version 1 schema change (decision 7), for one label.
+  - id: 47
+    title: ABN and ACN arguments are compared on digits; argument_construction goes to version 2
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      abr-au's lookup_abn and lookup_acn take the number "in any format" and return the same record. Cases expected
+      bare digits and compared the string exactly, so a model that passed the number as the request wrote it
+      ("53 741 742 648") made a correct call and failed argument_construction. In assemble-v1, 79 of the 112 cases
+      with an ABN or ACN argument check write the number with spaces or a prefix. The owner chose on 2026-11-18
+      to loosen the check, not to tell the model to strip the number.
+    decision: >-
+      (1) A case argument may be {"digits": "..."}: it matches when the call's argument has the same digits, with
+      anything else ignored. A value with no digits is compared as written. (2) build.ident_arg gives {"digits": v}
+      for an ABN or ACN and the bare value for an LEI. verify_identifier and assemble cases use it. (3)
+      argument_construction is version 2. Training conversations are unchanged: they still call with bare digits,
+      as the pinned observations were made.
+    consequences: >-
+      On the 658 assemble-v1 frames, every built trajectory's own calls pass under both versions (638 of 638).
+      With the identifier passed as the request wrote it (239 calls changed), version 1 fails 239 and version 2
+      fails none. A check-digit typo still fails, because the digits differ. Scores under argument_construction 1
+      and 2 are not comparable. The case set on disk still has bare strings until the owner re-runs `mlops dataset
+      split`. No model has been scored with either version.
+    reason_recorded: true
+    alternatives_considered:
+      - Tighten - keep the exact check and tell the model in the system prompt to pass bare digits - not chosen by the owner; a copied number gets the right record, so failing it measures the scorer, not the model.
+      - Normalise every argument in the scorer - not chosen; a name or a state is not "any format", and the case says which arguments may be loosened.

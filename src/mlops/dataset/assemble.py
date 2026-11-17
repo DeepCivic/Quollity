@@ -379,12 +379,12 @@ def trajectory(frame: dict[str, Any], steps: list[tuple[C.Call, str]]) -> B.Traj
         if len(exact) != 1 or exact[0]["id"] != f["abn"] or len(steps) < 3:
             return B.Skip("the search did not return exactly the register's entity under the asked name")
         lookup, how = steps[1], f"{search}; {'it has' if len(hits) == 1 else 'one has'} this exact name. "
-        tools, args = ["search_names", "lookup_abn", "screen_subject"], {"search_names": s_args, "lookup_abn": {"abn": f["abn"]}}
+        tools, args = ["search_names", "lookup_abn", "screen_subject"], {"search_names": s_args, "lookup_abn": {"abn": B.ident_arg("abn", f["abn"])}}
     else:
         lookup, how = steps[0], ""
         l_call, l_env = lookup
         scheme, label = f["scheme"], f["scheme"].upper()
-        tools, args = [l_call.tool, "screen_subject"], {l_call.tool: {scheme: f["value"]}}
+        tools, args = [l_call.tool, "screen_subject"], {l_call.tool: {scheme: B.ident_arg(scheme, f["value"])}}
         _, body = C.payload(l_env)
         if kind == "invalid_form":
             why = B.FORM.get((body.get("validation") or {}).get("reason", "")) if isinstance(body, dict) and body.get("found") is False else None

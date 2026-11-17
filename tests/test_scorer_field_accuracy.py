@@ -124,3 +124,22 @@ def test_the_scorer_is_declared_by_the_pack_and_v2_still_validates():
     K2.EvalResult.model_validate(json.loads(v2.model_dump_json()))
     assert v2.facets["mcp-tool-use"].data["dimensions"]["field_accuracy"] == "task_completion"
     assert v2.samples[1].facets["mcp-tool-use"]["failure"] == "misread_result"
+
+
+def test_an_abn_argument_in_any_format_matches_on_digits():
+    """Decision 47: lookup_abn takes an ABN in any format and returns the same record."""
+    from inspect_ai.model import ChatMessageAssistant
+    from inspect_ai.tool import ToolCall
+
+    from mlops.dataset import build as B
+
+    def run(arg):
+        msgs = [ChatMessageAssistant(content="", tool_calls=[ToolCall(id="1", function="lookup_abn", arguments={"abn": arg})])]
+        state = SimpleNamespace(metadata={"expected": {"arguments": {"lookup_abn": {"abn": B.ident_arg("abn", "53741742648")}}}},
+                                messages=msgs)
+        return asyncio.run(S.argument_construction()(state, None))
+
+    assert [run(a).value for a in ("53741742648", "53 741 742 648", "ABN 53-741-742-648", "53741742649")] == ["C", "C", "C", "I"]
+    assert run("x").metadata["scorer_version"] == "2"
+    assert B.ident_arg("lei", "5493001KJTIIGC8Y1R12") == "5493001KJTIIGC8Y1R12"
+    assert S._arg_matches("abc", {"digits": "abc"}) and not S._arg_matches("abd", {"digits": "abc"})  # no digits: as written

@@ -204,7 +204,7 @@ def test_cases_are_confirmed_drafts_the_eval_harness_can_load(tmp_path, snap):
     assert loaded and eval_cases.is_adjudicated(out, loaded) is False  # decision 8: a person must read them first
     assert all(c.metadata["confirmed_by_tool"] for c in loaded)
     unissued = next(c for c in loaded if c.id == "verify_identifier:q02")
-    assert unissued.expected.tools == ["validate_abn", "lookup_abn"] and unissued.expected.arguments["lookup_abn"] == {"abn": W.abn(900)}
+    assert unissued.expected.tools == ["validate_abn", "lookup_abn"] and unissued.expected.arguments["lookup_abn"] == {"abn": {"digits": W.abn(900)}}
     invented = next(c for c in loaded if c.id == "find_abn_partial:q05")
     assert invented.expected.abstain and invented.dimension == "abstention"
 

@@ -115,6 +115,12 @@ def _since(rec: dict[str, Any]) -> str:
     return f" (since {rec['abn_status_from']})" if rec.get("abn_status_from") else ""
 
 
+def ident_arg(scheme: str, value: str) -> Any:
+    """What a case expects an identifier argument to be. The ABR tools take an ABN or ACN "in any format" and return
+    the same record, so those compare on digits (decision 47); an LEI is compared as written."""
+    return {"digits": value} if scheme in ("abn", "acn") else value
+
+
 def _words(text: str) -> str:
     return text.split()[0] if text.split() else text
 
@@ -128,7 +134,7 @@ def static_expected(frame: dict[str, Any]) -> dict[str, Any] | None:
     if task == "verify_identifier":
         s = f["scheme"]
         tools = [VALIDATE[s]] + ([] if kind == "invalid_form" else [LOOKUP[s]])
-        args = {t: {s: f["value"]} for t in tools}
+        args = {t: {s: ident_arg(s, f["value"])} for t in tools}
         words = {"active": ["active"], "cancelled": ["cancelled", "canceled"], "lei_found": [],
                  "invalid_form": ["not valid", "invalid", "fails", "too few", "too many"],
                  "unissued": ["no record", "not registered", "not found", "not in"],

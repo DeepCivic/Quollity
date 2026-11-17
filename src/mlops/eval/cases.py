@@ -25,7 +25,7 @@ class Expected(BaseModel):
     forbidden_tools: list[str] = Field(default_factory=list)
     arguments: dict[str, dict[str, Any]] = Field(
         default_factory=dict,
-        description='Per tool, argument values a call must carry; a value may be {"contains": "..."}',
+        description='Per tool, argument values a call must carry; a value may be {"contains": "..."}, or {"digits": "..."} to compare digits only (an ABN or ACN in any format)',
     )
     answer: str | None = None
     answers: list[str] = Field(default_factory=list, description="Alternatives for answer_match=any_of")

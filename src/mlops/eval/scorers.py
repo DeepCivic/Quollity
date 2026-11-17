@@ -26,7 +26,8 @@ from inspect_ai.solver import TaskState
 
 from mlops.eval.contract import FailureClass
 
-VERSIONS = {"tool_selection": "1", "argument_construction": "1", "task_completion": "1", "abstention": "1", "field_accuracy": "1"}
+# argument_construction 2: {"digits": ...} compares digits only (decision 47).
+VERSIONS = {"tool_selection": "1", "argument_construction": "2", "task_completion": "1", "abstention": "1", "field_accuracy": "1"}
 DIMENSIONS = {
     "tool_selection": "tool_selection",
     "argument_construction": "argument_construction",
@@ -125,6 +126,13 @@ def tool_selection():
 
 
 def _arg_matches(actual: Any, wanted: Any) -> bool:
+    if isinstance(wanted, dict) and "digits" in wanted:
+        # The ABR tools take an ABN or ACN "in any format" and return the same record, so "53 741 742 648" is right.
+        # A value with no digits at all ("no_digits" invalid forms) is compared as written.
+        want = str(wanted["digits"])
+        if not re.search(r"\d", want):
+            return str(actual).strip().lower() == want.strip().lower()
+        return re.sub(r"\D", "", str(actual)) == re.sub(r"\D", "", want)
     if isinstance(wanted, dict) and "contains" in wanted:
         return str(wanted["contains"]).lower() in str(actual).lower()
     return str(actual).strip().lower() == str(wanted).strip().lower()
