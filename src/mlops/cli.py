@@ -33,6 +33,7 @@ _SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("ingest", "mlops.ingest.cli"),
     ("register", "mlops.register.verify"),
     ("dataset", "mlops.dataset.cli"),
+    ("bundle", "mlops.bundle"),
 )
 
 
@@ -52,7 +53,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.versions or args.command is None:
-        print(json.dumps({"versions": mlops.versions(), "upstream": mlops.UPSTREAM}, indent=2))
+        from mlops import roles
+
+        print(json.dumps({"versions": mlops.versions(), "upstream": mlops.UPSTREAM, **roles.identities()}, indent=2))
         return 0
     # Subcommands return an id or path for scripting; only an int is an exit status.
     rc = args.func(args)
