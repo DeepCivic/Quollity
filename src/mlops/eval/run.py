@@ -1,4 +1,8 @@
-"""`mlops eval`: run the MCP tool-use task and leave a contract-shaped record in MLflow."""
+"""`mlops eval`: run a pack's task with Inspect and leave a contract-shaped record in MLflow.
+
+The pack (`--pack`, else the case set's meta.yaml `pack`, else mcp-tool-use) supplies the task, its tool
+environments and its scorer identities; nothing here knows what kind of task it is (decision 40).
+"""
 
 from __future__ import annotations
 
@@ -7,37 +11,12 @@ import os
 from pathlib import Path
 from typing import Any
 
-from mlops import data, provenance, tracking
+from mlops import data, provenance, roles, tracking
 from mlops.eval import cases as C
-from mlops.eval import record, tools
-from mlops.eval.contract import ToolEnvironment
+from mlops.eval import record
 
 DEFAULT_EXPERIMENT = "mcp-eval"
 DEFAULT_LOG_DIR = "runs/inspect-logs"
-
-
-def verified_environments(keys: list[str]) -> list[ToolEnvironment]:
-    """Each server's live tool list must match what is registered; the record cites the registry."""
-    from mlflow.exceptions import MlflowException
-    from mlflow.genai import mcp_servers as reg
-
-    envs = []
-    for key in keys:
-        spec = tools.load_spec(key)
-        live = tools.discover(spec)
-        digest = tools.schema_digest(live)
-        try:
-            registered = reg.get_mcp_server_version(spec.name, spec.version)
-        except MlflowException as e:
-            raise RuntimeError(f"{key}: {spec.name} {spec.version} is not registered; run `mlops tools register {key}`") from e
-        stored = (registered.tags or {}).get(tools.TAG_DIGEST)
-        if stored != digest:
-            raise RuntimeError(
-                f"{key}: live tool schema digest {digest[:16]} differs from registered {str(stored)[:16]}; "
-                f"bump the version in tools/mcp/{key}.yaml and register it"
-            )
-        envs.append(tools.environment(spec, live))
-    return envs
 
 
 def evaluate(
@@ -56,6 +35,7 @@ def evaluate(
     allow_untracked: bool = False,
     mlflow_model_id: str | None = None,
     tracing: bool = True,
+    pack: str | None = None,
 ) -> str:
     uri = tracking.configure()
     # inspect-mlflow reads these at eval start; set them before Inspect loads its hooks.
@@ -66,17 +46,17 @@ def evaluate(
 
     if sample and limit:
         raise ValueError("--sample and --limit both choose which cases run; pass one")
-    keys = [k for k in servers.split(",") if k]
     case_list = C.load_cases(dataset)
     cases_file = Path(dataset) / C.CASES_FILE if Path(dataset).is_dir() else Path(dataset)
     identity = data.resolve_or_hash(cases_file, allow_untracked=allow_untracked)
-    envs = verified_environments(keys)
+    chosen = roles.pack(pack or (C.read_meta(dataset) or {}).get("pack") or roles.DEFAULT_PACK)
+    hooks = chosen.hooks()
+    options = {"servers": servers, "message_limit": message_limit, "allow_unadjudicated": allow_unadjudicated}
+    envs = hooks.environments(options)
 
     from inspect_ai import eval as inspect_eval
 
-    from mlops.eval.tasks.mcp_tooluse import mcp_tooluse
-
-    task = mcp_tooluse(dataset=dataset, servers=servers, message_limit=message_limit, allow_unadjudicated=allow_unadjudicated)
+    task = hooks.inspect_task(dataset, options)
     # Energy and resource use of the whole evaluation (model, harness and any local tool or
     # model server on this machine, since RAPL is package-wide); decision 5 and phase 6.
     from mlops.perf.energy import EnergySampler
@@ -91,10 +71,10 @@ def evaluate(
         raise RuntimeError(f"inspect eval ended with status {log.status}: {log.error.message if log.error else ''}")
     result = record.build(
         log, dataset_path=dataset, identity=identity, cases=case_list, tools=envs, mlflow_model_id=mlflow_model_id,
-        resource=record.resource_block(meter, sampler),
+        resource=record.resource_block(meter, sampler), pack=chosen.name,
     )
-    run_id = record.attach(result, experiment)
-    print(f"run_id={run_id} eval_id={log.eval.eval_id} samples={len(result.samples)} failures={result.failure_counts()}")
+    run_id = record.attach(result, experiment, pack=chosen.name)
+    print(f"run_id={run_id} pack={chosen.ref} eval_id={log.eval.eval_id} samples={len(result.samples)} failures={result.failure_counts()}")
     for a in result.aggregates:
         if a.metric == "rate":
             print(f"  {a.scorer}: {a.value:.3f}")
@@ -118,7 +98,8 @@ def _parse_model_args(items: list[str] | None) -> dict[str, Any]:
 
 
 def register(subparsers: argparse._SubParsersAction, name: str) -> None:
-    p = subparsers.add_parser(name, help="evaluate a model on an MCP tool-use case set; record to MLflow")
+    p = subparsers.add_parser(name, help="evaluate a model on a case set with a task pack (MCP tool use by default); record to MLflow")
+    p.add_argument("--pack", default=None, help=f"task pack; default is the set's meta.yaml `pack`, else {roles.DEFAULT_PACK}")
     p.add_argument("--dataset", required=True, help="case set directory (cases.jsonl + meta.yaml) or a cases.jsonl")
     p.add_argument("--model", required=True, help="Inspect model string, e.g. hf/HuggingFaceTB/SmolLM2-135M-Instruct")
     p.add_argument("--servers", default="gleif,ausecon", help="comma-separated tool environment keys ('' for none)")
@@ -139,7 +120,7 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
                 dataset=a.dataset, model=a.model, servers=a.servers, model_args=_parse_model_args(a.model_args),
                 limit=a.limit, sample=a.sample, epochs=a.epochs, message_limit=a.message_limit, experiment=a.experiment,
                 log_dir=a.log_dir, allow_unadjudicated=a.allow_unadjudicated, allow_untracked=a.allow_untracked,
-                mlflow_model_id=a.mlflow_model_id, tracing=not a.no_tracing,
+                mlflow_model_id=a.mlflow_model_id, tracing=not a.no_tracing, pack=a.pack,
             )
             and 0
         )
