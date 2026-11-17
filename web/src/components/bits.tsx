@@ -1,18 +1,48 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge, type Tone } from "@/components/ui/badge";
 import type { Kind, RunSummary } from "@/lib/api";
 import type { Loaded } from "@/lib/hooks";
-import { cn, pct, shortId } from "@/lib/utils";
+import { cn, num, pct, shortId } from "@/lib/utils";
 
-export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+export interface Crumb {
+  to: string;
+  label: string;
+}
+
+/** `crumbs` are the pages above this one. A detail page is reached from a list, and the way back should be on the page, not only in the browser. */
+export function PageHeader({ title, sub, crumbs, children }: { title: string; sub?: ReactNode; crumbs?: Crumb[]; children?: ReactNode }) {
+  // The tab, the history entry and a screen reader's page announcement all read the title (WCAG 2.4.2).
+  useEffect(() => {
+    document.title = `${title} · mlops surface`;
+  }, [title]);
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold">{title}</h1>
-        {sub && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{sub}</p>}
+    <div className="mb-4">
+      {crumbs && (
+        <nav aria-label="Breadcrumb" className="mb-1 text-sm text-muted-foreground">
+          <ol className="flex flex-wrap items-center gap-1.5">
+            {crumbs.map((c) => (
+              <li key={c.to} className="flex items-center gap-1.5">
+                <Link to={c.to} className="underline underline-offset-2 hover:text-foreground">
+                  {c.label}
+                </Link>
+                <ChevronRight className="size-3.5" aria-hidden />
+              </li>
+            ))}
+            <li aria-current="page" className="min-w-0 truncate">
+              {title}
+            </li>
+          </ol>
+        </nav>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold break-words">{title}</h1>
+          {sub && <div className="mt-1 max-w-3xl text-sm text-muted-foreground">{sub}</div>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">{children}</div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>
   );
 }
@@ -20,7 +50,7 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: Reac
 /** Loading, failure and empty are three different facts; each gets its own line. */
 export function Gate<T>({ state, empty, children }: { state: Loaded<T>; empty?: (d: T) => string | false; children: (d: T) => ReactNode }) {
   if (state.error) return <p role="alert" className="rounded-md border border-bad/30 bg-bad/10 p-3 text-sm text-bad">Could not load: {state.error}</p>;
-  if (state.data === null) return <p className="p-3 text-sm text-muted-foreground">Loading…</p>;
+  if (state.data === null) return <p role="status" className="p-3 text-sm text-muted-foreground">Loading…</p>;
   const none = empty?.(state.data);
   if (none) return <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{none}</p>;
   return <>{children(state.data)}</>;
@@ -51,7 +81,7 @@ export const Mono = ({ children, className }: { children: ReactNode; className?:
 );
 
 export const RunLink = ({ id, children }: { id: string; children?: ReactNode }) => (
-  <Link to={`/runs/${id}`} className="font-medium underline-offset-2 hover:underline">
+  <Link to={`/runs/${id}`} className="font-medium whitespace-nowrap underline-offset-2 hover:underline">
     {children ?? <Mono>{shortId(id)}</Mono>}
   </Link>
 );
@@ -65,6 +95,19 @@ export function Rate({ value, label }: { value: number | undefined | null; label
         <span className="block h-full bg-info" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
       </span>
       <span className="tabular-nums">{pct(value)}</span>
+    </span>
+  );
+}
+
+/** One sample's score from one scorer. Pass and fail carry a mark as well as a colour, so a column can be scanned without relying on red. */
+export function Score({ value }: { value: number | string | undefined | null }) {
+  if (typeof value !== "number") return <span className="text-muted-foreground">n/a</span>;
+  if (value !== 0 && value !== 1) return <span className="tabular-nums">{num(value)}</span>;
+  const Mark = value ? Check : X;
+  return (
+    <span className={cn("inline-flex items-center gap-1 tabular-nums", value ? "text-good" : "text-bad")}>
+      <Mark className="size-3.5" aria-hidden />
+      {value}
     </span>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AdjudicatedBadge, Facts, Failures, Gate, LineageBadge, Mono, PageHeader, Rate, RunLink } from "@/components/bits";
+import { AdjudicatedBadge, Facts, Failures, Gate, LineageBadge, Mono, PageHeader, Rate, RunLink, Score } from "@/components/bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,7 +63,7 @@ export function Evaluations() {
                         />
                       </TD>
                       <TD>
-                        <Link className="font-medium underline-offset-2 hover:underline" to={`/evaluation/${r.run_id}`}>
+                        <Link className="font-medium whitespace-nowrap underline-offset-2 hover:underline" to={`/evaluation/${r.run_id}`}>
                           {r.name}
                         </Link>
                       </TD>
@@ -191,20 +191,27 @@ function Samples({ ev, reload }: { ev: Evaluation; reload: () => void }) {
                   <TD>{s.failure === "none" ? <Badge tone="good">passed</Badge> : <Badge tone="bad">{s.failure}</Badge>}</TD>
                   {scorers.map((n) => {
                     const v = s.scores[n];
-                    return <TD key={n}>{typeof v === "number" ? (v === 1 ? "1" : v === 0 ? <span className="text-bad">0</span> : num(v)) : <span className="text-muted-foreground">n/a</span>}</TD>;
+                    return (
+                      <TD key={n}>
+                        <Score value={v} />
+                      </TD>
+                    );
                   })}
                   <TD className="text-right tabular-nums">{s.tool_calls}</TD>
                   <TD className="text-right tabular-nums">{s.tokens.total ?? ""}</TD>
                   <TD className="text-right tabular-nums">{num(s.duration_seconds)}</TD>
                   <TD className="whitespace-nowrap">
-                    {note && (
-                      <Badge tone={note.judgement === "agree" ? "neutral" : "warn"} title={`${note.reviewer}${note.note ? `: ${note.note}` : ""}`}>
-                        {note.judgement.replace("_", " ")}
-                      </Badge>
-                    )}{" "}
+                    {note && <Badge tone={note.judgement === "agree" ? "neutral" : "warn"}>{note.judgement.replace("_", " ")}</Badge>}{" "}
                     <Button size="sm" variant="ghost" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
                       {open === key ? "Close" : "Review"}
                     </Button>
+                    {/* In the page, not a title attribute: a hover tooltip never reaches a keyboard or a touch screen. */}
+                    {note && (
+                      <div className="max-w-56 text-xs whitespace-normal text-muted-foreground">
+                        {note.reviewer}
+                        {note.note ? `: ${note.note}` : ""}
+                      </div>
+                    )}
                   </TD>
                 </TR>,
                 open === key && (
@@ -241,7 +248,7 @@ export function EvaluationDetail() {
         const joules = typeof res.energy_joules === "number" ? res.energy_joules : null;
         return (
           <>
-            <PageHeader title={`Evaluation of ${ev.model.model}`} sub={<>Contract v{ev.schema_version}, written {ev.created_at.slice(0, 16).replace("T", " ")} UTC</>}>
+            <PageHeader title={`Evaluation of ${ev.model.model}`} crumbs={[{ to: "/evaluation", label: "Evaluation" }]} sub={<>Contract v{ev.schema_version}, written {ev.created_at.slice(0, 16).replace("T", " ")} UTC</>}>
               <Button asChild variant="outline">
                 <Link to={`/runs/${ev.run_id}`}>Run record</Link>
               </Button>

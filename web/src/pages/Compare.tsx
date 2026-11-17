@@ -15,6 +15,7 @@ export function Compare() {
     <>
       <PageHeader
         title="Compare"
+        crumbs={[{ to: "/evaluation", label: "Evaluation" }]}
         sub="B relative to A, over the samples both runs scored. McNemar's exact test on the discordant pairs; bootstrap 95% interval on the difference."
       />
       <Gate state={state}>

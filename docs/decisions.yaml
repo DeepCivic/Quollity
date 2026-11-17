@@ -1421,4 +1421,70 @@ decisions:
       - Put the fixture pack under src/mlops/packs/ - not chosen; it would appear in mlops --versions as if it were a product.
       - Fix the six couplings here - not chosen; item 6 changes when a run is refused and items 1, 2 and 5 are contract changes. Each wants its own change and, for some, its own decision.
       - Leave the couplings out of the tests and list them in the doc only - not chosen; an unpinned list goes stale.
-
+  - id: 44
+    title: The surface targets WCAG 2.2 AA; no automated scan is kept, because the scanner is not permissively licensed
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      The owner asked on 2026-11-16 for an uplift of the surface's interface, preferring frameworks and permissively
+      licensed components to custom building, and pointed to WCAG and the A11Y Project for the standard. The surface
+      (decision 15) had no stated accessibility target and nothing measured one. The agent first added an axe-core
+      scan of every page to the end-to-end tests (@axe-core/playwright 4.14.0). On the pages as they stood it found
+      one kind of failure: status badges in the light scheme (12px text at 3.58:1 and 4.01:1 against a 4.5:1 minimum)
+      on 8 of the 11 page states scanned; the dark scheme was clean. axe-core is MPL-2.0, and the owner ruled the same
+      day that tools which are not permissively licensed are not retained. The target is the agent's choice and stands
+      only if the owner merges the PR that carries it. Numbered 44 because 38-43 are taken by the open platform PRs
+      (#5 to #10), which this change does not depend on.
+    decision: >-
+      (1) The target is WCAG 2.2 level AA. (2) No tool under a licence that is not permissive is kept, test tools
+      included; the axe-core scan and its dependency are removed. (3) The light-scheme status colours stay darkened
+      to the values that passed the scan. (4) The shell gains a skip link, a header landmark, one focus ring for
+      every focusable element, a document title per page, and focus moved to the content on a page change; a keyboard
+      test in web/e2e/a11y.spec.ts covers these. Table header cells carry scope="col".
+    consequences: >-
+      The nine existing end-to-end tests pass unchanged, with one keyboard test added. Nothing now measures colour
+      contrast or ARIA structure: the colours passed when measured, and a later change to them, or a new page, is not
+      checked. The light-scheme good, warn, bad and info colours are darker everywhere they are used, bars and deltas
+      included. No screen reader or manual keyboard review has been done. Not checked: 200% zoom and text spacing,
+      and the forced-colours mode.
+    reason_recorded: true
+    alternatives_considered:
+      - Keep axe-core as a devDependency (MPL-2.0, unmodified, not in web/dist) - rejected by the owner; not permissive.
+      - Lighthouse (Apache-2.0) - not chosen; its accessibility audit runs axe-core underneath, so the same MPL-2.0 code would be installed.
+      - eslint-plugin-jsx-a11y (MIT) - not added; it reads source, so it cannot measure contrast or a rendered page. It remains open to the owner as a partial check.
+      - A contrast check written here over the rendered pages - not chosen; a custom build of what the owner asked not to build.
+      - Level AAA - not chosen; 7:1 contrast would change the whole palette and several AAA criteria cannot be met for all content.
+  - id: 45
+    title: Interactive controls on the surface come from Radix Primitives; the browser's own controls stay native
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      The owner asked on 2026-11-16 for frameworks and permissively licensed components over a fully custom build, to
+      keep the surface coherent. Decision 15 already chose Tailwind with shadcn/ui-style components kept as source,
+      and @radix-ui/react-slot was the one Radix package in use. Two controls were written by hand and were wrong for
+      a keyboard or screen-reader user: the kind filter on Runs was buttons given role="tab" with no tab panel and no
+      arrow keys, and flagging or rejecting a case asked for its reason with window.prompt. A reviewer's note on a
+      sample was in a title attribute, which a keyboard or touch screen never shows. The choice is the agent's and
+      stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) A control with its own keyboard, focus or ARIA behaviour is a Radix Primitive wrapped in
+      web/src/components/ui, in the shadcn/ui manner the tree already follows. (2) Added, pinned exactly, both MIT:
+      @radix-ui/react-tabs 1.2.1 and @radix-ui/react-dialog 1.3.1 (released 2026-10-12, the same release as the
+      react-slot 1.5.0 already pinned). (3) Runs uses Tabs with one panel for the selected kind. Adjudication asks
+      for a reason in a Dialog; focus returns to the button that asked. (4) A reviewer's name and note are shown in
+      the samples table, not in a title attribute. (5) Buttons, links, checkboxes, inputs and tables stay native.
+    consequences: >-
+      The tabs answer arrow keys, Home and End and name their panel; the dialog traps focus, closes on Escape and
+      makes the page behind inert. The built script grows from 336 kB to 390 kB (104 to 122 kB gzipped). The
+      adjudication end-to-end test now fills the dialog where it accepted a browser prompt, so it was edited; the
+      other existing tests are unchanged apart from added assertions. The reason stays optional, as with the prompt.
+      Once a flag or reject is saved, focus returns to the button that asked; after a reject the row has left the table, so focus goes to the content area. Not
+      done: a tooltip primitive (the note is shown in the page instead), and Radix checkboxes (the native one is
+      already accessible).
+    reason_recorded: true
+    alternatives_considered:
+      - React Aria Components (Apache-2.0) - not chosen; as strong on accessibility, but it would sit beside the Radix slot and the shadcn/ui conventions already in the tree, which is two systems where the request was for coherence.
+      - A full component library with its own styling (Mantine, MUI, Chakra; all MIT) - not chosen; each brings a theme system that replaces Tailwind and the five components already written.
+      - The single `radix-ui` package - not chosen; it installs every primitive, where the tree pins the two it uses.
+      - Fix the hand-written tabs and write a modal by hand - not chosen; the tab pattern and a correct focus trap are exactly the code the owner asked not to build.
+      - The native dialog element - not chosen as the base; it would work for this one case, but the tabs need a library regardless and one source for both is simpler to keep.

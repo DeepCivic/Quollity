@@ -79,7 +79,7 @@ MLFLOW_TRACKING_URI=sqlite:////tmp/mlops-demo/mlflow.db uv run mlops surface --e
 | Command | Proves |
 | :--- | :--- |
 | `uv run pytest tests/test_surface.py tests/test_annotate.py` | Every endpoint over a seeded record: shapes, the two writes, 404/400/409/422, path traversal refused, public bind refused |
-| `cd web && npm run e2e` | The built pages in Chromium against the real server over a seeded record: each page, compare, annotate, the adjudicate-finalise-reopen cycle, phone-width overflow |
+| `cd web && npm run e2e` | The built pages in Chromium against the real server over a seeded record: each page, compare, annotate, the adjudicate-finalise-reopen cycle, phone-width overflow, and the keyboard check below |
 
 `npm run e2e` needs `uv sync --extra eval` and a Chromium for the pinned
 `@playwright/test` (`npx playwright install chromium`). Both suites use the synthetic
@@ -88,6 +88,25 @@ record; neither proves the pages against a real training or evaluation run.
 npm dependencies are pinned exactly in `web/package.json` (each the newest release at
 least two weeks old on 2026-11-13) and locked in `web/package-lock.json`. Components under
 `web/src/components/ui` are shadcn/ui-style source kept in the tree, not a package.
+
+A control with behaviour of its own (keyboard handling, focus management, ARIA wiring) is a
+Radix Primitive (MIT) wrapped in a file under `web/src/components/ui`, not written by hand
+(decision 45). Today those are the kind tabs on Runs and the reason dialog on Adjudication.
+A control the browser already provides (button, link, checkbox, text input, table) stays native.
+
+## Accessibility
+
+The target is WCAG 2.2 level AA (decision 44). One thing is checked on every `npm run e2e`,
+in `web/e2e/a11y.spec.ts`: a keyboard pass over the shell. The first Tab stop is "Skip to
+content", a page change moves focus to the new content, and each page sets its own title.
+
+Nothing checks colour contrast or ARIA structure automatically. The usual tool, axe-core, is
+MPL-2.0, and the owner keeps only permissively licensed tools (2026-11-16). It was run once
+while the target was set: it found the light-scheme status badges under 4.5:1, which were
+darkened until it passed, and was then removed. A later colour change is not re-measured.
+
+Nobody has used these pages with a screen reader, and reading order, wording and the
+keyboard path through each page's own controls have not been reviewed by a person.
 
 ## Plan: what the surface does not do yet (proposed 2026-11-15, not accepted)
 

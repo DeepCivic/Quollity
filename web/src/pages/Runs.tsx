@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Kind, type RunSummary } from "@/lib/api";
 import { useLoad } from "@/lib/hooks";
 import { num, shortId, when } from "@/lib/utils";
@@ -15,7 +16,9 @@ function Headline({ run }: { run: RunSummary }) {
   const entries = Object.entries(run.metrics);
   if (!entries.length) return <span className="text-muted-foreground">none recorded</span>;
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+    // Metric keys are long unbroken identifiers. They may break anywhere, so this column
+    // gives way before the table has to scroll sideways.
+    <span className="flex min-w-40 flex-wrap gap-x-3 gap-y-0.5 text-xs wrap-anywhere">
       {entries.map(([k, v]) => (
         <span key={k}>
           <span className="text-muted-foreground">{k.replace(/^(eval|perf|resource|gguf)\./, "")}</span> <span className="tabular-nums">{num(v)}</span>
@@ -29,63 +32,70 @@ export function Runs() {
   const [kind, setKind] = useState<Kind | "all">("all");
   const runs = useLoad(() => api.runs(), []);
   return (
-    <>
+    <Tabs value={kind} onValueChange={(v) => setKind(v as Kind | "all")}>
       <PageHeader title="Runs" sub="Every MLflow run in the record, newest first. The kind is read from what the command left on the run." />
-      <div role="tablist" aria-label="Kind of run" className="mb-3 flex flex-wrap gap-1">
+      <TabsList aria-label="Kind of run" className="mb-3">
         {KINDS.map((k) => (
-          <Button key={k} role="tab" aria-selected={kind === k} size="sm" variant={kind === k ? "default" : "outline"} onClick={() => setKind(k)}>
+          <TabsTrigger key={k} value={k}>
             {k}
-            {runs.data && <span className="opacity-70">{k === "all" ? runs.data.length : runs.data.filter((r) => r.kind === k).length}</span>}
-          </Button>
+            {runs.data && <span className="opacity-80">{k === "all" ? runs.data.length : runs.data.filter((r) => r.kind === k).length}</span>}
+          </TabsTrigger>
         ))}
-      </div>
-      <Gate state={runs} empty={(d) => !d.length && "No runs in this record yet. `mlops train` or `mlops eval` writes the first one."}>
-        {(all) => {
-          const rows = all.filter((r) => kind === "all" || r.kind === kind);
-          if (!rows.length) return <p className="p-3 text-sm text-muted-foreground">No {kind} runs.</p>;
-          return (
-            <Card>
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Run</TH>
-                    <TH>Kind</TH>
-                    <TH>Experiment</TH>
-                    <TH>Started (UTC)</TH>
-                    <TH>Status</TH>
-                    <TH>Model</TH>
-                    <TH>Energy</TH>
-                    <TH>Headline</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((r) => (
-                    <TR key={r.run_id}>
-                      <TD>
-                        <RunLink id={r.run_id}>{r.name}</RunLink>
-                      </TD>
-                      <TD>
-                        <KindBadge kind={r.kind} />
-                      </TD>
-                      <TD>{r.experiment}</TD>
-                      <TD className="whitespace-nowrap tabular-nums">{when(r.start_time)}</TD>
-                      <TD>{r.status === "FINISHED" ? "finished" : <Badge tone={r.status === "FAILED" ? "bad" : "warn"}>{r.status.toLowerCase()}</Badge>}</TD>
-                      <TD>{r.model_id ? <Mono>{shortId(r.model_id)}</Mono> : ""}</TD>
-                      <TD>
-                        <EnergyBadge run={r} />
-                      </TD>
-                      <TD>
-                        <Headline run={r} />
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </Card>
-          );
-        }}
-      </Gate>
-    </>
+      </TabsList>
+      {/* One panel, for the selected kind: the table is a filter of one list, not six lists. */}
+      <TabsContent value={kind}>
+        <Gate state={runs} empty={(d) => !d.length && "No runs in this record yet. `mlops train` or `mlops eval` writes the first one."}>
+          {(all) => {
+            const rows = all.filter((r) => kind === "all" || r.kind === kind);
+            if (!rows.length) return <p className="p-3 text-sm text-muted-foreground">No {kind} runs.</p>;
+            return <RunsTable rows={rows} />;
+          }}
+        </Gate>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function RunsTable({ rows }: { rows: RunSummary[] }) {
+  return (
+    <Card>
+      <Table>
+        <THead>
+          <TR>
+            <TH>Run</TH>
+            <TH>Kind</TH>
+            <TH>Experiment</TH>
+            <TH>Started (UTC)</TH>
+            <TH>Status</TH>
+            <TH>Model</TH>
+            <TH>Energy</TH>
+            <TH>Headline</TH>
+          </TR>
+        </THead>
+        <TBody>
+          {rows.map((r) => (
+            <TR key={r.run_id}>
+              <TD>
+                <RunLink id={r.run_id}>{r.name}</RunLink>
+              </TD>
+              <TD>
+                <KindBadge kind={r.kind} />
+              </TD>
+              <TD>{r.experiment}</TD>
+              <TD className="whitespace-nowrap tabular-nums">{when(r.start_time)}</TD>
+              <TD>{r.status === "FINISHED" ? "finished" : <Badge tone={r.status === "FAILED" ? "bad" : "warn"}>{r.status.toLowerCase()}</Badge>}</TD>
+              <TD>{r.model_id ? <Mono className="break-normal whitespace-nowrap">{shortId(r.model_id)}</Mono> : ""}</TD>
+              <TD>
+                <EnergyBadge run={r} />
+              </TD>
+              <TD>
+                <Headline run={r} />
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </Card>
   );
 }
 
@@ -127,7 +137,7 @@ export function RunDetailPage() {
     <Gate state={run}>
       {(r) => (
         <>
-          <PageHeader title={r.name} sub={<Mono>{r.run_id}</Mono>}>
+          <PageHeader title={r.name} crumbs={[{ to: "/", label: "Runs" }]} sub={<Mono>{r.run_id}</Mono>}>
             {r.kind === "evaluation" && (
               <Button asChild variant="outline">
                 <Link to={`/evaluation/${r.run_id}`}>Open evaluation</Link>

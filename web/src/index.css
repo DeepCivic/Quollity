@@ -11,10 +11,13 @@
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --accent: oklch(0.95 0 0);
-  --good: oklch(0.55 0.14 150);
-  --warn: oklch(0.6 0.14 75);
-  --bad: oklch(0.55 0.2 27);
-  --info: oklch(0.52 0.14 250);
+  /* Status hues are used as 12px text on their own 10% tint, so each is dark enough for
+     4.5:1 there (WCAG 1.4.3). No test measures this (decision 44): re-measure by hand
+     when changing one. */
+  --good: oklch(0.44 0.12 150);
+  --warn: oklch(0.46 0.1 70);
+  --bad: oklch(0.5 0.19 27);
+  --info: oklch(0.46 0.14 250);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -53,4 +56,15 @@ body {
   color: var(--foreground);
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
+}
+
+/* One focus ring for everything that takes keyboard focus, links included (WCAG 2.4.7). */
+:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+/* Focus is moved here on navigation so a screen reader starts at the new page; it is not
+   a control, so it shows no ring. */
+main:focus {
+  outline: none;
 }
