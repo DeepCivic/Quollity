@@ -189,30 +189,13 @@ def _norm(text: str) -> str:
     return " ".join(text.lower().split())
 
 
-def _registered_tools(keys: list[str]) -> dict[str, dict[str, dict[str, Any]]] | None:
-    """{server key: {tool name: input_schema}} from MLflow's registry; None if unreachable."""
-    try:
-        from mlflow.genai import mcp_servers as reg
+def check(set_path: str | Path, registry: bool = True, pack: str | None = None) -> list[Finding]:
+    """Structural and consistency checks on a case set. Errors should block evaluation.
 
-        from mlops import tracking
-        from mlops.eval import tools
+    The pack (argument, else meta.yaml `pack`, else the default) adds the checks only it can make: for
+    mcp-tool-use, server keys and the tool names the registry advertises (decision 40)."""
+    from mlops import roles
 
-        tracking.configure()
-        out: dict[str, dict[str, dict[str, Any]]] = {}
-        for key in keys:
-            spec = tools.load_spec(key)
-            version = reg.get_mcp_server_version(spec.name, spec.version)
-            out[key] = {}
-            for t in version.tools or []:
-                d = t.to_dict() if hasattr(t, "to_dict") else dict(t)
-                out[key][d["name"]] = d.get("input_schema") or {}
-        return out
-    except Exception:  # noqa: BLE001 - the registry is optional for this check
-        return None
-
-
-def check(set_path: str | Path, registry: bool = True) -> list[Finding]:
-    """Structural and consistency checks on a case set. Errors should block evaluation."""
     findings: list[Finding] = []
     try:
         cases = C.load_cases(set_path)
@@ -221,13 +204,14 @@ def check(set_path: str | Path, registry: bool = True) -> list[Finding]:
     if not cases:
         return [Finding("error", "empty", f"{set_path}: no cases")]
 
-    from mlops.eval import tools as T
-
-    known_servers = set(T.all_keys())
+    try:
+        hooks = roles.pack(pack or (C.read_meta(set_path) or {}).get("pack") or roles.DEFAULT_PACK).hooks()
+    except KeyError as e:
+        # A set that names a pack nobody lists is a fault in the set, reported like any other, not a traceback.
+        return [Finding("error", "unknown_pack", str(e.args[0]))]
     seen_inputs: dict[str, str] = {}
     dims: dict[str, int] = {}
     n_abstain = 0
-    used_servers: set[str] = set()
     for c in cases:
         dims[c.dimension] = dims.get(c.dimension, 0) + 1
         key = _norm(c.input)
@@ -252,10 +236,7 @@ def check(set_path: str | Path, registry: bool = True) -> list[Finding]:
                 re.compile(e.answer)
             except re.error as err:
                 findings.append(Finding("error", "bad_regex", f"answer is not a valid regex: {err}", c.id))
-        for s in c.servers:
-            used_servers.add(s)
-            if s not in known_servers:
-                findings.append(Finding("error", "unknown_server", f"server {s!r} has no spec in tools/mcp/", c.id))
+        findings.extend(hooks.check_case(c))
         overlap = set(e.tools) & set(e.forbidden_tools)
         if overlap:
             findings.append(Finding("error", "contradiction", f"tools both expected and forbidden: {sorted(overlap)}", c.id))
@@ -269,25 +250,7 @@ def check(set_path: str | Path, registry: bool = True) -> list[Finding]:
         if c.servers and not e.abstain and not (e.tools or e.arguments):
             findings.append(Finding("info", "no_tool_expectation", "names servers but expects no tool call", c.id))
 
-    reg = _registered_tools(sorted(used_servers)) if registry and used_servers else None
-    if registry and used_servers and reg is None:
-        findings.append(Finding("warn", "registry", "could not read the MLflow MCP registry; tool names not checked"))
-    if reg:
-        for c in cases:
-            available: dict[str, dict[str, Any]] = {}
-            for s in c.servers:
-                available.update(reg.get(s, {}))
-            if not c.servers:
-                continue
-            e = c.expected
-            for t in [*e.tools, *e.forbidden_tools, *(e.allowed_tools or []), *e.arguments]:
-                if t not in available:
-                    findings.append(Finding("error", "unknown_tool", f"tool {t!r} is not advertised by {c.servers}", c.id))
-            for t, args in e.arguments.items():
-                props = (available.get(t) or {}).get("properties") or {}
-                for a in args:
-                    if props and a not in props:
-                        findings.append(Finding("error", "unknown_argument", f"{t} has no argument {a!r} (has {sorted(props)})", c.id))
+    findings.extend(hooks.check_set(cases, registry))
 
     findings.append(Finding("info", "coverage", "dimensions: " + ", ".join(f"{k}={v}" for k, v in sorted(dims.items()))))
     findings.append(Finding("info", "coverage", f"abstention cases: {n_abstain}/{len(cases)}"))
@@ -349,7 +312,7 @@ def format_findings(findings: list[Finding]) -> str:
 
 def _cmd_check(a: argparse.Namespace) -> int:
     p = Path(a.set)
-    findings = check_sft(p) if p.is_file() and p.suffix == ".jsonl" and p.name != C.CASES_FILE else check(p, registry=not a.no_registry)
+    findings = check_sft(p) if p.is_file() and p.suffix == ".jsonl" and p.name != C.CASES_FILE else check(p, registry=not a.no_registry, pack=a.pack)
     print(format_findings(findings))
     return 1 if any(f.level == "error" for f in findings) else 0
 
@@ -398,6 +361,7 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     q = sub.add_parser("check", help="quality checks; exit 1 on errors. A train.jsonl gets the SFT checks")
     q.add_argument("set")
     q.add_argument("--no-registry", action="store_true", help="skip tool-name checks against MLflow's MCP registry")
+    q.add_argument("--pack", default=None, help="task pack whose checks apply; default is meta.yaml `pack`, else mcp-tool-use")
     q.set_defaults(func=_cmd_check)
 
     q = sub.add_parser("status", help="verdict counts and pending ids as JSON")

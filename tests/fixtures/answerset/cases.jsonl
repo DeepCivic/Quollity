@@ -1,0 +1,3 @@
+{"id": "capital-001", "input": "What is the capital of Australia? Answer with the city only.", "dimension": "recall", "expected": {"answer": "Canberra"}}
+{"id": "sum-001", "input": "What is 17 + 25? Answer with the number only.", "dimension": "arithmetic", "expected": {"answer": "42"}}
+{"id": "colour-001", "input": "What colour do you get by mixing blue and yellow? One word.", "dimension": "recall", "expected": {"answer": "green"}}

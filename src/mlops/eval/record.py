@@ -18,10 +18,10 @@ from inspect_ai.log import EvalLog, EvalSample
 from inspect_ai.model import ChatMessageAssistant
 from inspect_ai.scorer import CORRECT, NOANSWER
 
-from mlops import provenance, tracking
+from mlops import provenance, roles, tracking
 from mlops.data import DatasetRevision, UntrackedFile
 from mlops.eval import cases as C
-from mlops.eval import scorers
+from mlops.eval import contract_v2
 from mlops.eval.contract import (
     ARTIFACT_PATH,
     Aggregate,
@@ -175,15 +175,14 @@ def build(
     tools: list[ToolEnvironment],
     mlflow_model_id: str | None = None,
     resource: dict[str, Any] | None = None,
+    pack: str = roles.DEFAULT_PACK,
 ) -> EvalResult:
     aggregates = []
     if log.results:
         for es in log.results.scores:
             for mname, m in es.metrics.items():
                 aggregates.append(Aggregate(scorer=es.name, metric=mname, value=float(m.value), n=log.results.completed_samples))
-    scorer_ids = [
-        ScorerIdentity(name=n, version=v, dimension=scorers.DIMENSIONS[n]) for n, v in scorers.VERSIONS.items()
-    ]
+    scorer_ids: list[ScorerIdentity] = roles.pack(pack).hooks().scorer_identities()
     return EvalResult(
         model=model_identity(log, mlflow_model_id),
         dataset=dataset_identity(dataset_path, identity, cases),
@@ -209,15 +208,31 @@ def find_run(eval_id: str) -> str | None:
     return runs[0].info.run_id if runs else None
 
 
-def attach(result: EvalResult, experiment: str) -> str:
+ADAPTER = "inspect-ai"
+TAG_PACK = "mlops.pack"
+TAG_ADAPTER = "mlops.adapter.evaluate"
+
+
+def to_v2(result: EvalResult, pack: str = roles.DEFAULT_PACK) -> contract_v2.EvalResult:
+    """The version 2 record for the same run, with the pack's facet if it has one (decision 41)."""
+    chosen = roles.pack(pack)
+    make_facet = getattr(chosen.hooks(), "facet", None)
+    return contract_v2.from_v1(result, pack=chosen, adapter=roles.adapter(ADAPTER), facet=make_facet(result) if make_facet else None)
+
+
+def attach(result: EvalResult, experiment: str, pack: str = roles.DEFAULT_PACK) -> str:
     """Write the contract onto the run for this eval (creating one if needed); return run id."""
     tracking.configure()
+    # Derived before anything is written: a pack whose facet cannot be built must not leave a run that
+    # carries version 1 and no version 2.
+    result_v2 = to_v2(result, pack)
     run_id = find_run(result.framework.eval_id) if result.framework.eval_id else None
     if run_id is None:
         mlflow.set_experiment(experiment)
     with mlflow.start_run(run_id=run_id, run_name=None if run_id else f"eval-{result.dataset.name}") as run:
         provenance.log_execution_conditions()
         mlflow.log_dict(result.model_dump(mode="json"), ARTIFACT_PATH)
+        mlflow.log_dict(result_v2.model_dump(mode="json"), contract_v2.ARTIFACT_PATH)
         rows = [
             {"sample_id": s.sample_id, "epoch": s.epoch, "failure": s.failure.value, "tool_calls": s.tool_calls,
              "tokens_total": s.tokens.get("total", 0), "duration_seconds": s.duration_seconds, **{f"score.{k}": v for k, v in s.scores.items()}}
@@ -234,6 +249,9 @@ def attach(result: EvalResult, experiment: str) -> str:
                              "mlops.energy_instrument": str(res.get("energy_instrument") or "none")})
         tags = {
             "mlops.schema_version": str(result.schema_version),
+            # Which rules produced this record. The v1 contract has no field for them (decision 7: no edits).
+            TAG_PACK: roles.pack(pack).ref,
+            TAG_ADAPTER: roles.adapter(ADAPTER).ref,
             "mlops.dataset.path": result.dataset.path,
             "mlops.dataset.hash": result.dataset.hash,
             "mlops.dataset.tracking": result.dataset.tracking,

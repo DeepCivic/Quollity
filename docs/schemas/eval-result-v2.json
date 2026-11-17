@@ -1,0 +1,505 @@
+{
+  "$defs": {
+    "AdapterIdentity": {
+      "properties": {
+        "engine": {
+          "description": "Distribution name of the engine the adapter drives",
+          "title": "Engine",
+          "type": "string"
+        },
+        "engine_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine Version"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "engine"
+      ],
+      "title": "AdapterIdentity",
+      "type": "object"
+    },
+    "Aggregate": {
+      "properties": {
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "scorer": {
+          "title": "Scorer",
+          "type": "string"
+        },
+        "stderr": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stderr"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scorer",
+        "metric",
+        "value",
+        "n"
+      ],
+      "title": "Aggregate",
+      "type": "object"
+    },
+    "DatasetIdentity": {
+      "properties": {
+        "adjudicated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None when the set has no meta.yaml",
+          "title": "Adjudicated"
+        },
+        "hash": {
+          "description": "DVC hash, or sha256:<digest> with tracking=none",
+          "title": "Hash",
+          "type": "string"
+        },
+        "meta": {
+          "additionalProperties": true,
+          "description": "Contents of meta.yaml, if any",
+          "title": "Meta",
+          "type": "object"
+        },
+        "n_cases": {
+          "title": "N Cases",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "tracking": {
+          "enum": [
+            "dvc",
+            "none"
+          ],
+          "title": "Tracking",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path",
+        "hash",
+        "tracking",
+        "n_cases"
+      ],
+      "title": "DatasetIdentity",
+      "type": "object"
+    },
+    "Facet": {
+      "description": "One pack's part of the record. `data` is the pack's; the core does not look inside.",
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "version": {
+          "description": "The pack's version of this facet's shape",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "Facet",
+      "type": "object"
+    },
+    "FrameworkIdentity": {
+      "properties": {
+        "eval_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eval Id"
+        },
+        "log_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Log File"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "FrameworkIdentity",
+      "type": "object"
+    },
+    "ModelIdentity": {
+      "properties": {
+        "generate_config": {
+          "additionalProperties": true,
+          "title": "Generate Config",
+          "type": "object"
+        },
+        "hf_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hf Id"
+        },
+        "hf_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hf Revision"
+        },
+        "lineage_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "base",
+                "finetuned",
+                "quantised"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lineage Kind"
+        },
+        "mlflow_model_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LoggedModel id when registered",
+          "title": "Mlflow Model Id"
+        },
+        "model": {
+          "description": "Framework model string, e.g. hf/HuggingFaceTB/SmolLM2-135M-Instruct",
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
+    "PackIdentity": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "PackIdentity",
+      "type": "object"
+    },
+    "SampleResult": {
+      "properties": {
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Seconds"
+        },
+        "epoch": {
+          "default": 1,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explanation"
+        },
+        "facets": {
+          "additionalProperties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "description": "Facet name to this sample's part of it",
+          "title": "Facets",
+          "type": "object"
+        },
+        "outcome": {
+          "enum": [
+            "pass",
+            "fail",
+            "error",
+            "limit"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "sample_id": {
+          "title": "Sample Id",
+          "type": "string"
+        },
+        "scores": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "description": "Scorer name to value",
+          "title": "Scores",
+          "type": "object"
+        },
+        "tokens": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Tokens",
+          "type": "object"
+        },
+        "trace_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "MLflow trace id or log location",
+          "title": "Trace Ref"
+        }
+      },
+      "required": [
+        "sample_id",
+        "scores",
+        "outcome"
+      ],
+      "title": "SampleResult",
+      "type": "object"
+    },
+    "ScorerIdentity": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "ScorerIdentity",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "adapter": {
+      "$ref": "#/$defs/AdapterIdentity"
+    },
+    "aggregates": {
+      "items": {
+        "$ref": "#/$defs/Aggregate"
+      },
+      "title": "Aggregates",
+      "type": "array"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset": {
+      "$ref": "#/$defs/DatasetIdentity"
+    },
+    "execution": {
+      "additionalProperties": true,
+      "description": "Execution conditions (provenance.capture)",
+      "title": "Execution",
+      "type": "object"
+    },
+    "facets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Facet"
+      },
+      "description": "Facet name to the pack's run-level part",
+      "title": "Facets",
+      "type": "object"
+    },
+    "framework": {
+      "$ref": "#/$defs/FrameworkIdentity"
+    },
+    "model": {
+      "$ref": "#/$defs/ModelIdentity"
+    },
+    "pack": {
+      "$ref": "#/$defs/PackIdentity"
+    },
+    "samples": {
+      "items": {
+        "$ref": "#/$defs/SampleResult"
+      },
+      "title": "Samples",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 2,
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "scorers": {
+      "items": {
+        "$ref": "#/$defs/ScorerIdentity"
+      },
+      "title": "Scorers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "created_at",
+    "pack",
+    "adapter",
+    "model",
+    "dataset",
+    "framework",
+    "scorers",
+    "samples",
+    "aggregates"
+  ],
+  "title": "EvalResult",
+  "type": "object"
+}
