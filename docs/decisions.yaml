@@ -1551,3 +1551,45 @@ decisions:
     alternatives_considered:
       - Tighten - keep the exact check and tell the model in the system prompt to pass bare digits - not chosen by the owner; a copied number gets the right record, so failing it measures the scorer, not the model.
       - Normalise every argument in the scorer - not chosen; a name or a state is not "any format", and the case says which arguments may be loosened.
+  - id: 48
+    title: The assemble system prompt is a pool written by the request generators; two prompts are held out for evaluation
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      build.SYSTEM_PROMPT, shared with the eval task, was a generic text that stated neither the task nor the answer
+      format, so an untuned model could not produce the format. Asked on 2026-11-18, the owner wanted a coarse set of
+      prompts rather than one, because a deployed agent is configured in its operator's own words and the details a
+      caller holds vary. The owner chose a pool written by the generators, with prompts held out for evaluation. The
+      answer format itself is still open (decision 35); the pool states today's three labelled parts.
+    decision: >-
+      (1) `mlops dataset prompts` (src/mlops/dataset/sysprompts.py) has the decision 35 generators write 8 slots from
+      one brief: 3 styles (role statement, numbered rules, terse) and 2 levels of detail about the caller's input
+      (names the kinds, or "whatever partial details"). Slots p1-p6 are for training and e1-e2 for evaluation only.
+      Each generator writes for both splits, so a held-out prompt is new wording, not a new generator. (2) The brief
+      holds no entity, name or identifier. (3) A program check refuses a prompt that echoes the brief, lacks one of the
+      three labels exactly, does not say "ABN" and "potential match", holds an identifier-length number, markup or a
+      placeholder, names a tool the servers lack, asks for "three lines", or passes 1,400 characters. A refusal is asked
+      again once per run. Stored prompts are re-judged by the check as it stands, so a prompt accepted under an earlier
+      check is asked for again. (4) Each row records `brief_version` (4 now) instead of a prompt hash, because the
+      secret scan reads a hex digest in a committed file as a key; a test pins the brief's CRC-32 beside the version,
+      so the brief cannot change without it. Budgets and the cost log are shared with `dataset requests`. The pool, its refusals
+      and its costs are in git under data/prompts/, because they hold no personal data and the owner reads them.
+    consequences: >-
+      Four runs on 2026-11-18, 48 calls, $0.0069 Groq and $0.0747 Anthropic (totals with requests are about $0.04 of $10
+      and $0.56 of $5). The first run (kept as assemble-v1-system-pilot.jsonl) and the next two showed: prompts over
+      the length (the brief had not given it), Sonnet's bracketed line descriptions refused as placeholders (now
+      allowed), list names required although the brief did not ask for them (no longer required), the generators turning
+      the length limit into an instruction to the agent (now refused), and a brief that said "three lines", against
+      training answers whose Screening part has a line per list. Read by the agent, two accepted prompts also told the
+      model to look a person up on the ABR, against the training data, and one used markdown labels. The brief was
+      rewritten on each point and all 8 slots were regenerated from it. Slot p2 (gpt-oss-120b, rules) was refused on
+      every attempt under the final brief (markdown, no "potential match") and is empty, so training draws from 5
+      prompts. The prompts run 172-271 tokens against the old prompt's 77. Faults the check cannot see remain for the
+      owner's reading: p1 and p4 put "none found." under Screening, and p4's opening sentence is garbled. No model has
+      been trained or scored under any of them.
+    reason_recorded: true
+    alternatives_considered:
+      - One task-specific prompt in both places - offered first and not chosen; the owner wants the model robust to how an operator words it.
+      - The same pool for training and evaluation - not chosen; it cannot show whether the model copes with a configuration it was not trained on.
+      - Every eval prompt on every case - not chosen; it multiplies evaluation time by the number of eval prompts.
+      - Prompts written by the agent - offered and not chosen by the owner.

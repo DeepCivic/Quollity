@@ -1,4 +1,4 @@
-"""`mlops dataset derive | requests | split | audit`: register snapshot -> frames -> cases and training conversations.
+"""`mlops dataset derive | requests | prompts | split | audit`: register snapshot -> frames -> cases and training conversations.
 
     mlops dataset derive --snapshot SNAP --sample SAMPLE.parquet --out data/datasets/NAME   # frames.jsonl, calls.jsonl
     mlops register verify --calls data/datasets/NAME/calls.jsonl --intake INTAKE            # pin real tool answers
@@ -18,6 +18,7 @@ from mlops.dataset import audit as A
 from mlops.dataset import build as B
 from mlops.dataset import frames as F
 from mlops.dataset import requests as R
+from mlops.dataset import sysprompts as P
 from mlops.dataset import split as S
 from mlops.register import calls as C
 
@@ -92,6 +93,22 @@ def _requests(a: argparse.Namespace) -> int:
     return 0
 
 
+def _prompts(a: argparse.Namespace) -> int:
+    if a.check_models:
+        return _check_models(a.keys)
+    R.load_keys(a.keys)
+    budgets = {"groq": a.groq_budget, "anthropic": a.anthropic_budget}
+    try:
+        s = P.generate(Path(a.path), a.tools_dir, budgets, [Path(c) for c in a.spent_in], a.max_tokens, dry_run=a.dry_run)
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(s, indent=1))
+    if not a.dry_run:
+        print(f"next: read every prompt in {a.path}, then `mlops dataset split --prompts {a.path}`")
+    return 0
+
+
 def _check_models(keys: str) -> int:
     """Print whether each generator's model id is in its provider's list. Free calls; prints no key."""
     R.load_keys(keys)
@@ -154,6 +171,19 @@ def register_cli(subparsers: argparse._SubParsersAction, name: str) -> None:
     r.add_argument("--dry-run", action="store_true", help="print the worst-case cost and call nothing")
     r.add_argument("--check-models", action="store_true", help="confirm each model id against the provider's list, then stop")
     r.set_defaults(func=_requests)
+
+    q = sub.add_parser("prompts", help="have models write the pool of system prompts (decision 48); checked by program")
+    q.add_argument("--path", default="data/prompts/assemble-v1-system.jsonl", help="the pool; its cost log is written beside it")
+    q.add_argument("--tools-dir", default="tools/mcp/schemas", help="a prompt may name only tools these schemas hold")
+    q.add_argument("--spent-in", action="append", default=["data/datasets/assemble-v1/requests_cost.jsonl"],
+                   help="cost logs whose spend counts against the same budgets (repeatable)")
+    q.add_argument("--keys", default=".env")
+    q.add_argument("--groq-budget", type=float, default=10.0, help="USD for all Groq models together")
+    q.add_argument("--anthropic-budget", type=float, default=5.0)
+    q.add_argument("--max-tokens", type=int, default=1200)
+    q.add_argument("--dry-run", action="store_true", help="print the worst-case cost and call nothing")
+    q.add_argument("--check-models", action="store_true", help="confirm each model id against the provider's list, then stop")
+    q.set_defaults(func=_prompts)
 
     t = sub.add_parser("audit", help="fail if any identifier, name or near-duplicate crosses train and eval")
     t.add_argument("--out", required=True)
