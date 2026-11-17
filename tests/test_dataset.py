@@ -12,6 +12,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import yaml
 
 from mlops import cli
 from mlops.dataset import audit as A
@@ -259,8 +260,48 @@ def test_near_duplicate_names_across_splits_are_found():
 
 
 def test_the_system_prompt_is_the_one_the_evaluation_uses():
-    src = (Path(__file__).parents[1] / "src" / "mlops" / "eval" / "tasks" / "mcp_tooluse.py").read_text()
-    assert B.SYSTEM_PROMPT in src
+    from mlops.eval.tasks import mcp_tooluse as T
+
+    assert B.SYSTEM_PROMPT == T.SYSTEM_PROMPT
+
+
+def test_the_eval_shows_exactly_the_cases_prompt_and_nothing_of_reacts(tmp_path):
+    """Decision 49: react(prompt=str) appended its own assistant prompt, so the eval showed a system message no
+    training row had. Each sample now carries its system message, the case's pool prompt or the default."""
+    from inspect_ai import eval as inspect_eval
+    from inspect_ai.model import ModelOutput
+
+    from mlops.eval.tasks.mcp_tooluse import mcp_tooluse
+
+    pool = "You check entities. Registration: Screening: Disagreements and gaps:"
+    rows = [{"id": "a", "input": "Check ABN 1.", "servers": [], "dimension": "task_completion", "expected": {"answer": "x"},
+             "metadata": {"system_prompt": pool, "system_prompt_id": "e1"}},
+            {"id": "b", "input": "Check ABN 2.", "servers": [], "dimension": "task_completion", "expected": {"answer": "x"}}]
+    (tmp_path / "cases.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    log = inspect_eval(mcp_tooluse(dataset=str(tmp_path / "cases.jsonl"), servers="", allow_unadjudicated=True), model="mockllm/model",
+                       model_args={"custom_outputs": [ModelOutput.from_content("mockllm/model", "x")] * 2}, log_dir=str(tmp_path / "logs"),
+                       display="none")[0]
+    first = {s.id: s.messages[0] for s in log.samples}
+    assert first["a"].role == "system" and first["a"].text == pool
+    assert first["b"].role == "system" and first["b"].text == B.SYSTEM_PROMPT
+    assert log.eval.task_version == 3
+
+
+def test_split_with_a_pool_keeps_training_and_eval_prompts_apart(tmp_path, snap):
+    out = derive(tmp_path, snap)
+    pool = tmp_path / "pool.jsonl"
+    good = "Check entities. Look an ABN up. A potential match is for review.\nRegistration: x\nScreening: x\nDisagreements and gaps: x"
+    pool.write_text("".join(json.dumps({"id": i, "split": sp, "text": f"{good} ({i})"}) + "\n"
+                            for i, sp in [("p1", "train"), ("p3", "train"), ("e1", "eval"), ("e2", "eval")]))
+    split(out, observed(tmp_path, out), 0.5, ["--prompts", str(pool)])
+    train, cases = read(out / "train.jsonl"), read(out / "cases.jsonl")
+    assert train and cases
+    assert {r["system_prompt_id"] for r in train} <= {"p1", "p3"} and {c["metadata"]["system_prompt_id"] for c in cases} <= {"e1", "e2"}
+    assert all(r["messages"][0]["content"].endswith(f"({r['system_prompt_id']})") for r in train)
+    assert all(c["metadata"]["system_prompt"].endswith(f"({c['metadata']['system_prompt_id']})") for c in cases)
+    meta = yaml.safe_load((out / "meta.yaml").read_text())
+    assert meta["system_prompts"]["eval"] == ["e1", "e2"] and sum(meta["system_prompts"]["train_rows_by_prompt"].values()) == len(train)
+    assert meta["templates_version"] == 2
 
 
 def test_discover_can_write_the_schemas_a_conversation_shows_the_model(tmp_path, monkeypatch):

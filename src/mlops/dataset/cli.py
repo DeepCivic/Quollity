@@ -65,8 +65,14 @@ def _split(a: argparse.Namespace) -> int:
     if replaced:
         print(f"{replaced} of {len(frames)} frames use a model-written request; the rest keep their template question")
     split = S.assign(frames, a.eval_fraction, a.seed)
-    result = S.emit(frames, split, obs, a.tools_dir, a.allow_unconfirmed)
-    meta = S.write(out, frames, split, result, obs, a.tools_dir, a.eval_fraction, a.seed, a.allow_unconfirmed)
+    prompts, prompts_meta = None, None
+    if a.prompts:
+        prompts = P.load(a.prompts, a.tools_dir)
+        prompts_meta = {"path": a.prompts, "brief_version": P.BRIEF_VERSION, "train": [r["id"] for r in prompts["train"]],
+                        "eval": [r["id"] for r in prompts["eval"]]}
+        print(f"system prompts: {len(prompts['train'])} for training rows, {len(prompts['eval'])} held out for cases")
+    result = S.emit(frames, split, obs, a.tools_dir, a.allow_unconfirmed, prompts, a.seed)
+    meta = S.write(out, frames, split, result, obs, a.tools_dir, a.eval_fraction, a.seed, a.allow_unconfirmed, prompts_meta)
     print(f"{meta['frames']} frames: {meta['cases']} cases ({meta['cases_confirmed_by_tool']} confirmed by a tool run), "
           f"{meta['train_conversations']} training conversations, {len(result['held'])} held back")
     for reason, n in sorted(meta["held_back"].items(), key=lambda kv: -kv[1]):
@@ -155,6 +161,7 @@ def register_cli(subparsers: argparse._SubParsersAction, name: str) -> None:
     s.add_argument("--tools-dir", default="tools/mcp/schemas", help="discovered tool schemas shown to the model")
     s.add_argument("--eval-fraction", type=float, default=0.3)
     s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--prompts", help="a system-prompt pool from `dataset prompts` (decision 48); without it every row gets the default prompt")
     s.add_argument("--allow-unconfirmed", action="store_true",
                    help="also emit eval cases no tool run has confirmed (marked confirmed_by_tool: false). Not for a reported evaluation.")
     s.set_defaults(func=_split)

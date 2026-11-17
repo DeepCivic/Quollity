@@ -1593,3 +1593,33 @@ decisions:
       - The same pool for training and evaluation - not chosen; it cannot show whether the model copes with a configuration it was not trained on.
       - Every eval prompt on every case - not chosen; it multiplies evaluation time by the number of eval prompts.
       - Prompts written by the agent - offered and not chosen by the owner.
+  - id: 49
+    title: Each row carries its system prompt; the eval shows exactly that text, without react()'s own prompt
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      Decision 48 made the assemble system prompt a pool, with eval prompts no training row shows, so the prompt
+      becomes part of each row rather than one constant. While wiring it, the agent found that the eval had never
+      shown the training prompt: Inspect's react(prompt=str) wraps the string as AgentPrompt(instructions=...) and
+      appends its default assistant prompt (about 100 tokens: "Prioritize parallel tool calls ... Do some reasoning
+      before your actions"). The test that kept the two prompts equal only checked that the string appeared in the
+      eval task's source.
+    decision: >-
+      (1) `mlops dataset split --prompts <pool>` gives each training row a train prompt and each case an eval prompt,
+      both by a stable hash of the frame id and seed. A row records system_prompt_id; a case records system_prompt and
+      system_prompt_id in its metadata. meta.yaml records the pool path, brief version, prompt ids and the rows per
+      prompt. Without --prompts every row keeps build.SYSTEM_PROMPT, as before. (2) mcp_tooluse starts every sample
+      with a system message (the case's system_prompt, else SYSTEM_PROMPT) and calls react(prompt=None), so nothing
+      is added to it. TASK_VERSION goes to 3. (3) TEMPLATES_VERSION goes to 2, because a conversation's system turn can
+      now differ. (4) The equality test now compares the two constants directly, and a new test runs the task with
+      mockllm and checks that the first message is exactly the case's prompt, or exactly the default.
+    consequences: >-
+      Every eval run before TASK_VERSION 3 showed the model a system message no training row had, including the
+      runs and timings in decisions 36 and 37. No model had been scored, so no reported result changes. Results
+      from task versions 2 and 3 are not comparable. A set split without --prompts keeps the old training text
+      but is evaluated without react()'s addition.
+    reason_recorded: true
+    alternatives_considered:
+      - Pass AgentPrompt(instructions=prompt, assistant_prompt=None) per sample - not possible; react() takes one prompt per task, and decision 48 needs one per case.
+      - A custom solver that inserts the system message - not chosen; Inspect already uses a system message the sample carries, so no code of ours is needed.
+      - Keep react()'s addition and add it to the training rows too - not chosen; it tells the model to reason aloud and to call tools in parallel, which no training answer does.

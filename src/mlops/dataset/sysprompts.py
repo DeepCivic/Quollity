@@ -83,7 +83,8 @@ def brief_crc() -> int:
 
 
 def known_tools(schemas_dir: str | Path, servers: tuple[str, ...] = ("abr", "sanctions")) -> set[str]:
-    return {t["name"] for s in servers for t in json.loads((Path(schemas_dir) / f"{s}.json").read_text())}
+    files = [Path(schemas_dir) / f"{s}.json" for s in servers]
+    return {t["name"] for f in files if f.exists() for t in json.loads(f.read_text())}
 
 
 def check(text: str, tools: set[str]) -> str | None:

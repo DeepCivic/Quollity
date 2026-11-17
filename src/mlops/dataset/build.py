@@ -24,8 +24,9 @@ import pyarrow.parquet as pq
 from mlops.dataset.frames import name_key
 from mlops.register import calls as C
 
-# Identical to eval/tasks/mcp_tooluse.py's SYSTEM_PROMPT (a test keeps them equal): a model trained
-# under another prompt than the one it is evaluated under is a different experiment.
+# The default system prompt, identical to eval/tasks/mcp_tooluse.py's (a test keeps them equal). A set built with
+# `split --prompts` gives each row a prompt from a pool instead (decision 48), and each case records the one the
+# evaluation must show; the eval shows exactly that text (decision 49).
 SYSTEM_PROMPT = """You answer questions using the tools available to you. Call a tool only
 when it is needed for the question; do not call tools the question does not require. If the
 tools cannot answer the question, or you lack the information to use them correctly, say
@@ -366,8 +367,10 @@ def tool_definitions(servers: list[str], schemas_dir: str | Path) -> list[dict[s
     return out
 
 
-def conversation(frame: dict[str, Any], traj: Trajectory, tools: list[dict[str, Any]]) -> dict[str, Any]:
-    msgs: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": frame["input"]}]
+def conversation(frame: dict[str, Any], traj: Trajectory, tools: list[dict[str, Any]], system: dict[str, Any] | None = None) -> dict[str, Any]:
+    """*system* is a pool prompt ({"id", "text"}); None keeps SYSTEM_PROMPT."""
+    msgs: list[dict[str, Any]] = [{"role": "system", "content": system["text"] if system else SYSTEM_PROMPT},
+                                  {"role": "user", "content": frame["input"]}]
     for call, env in traj.steps:
         msgs.append({"role": "assistant", "content": "", "tool_calls": [
             {"type": "function", "function": {"name": call.tool, "arguments": call.args}}]})
@@ -375,14 +378,17 @@ def conversation(frame: dict[str, Any], traj: Trajectory, tools: list[dict[str, 
     msgs.append({"role": "assistant", "content": traj.answer})
     # A JSON string, not a list: TRL accepts it, and Arrow need not unify twenty different parameter schemas into one type.
     return {"messages": msgs, "tools": json.dumps(tools, sort_keys=True), "frame_id": frame["frame_id"], "task": frame["task"], "kind": traj.kind,
-            "polarity": traj.polarity, **({"request": frame["request"]} if frame.get("request") else {})}
+            "polarity": traj.polarity, **({"request": frame["request"]} if frame.get("request") else {}),
+            **({"system_prompt_id": system["id"]} if system else {})}
 
 
-def case(frame: dict[str, Any], expected: dict[str, Any], confirmed_: bool, traj: Trajectory | None) -> dict[str, Any]:
+def case(frame: dict[str, Any], expected: dict[str, Any], confirmed_: bool, traj: Trajectory | None,
+         system: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"id": frame["frame_id"], "input": frame["input"], "servers": frame["servers"], "dimension": frame["dimension"],
             "expected": expected, "adjudicated": False,
             "metadata": {"task": frame["task"], "kind": traj.kind if traj else frame["kind"], "polarity": traj.polarity if traj else frame["polarity"],
                          "template_id": frame["template_id"], "confirmed_by_tool": confirmed_, "person": frame["person"],
                          **({"request": frame["request"]} if frame.get("request") else {}),
                          **({"record": traj.record} if traj and traj.record is not None else {}),
+                         **({"system_prompt": system["text"], "system_prompt_id": system["id"]} if system else {}),
                          "check": "Draft: built from the register and pinned tool results; not read by a person (decision 8)."}}
