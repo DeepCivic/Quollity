@@ -1488,3 +1488,40 @@ decisions:
       - The single `radix-ui` package - not chosen; it installs every primitive, where the tree pins the two it uses.
       - Fix the hand-written tabs and write a modal by hand - not chosen; the tab pattern and a correct focus trap are exactly the code the owner asked not to build.
       - The native dialog element - not chosen as the base; it would work for this one case, but the tabs need a library regardless and one source for both is simpler to keep.
+  - id: 46
+    title: A field_accuracy scorer reads metadata.record, finds fields by value, and counts a field no tool returned as wrong
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      Decision 33 requires field-level scoring of the assemble task, and that a stated field with no tool-result
+      source count as wrong. Decision 34 put the fields a correct answer states in each case's metadata.record; no
+      scorer read it. The answer format is not chosen (decision 35), and no case has been read by a person, so any
+      score from this scorer is provisional.
+    decision: >-
+      (1) `field_accuracy` (version 1) in mlops.eval.scorers, the mcp-tool-use pack's scorers, reported under the
+      task_completion dimension because contract version 1's ten dimensions have none for fields. (2) The fields
+      come from metadata.record: ABN, name, status, status date, entity type, ACN, GST, state and postcode for a
+      registered entity; not found or not valid otherwise; each candidate ABN of an ambiguous search; the overall
+      screening result and each listed match's record id. (3) Each field is found in the answer by value (digits
+      with spaces removed, names case- and punctuation-folded, status and GST from the clauses that mention them),
+      not by label. (4) A field is correct only when it is stated, matches and appears in a tool result of the same
+      run. Stated but not returned is `unsourced`, and wrong. An ABN- or ACN-length number in the answer that
+      neither a tool nor the caller supplied counts as one more wrong field. (5) A sample is CORRECT only when
+      every field is; the `field_rate` metric pools correct fields over all judged fields. A wrong or unsourced
+      field is failure class misread_result, and missing fields alone are incomplete. (6) The pack goes to version 2.
+    consequences: >-
+      Run over the 658 assemble-v1 frames with their pinned results standing in for the run's tool messages, all
+      638 gold answers with a record score CORRECT, and the 20 without one are not applicable. With the ABN in
+      each answer replaced by a valid-looking one no tool returned, all 376 answers that state an ABN score
+      INCORRECT. Two over-matches found while testing were fixed before this record: the disclaimer "no match does
+      not clear a subject" let an answer claiming a potential match pass a no-match case, and "screening reports
+      potential matches only" read as a claimed hit. Contract version 1 and 2 records with the new scorer validate;
+      neither schema changed. Not measured: how the scorer judges a real model's answers, because no model has been
+      scored. The checks are phrase-based, so an unusual wording of "not registered for GST" or of a status could
+      be misjudged; the per-field verdicts are in each score's metadata for a reviewer to read.
+    reason_recorded: true
+    alternatives_considered:
+      - Parse the three labelled lines - not chosen; a baseline that does not use the format would score zero on every field, which measures the format and not the fields, and the format may still change.
+      - Score against metadata.record alone - not chosen; decision 33 asks for a tool-result source, and the record is the pinned result of the gold run, not of the run being scored.
+      - A fraction as the sample's value - not chosen; the record's rate metric and failure classes read CORRECT or INCORRECT, and field_rate gives the fraction.
+      - A new contract dimension for fields - not chosen; it is a version 1 schema change (decision 7), for one label.

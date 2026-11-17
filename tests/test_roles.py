@@ -10,7 +10,7 @@ from mlops import roles
 
 
 def test_every_listed_pack_and_adapter_loads_under_its_listed_name():
-    assert [p.ref for p in roles.packs()] == ["mcp-tool-use@1"]
+    assert [p.ref for p in roles.packs()] == ["mcp-tool-use@2"]
     assert [a.ref for a in roles.adapters()] == ["inspect-ai@1"]
     assert roles.pack().name == roles.DEFAULT_PACK
 
@@ -51,5 +51,5 @@ def test_versions_lists_identities_without_loading_an_engine():
     )
     out = json.loads(subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True).stdout)
     assert out["loaded"] == []
-    assert out["ids"]["packs"] == {"mcp-tool-use": {"version": "1"}}
+    assert out["ids"]["packs"] == {"mcp-tool-use": {"version": "2"}}
     assert out["ids"]["adapters"]["inspect-ai"]["kind"] == "evaluate"
