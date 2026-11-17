@@ -1,0 +1,5 @@
+# Fixture for the test-only exact-answer pack. Not an evaluation set.
+schema_version: 1
+adjudicated: false
+pack: exact-answer
+generator: {model: none, prompt_sha256: none, date: "2026-11-16"}

@@ -42,6 +42,7 @@ uv run mlops serve --model-id <quantised id>                 # then, in another 
 uv run mlops perf --port 8080                                # GenAI-Perf + energy
 uv run mlops annotate add <eval run> <sample> --judgement scorer_wrong --reviewer <you>
 uv run mlops report <eval run> --baseline <eval run> --attach # evidence as Markdown
+uv run mlops bundle export <eval run> --out bundles/<name>   # evidence as checksummed files
 uv run mlops surface                                         # the pages, http://127.0.0.1:8600
 ```
 
@@ -54,8 +55,11 @@ uv run mlops surface                                         # the pages, http:/
 | `docs/adjudication.md` | verdicts on a case set, quality checks, annotation after an evaluation |
 | `docs/quantisation.md` | GGUF quantisation, the llama.cpp pin, serving |
 | `docs/performance.md` | GenAI-Perf, energy instruments, what each number is |
+| `docs/bundle.md` | exporting a run's evidence as files, verifying a bundle, what it leaves out |
 | `docs/surface.md` | the BFF and pages, what they write, how to test them |
+| `docs/boundary.md` | core, adapters, packs and surface; which module is which; the import rule |
 | `docs/schemas/eval-result-v1.json` | the evaluation result contract |
+| `docs/schemas/eval-result-v2.json` | version 2 of it: a pack-neutral core plus facets, written beside v1 |
 
 ## Where this is going
 

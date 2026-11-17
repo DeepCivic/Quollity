@@ -20,7 +20,11 @@ Any Inspect model string works: `hf/<id>` for a local Hugging Face model, `hf/lo
 `openai/...`) with its key in the environment. `--mlflow-model-id <LoggedModel id>` ties
 the run to a registered model so lineage is in the record.
 
-Equivalent direct invocation, without the contract step:
+The task, its tool environments and its scorers come from a task pack: `--pack <name>`,
+else `pack:` in the set's `meta.yaml`, else `mcp-tool-use`. `mlops --versions` lists the
+packs; `docs/boundary.md` says what a pack is asked.
+
+Equivalent direct invocation of the `mcp-tool-use` task, without the contract step:
 
 ```sh
 uv run inspect eval src/mlops/eval/tasks/mcp_tooluse.py -T dataset=data/evalsets/<name> \

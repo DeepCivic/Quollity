@@ -1240,6 +1240,187 @@ decisions:
           extrapolates to about 15.5 h. Phi's rows are shorter (about 3.5k tokens against 5.5k and 6.5k), which is part
           of why it is faster. 150 steps at 96.7 s is about 4.0 h, so the runbook's "about 4 h" stands.
           Still not measured: any model's score, and any scored case, since podman cannot start from the agent's sandbox.
+  - id: 38
+    title: A written boundary between core, adapters, packs and surface, enforced on import direction
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      docs/plugin-core-brief.md proposed a small core with adapters and task packs and left the choice of treatments
+      open. On 2026-11-16 the owner asked for the platform to be built out as a stack of small PRs. The stack takes
+      the brief's non-destructive treatments in order; this record covers treatments 1 and 2. Which treatments to
+      take was the brief's open question 1: the choice here was made by the agent building the stack and stands only
+      if the owner merges the PR that carries it.
+    decision: >-
+      (1) src/mlops/boundary.py holds each module's role (core, adapter, pack, surface) and the allowed import
+      directions, as data. docs/boundary.md explains it. (2) tests/test_boundary.py reads every import under
+      src/mlops/ with ast and fails on one that goes against the roles, unless named in boundary.EXCEPTIONS; it also
+      fails on a named exception that no longer crosses. (3) The module assignment is the brief's "How modules sort
+      today" table, unchanged. No module moves and no behaviour changes.
+    consequences: >-
+      Four crossings exist today and are named: adjudicate -> tools, run -> tools, run -> tasks.mcp_tooluse,
+      record -> scorers. New coupling in the same direction fails a test. The test sees imports only: contract,
+      cases and adjudicate are MCP-shaped in their content and nothing here detects or changes that. The test is not
+      run by CI (CI runs the hooks and make provenance, decision 3) and nothing blocks a merge on it.
+    reason_recorded: true
+    alternatives_considered:
+      - The boundary as a document only (treatment 1 alone) - not chosen; nothing would keep it true.
+      - Roles declared in each module (a marker constant) - not chosen; one table is easier to read whole and a missing marker would need its own check.
+      - An import-linter dependency - not chosen; the rule is forty lines of ast and adds no dependency.
+  - id: 39
+    title: Packs and adapters get a name, a version of ours and a façade package; nothing moves
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 38 gave each module a role. The brief's identity gap remained: no recorded identity for a task pack or
+      an adapter version, so a run could not say which pack's rules produced it. Treatment 3 of the brief (additive
+      façades) and the names adapters/ and packs/ were the brief's open question 1; as with 38, the choice was made by
+      the agent building the stack and stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) src/mlops/roles.py defines Pack (name, version, summary) and Adapter (name, version, kind, engine, summary)
+      and lists them in two plain dicts of name to module; a module is imported only when its name is asked for.
+      (2) The first pack is mcp-tool-use, version 1, at mlops.packs.mcp_tool_use; the first adapter is inspect-ai,
+      version 1, kind evaluate, at mlops.adapters.inspect_ai. Both packages re-export the existing modules lazily and
+      move nothing. (3) A version is ours, not the engine's: it changes when results under the old value stop being
+      comparable with results under the new. The engine's installed version is read at the time of asking.
+      (4) `mlops --versions` prints packs and adapters beside versions and upstream.
+    consequences: >-
+      There are two import paths for the same code until something moves (treatment 6 or 7, not taken). The identity
+      exists but is not yet on a run; that needs the seam in the evaluation adapter. train/, quant/ and perf/ have a
+      role but no Adapter identity. `mlops --versions` output gains two keys; the existing two are unchanged. Reading
+      identities loads no engine: a test runs it in a fresh interpreter and checks inspect_ai and torch stay unloaded.
+    reason_recorded: true
+    alternatives_considered:
+      - Entry points (importlib.metadata) as the registry - not chosen; the brief rules out a registry, and everything is in one distribution.
+      - Identity as constants inside eval/scorers and eval/run - not chosen; a second pack would have nowhere to put its own.
+      - Version derived from the scorer and task versions - not chosen; a rule can change comparability without either of those changing, and a derived string hides which.
+      - Moving the modules now (treatment 6) - not chosen; about 30 files, and the seams can be proved without it.
+  - id: 40
+    title: Seams in place - eval and adjudicate check ask the selected pack; pack and adapter identity go on the run
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 38 named four imports that crossed from the core or the evaluation adapter into the mcp-tool-use pack,
+      and decision 39 gave the pack an identity that no run yet carried. Treatment 4 of the brief (seams in place) was
+      part of its open question 1; as with 38 and 39, the choice stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) roles.PackHooks names five things a pack answers: environments, inspect_task, scorer_identities, check_case,
+      check_set. A Pack names its hooks module, imported on first use. (2) `mlops eval` and `mlops adjudicate check`
+      gain --pack; without it they take `pack` from the case set's meta.yaml, else mcp-tool-use. (3) The code behind
+      the four crossings moved, unchanged, to mlops/packs/mcp_tool_use/hooks.py: the registry check of live MCP
+      servers (was run.verified_environments), the unknown_server check and the registry tool-name checks (were in
+      adjudicate.check), and the scorer identities (were built in record.build). (4) record.attach writes the tags
+      mlops.pack and mlops.adapter.evaluate. (5) boundary.EXCEPTIONS is empty.
+    consequences: >-
+      The existing tests pass unchanged, including the offline evaluation and the adjudication checks; findings come
+      out in the same order as before. An MCP run's record gains two tags and `mlops eval` prints pack=<ref> on its
+      summary line; the contract JSON, metrics and other tags are as they were. run.verified_environments and
+      adjudicate._registered_tools no longer exist (no caller in this repository; a caller outside it would break).
+      --servers keeps its default of gleif,ausecon and is passed to every pack as an option, so it is still an MCP
+      word on a general command. Not changed: contract, cases and the remaining checks in adjudicate.check are
+      MCP-shaped in content, and a second pack still records to the v1 contract, with its ten tool-use dimensions.
+      A pack named in meta.yaml and a different one passed as --pack are not reconciled; the flag wins silently.
+    reason_recorded: true
+    alternatives_considered:
+      - Hooks as methods on a Pack subclass - not chosen; the pack package must load without its extra, and a module imported on first use does that without a second object.
+      - A generic prepare() returning an opaque dict instead of environments() - not chosen; the v1 record needs ToolEnvironment objects, and an opaque dict would hide that until contract v2 exists.
+      - Run the pack's checks after the core's instead of per case - not chosen; it would reorder the findings a reviewer already reads.
+      - Keep run.verified_environments as a wrapper - not chosen; the wrapper would itself be the crossing the seam removes.
+  - id: 41
+    title: Result contract version 2 - a pack-neutral core plus per-pack facets, written beside version 1
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 7 fixed the result contract at version 1 and ruled that a changed field means a new version. Version 1
+      requires `tools`, a scorer `dimension` from ten tool-use dimensions and a `failure` from a tool-use failure set,
+      so a result that is not about tool use cannot be recorded without pretending. The brief's treatment 5 and its
+      "core plus facets" shape were its open questions 1 and 2; the choice here was made by the agent building the
+      stack and stands only if the owner merges the PR that carries it. Decision 7 is not superseded: version 1 is
+      unchanged and still written.
+    decision: >-
+      (1) mlops/eval/contract_v2.py defines schema_version 2: pack, adapter, model, dataset, framework, scorers (name,
+      version), samples (scores, outcome, tokens, duration, trace, error), aggregates, execution, and facets. (2) A
+      sample's outcome is one of pass, fail, error, limit. (3) A facet is {version, data} under the pack's name, with
+      a per-sample part on each sample; the core never reads inside one, and a sample facet the result does not
+      declare is refused. (4) The mcp-tool-use facet, version 1, holds the tool environments, the scorer dimensions
+      and, per sample, the failure class and tool-call count. (5) Version 2 is derived from the version 1 record of
+      the same run by from_v1, a pure function, and written to evaluation/result-v2.json beside result-v1.json.
+      (6) The schema is generated to docs/schemas/eval-result-v2.json and a test fails on drift.
+    consequences: >-
+      Every evaluation run carries two artefacts until version 1 is retired, which is a later decision. No reader
+      changed: compare, report, annotate and the surface read version 1, and mlops.schema_version stays "1". An MCP
+      record loses nothing: a test checks the facet holds the tools, dimensions, failure classes and tool-call counts
+      version 1 held, and that none of those words remain in the core part. Because version 2 is derived from version
+      1, a second pack must still produce a version 1 record first, naming one of the ten dimensions for each scorer
+      and an empty tools list; that constraint goes only when the adapter builds version 2 directly. Version 2 reuses
+      version 1's ModelIdentity (with lineage_kind base, finetuned or quantised), DatasetIdentity, FrameworkIdentity
+      and Aggregate; they looked pack-neutral, and that is a judgement, not a measurement. Runs recorded before this
+      decision have no version 2 artefact; none was backfilled.
+    reason_recorded: true
+    alternatives_considered:
+      - Edit version 1 to make tools and dimension optional - not allowed by decision 7.
+      - One schema per pack, no shared core - not chosen; compare and report would need a reader per pack.
+      - Facet contents validated by the core against a schema the pack registers - not chosen yet; one facet exists, and its tests pin its content. Worth revisiting when a second facet exists.
+      - Build version 2 from the Inspect log directly - not chosen now; it duplicates record.build while version 1 is still written, and the derivation proves no information is lost.
+      - A free-text outcome - not chosen; four values are what MLflow run status and Inspect sample status can both be mapped to.
+  - id: 42
+    title: Evidence bundles - an evaluation run exported as checksummed plain files, verifiable without MLflow
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      Decision 5 makes the MLflow run the experimental record. The record is then only readable through MLflow and its
+      storage layout. The brief proposed a portable export, derived from the run as reports are (decision 18), and did
+      not mark it as needing a decision; it is recorded here because a file layout others may come to rely on is a
+      choice between alternatives. It stands only if the owner merges the PR that carries it.
+    decision: >-
+      (1) `mlops bundle export <run> --out <dir>` writes manifest.json, result-v1.json (and result-v2.json where
+      present), samples.jsonl, lineage.json, artifacts/ (every artefact of the run) and checksums.json (sha256 of
+      every other file). (2) Nothing written is computed from the clock. (3) `mlops bundle verify <dir>` reads only
+      the directory, reports missing, changed and added files, refuses a checksum path that leaves the bundle, and
+      exits 1 on any problem, including an absent checksum file. (4) Export refuses a non-empty directory and a run
+      with no result contract. (5) bundle_version is 1; a changed layout is a new number.
+    consequences: >-
+      The record stays in MLflow; a bundle is a copy and can go stale if the run is annotated afterwards. Traces are
+      not exported and the manifest says so; a bundle cannot be imported back; dataset files and model weights are
+      not copied, only their identities. The checksum file is unsigned, so a bundle shows integrity in transit, not
+      authorship. Exporting the fixture record twice gave identical checksum files; that was not tried across machines
+      or MLflow versions. Not measured: export time or size for a real run with Inspect logs.
+    reason_recorded: true
+    alternatives_considered:
+      - A single archive file (tar or zip) - not chosen; a directory can be read and diffed without a tool, and archiving it is one command for whoever needs to.
+      - Leave samples.jsonl out, since the contract holds the samples - not chosen; line-per-sample is what other tools read without loading the whole result.
+      - Export traces through mlflow.search_traces - not done; no run in the tests has traces, so it could not be verified here.
+      - Sign the checksum file - not chosen; one user and no key management (decisions 9, 15). Revisit when a bundle leaves the machine for someone who must trust it.
+  - id: 43
+    title: The second-pack test is run with a test-only pack; the six couplings it found are pinned, not fixed
+    status: accepted
+    date: "2026-11-16"
+    context: >-
+      The brief's test of the core was that a second task pack can be added without changing it (treatment 8). Which
+      non-tool task is the project's second pack, and its data, is the brief's open question 3 and is the owner's to
+      choose. The test can be run without choosing: a pack that exists only as a test fixture shows what the core does
+      to any non-tool pack.
+    decision: >-
+      (1) tests/fixtures/packs/exact_answer is a pack with one model turn and Inspect's includes scorer, with a
+      three-case set in tests/fixtures/answerset. Nothing under src/ refers to it; the tests list it by patching
+      roles._PACKS. (2) tests/test_second_pack.py runs it through mlops eval, the v2 record, bundle export and
+      adjudicate check with no change under src/. (3) The same file asserts the six places the core still speaks MCP
+      to it, as known defects; docs/boundary.md lists them with what would fix each. (4) None of the six is fixed in
+      this change, and the project's second pack is not chosen.
+    consequences: >-
+      The claim "a second pack needs no core change" holds for running, recording (v2), bundling and pack-owned checks,
+      and is now tested. It does not hold for six things: v1's failure classes and dimensions, the mlops.tools tag,
+      the abstention coverage warning, the tool-shaped Expected and Case.servers, and the unreviewed-set refusal, which
+      is inside the mcp-tool-use task. The last means decision 8's rule is enforced for one pack only; until it moves
+      into eval/run, a second pack's unreviewed case set runs without --allow-unadjudicated. A fixture pack proves
+      the seams, not that they suit a real task: a task needing multi-turn state, a judge model or a non-Inspect
+      engine was not tried. The brief's open questions 3 (the second pack), 4 (an evaluation spec file) and 5
+      (dataset derivations as lineage edges) are untouched.
+    reason_recorded: true
+    alternatives_considered:
+      - Choose and build the real second pack - not done; the choice of task and data is the owner's (brief, open question 3).
+      - Put the fixture pack under src/mlops/packs/ - not chosen; it would appear in mlops --versions as if it were a product.
+      - Fix the six couplings here - not chosen; item 6 changes when a run is refused and items 1, 2 and 5 are contract changes. Each wants its own change and, for some, its own decision.
+      - Leave the couplings out of the tests and list them in the doc only - not chosen; an unpinned list goes stale.
   - id: 44
     title: The surface targets WCAG 2.2 AA; no automated scan is kept, because the scanner is not permissively licensed
     status: accepted
