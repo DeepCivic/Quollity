@@ -77,6 +77,9 @@ def _split(a: argparse.Namespace) -> int:
           f"{meta['train_conversations']} training conversations, {len(result['held'])} held back")
     for reason, n in sorted(meta["held_back"].items(), key=lambda kv: -kv[1]):
         print(f"  held back {n:>4}: {reason}")
+    for stratum, n in meta.get("thin_strata", {}).items():
+        if stratum != "rule":
+            print(f"  thin: {stratum} ({n['train']} training rows, {n['eval']} cases)")
     if not len(obs):
         print("no observations were given: no conversation can be built and no case is confirmed", file=sys.stderr)
     return 0

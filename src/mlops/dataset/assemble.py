@@ -321,6 +321,16 @@ def _answer_expect(rec: dict[str, Any]) -> dict[str, Any]:
     return {"answer": r"(?<!no )potential match" if hit else r"no (potential )?match", "answer_match": "regex"}
 
 
+# Rare shapes an answer can take, counted per split so a thin one is visible in meta.yaml (decision 50).
+FEATURES = {"which_of_these": re.compile(r"Which of these is yours\?"), "incomplete_screening": re.compile(r"could not be screened"),
+            "conflicting_abn_match": re.compile(r"ABN \d+ differs from the register's ABN"),
+            "conflicting_name_match": re.compile(r"name supplied does not match")}
+
+
+def answer_features(answer: str) -> list[str]:
+    return [k for k, pat in FEATURES.items() if pat.search(answer)]
+
+
 def trajectory(frame: dict[str, Any], steps: list[tuple[C.Call, str]]) -> B.Trajectory | B.Skip:
     f, kind = frame["facts"], frame["kind"]
     shape, forbid = f["shape"], ["build_index"]

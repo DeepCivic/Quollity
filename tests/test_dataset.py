@@ -302,6 +302,7 @@ def test_split_with_a_pool_keeps_training_and_eval_prompts_apart(tmp_path, snap)
     meta = yaml.safe_load((out / "meta.yaml").read_text())
     assert meta["system_prompts"]["eval"] == ["e1", "e2"] and sum(meta["system_prompts"]["train_rows_by_prompt"].values()) == len(train)
     assert meta["templates_version"] == 2
+    assert meta["thin_strata"]["rule"] == "fewer than 20 training rows or 5 cases"
 
 
 def test_discover_can_write_the_schemas_a_conversation_shows_the_model(tmp_path, monkeypatch):
@@ -317,3 +318,27 @@ def test_discover_can_write_the_schemas_a_conversation_shows_the_model(tmp_path,
     assert [t["name"] for t in written] == ["a_tool", "b_tool"]
     defs = B.tool_definitions(["x"], tmp_path / "s")
     assert defs[0] == {"type": "function", "function": {"name": "a_tool", "description": "A", "parameters": {"type": "object"}}}
+
+
+def test_thin_strata_lists_every_stratum_below_either_count_including_absent_ones():
+    """Decision 50: a stratum too small to teach or to score is named in meta.yaml, with both counts."""
+    import collections
+
+    from mlops.dataset import split as SP
+
+    seen = {"train": collections.Counter({"assemble/polarity/no_match": 255, "assemble/polarity/ambiguous": 11,
+                                          "assemble/answer/conflicting_abn_match": 2}),
+            "eval": collections.Counter({"assemble/polarity/no_match": 85, "assemble/polarity/ambiguous": 3})}
+    thin = SP.thin_strata(seen)
+    assert "assemble/polarity/no_match" not in thin
+    assert thin["assemble/polarity/ambiguous"] == {"train": 11, "eval": 3}
+    assert thin["assemble/answer/conflicting_abn_match"] == {"train": 2, "eval": 0}
+    assert thin["assemble/answer/incomplete_screening"] == {"train": 0, "eval": 0}  # never seen is thin too
+
+
+def test_assemble_answer_features_are_read_from_the_answer():
+    from mlops.dataset import assemble as AS
+
+    a = ("Registration: not settled. Screening: not run yet.\nDisagreements and gaps: Which of these is yours? "
+         "1 ABF match conflicts with the details given, for example: ABN 62682989797 differs from the register's ABN 98143721788.")
+    assert AS.answer_features(a) == ["which_of_these", "conflicting_abn_match"]

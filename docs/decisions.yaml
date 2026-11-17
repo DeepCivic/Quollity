@@ -1623,3 +1623,27 @@ decisions:
       - Pass AgentPrompt(instructions=prompt, assistant_prompt=None) per sample - not possible; react() takes one prompt per task, and decision 48 needs one per case.
       - A custom solver that inserts the system message - not chosen; Inspect already uses a system message the sample carries, so no code of ours is needed.
       - Keep react()'s addition and add it to the training rows too - not chosen; it tells the model to reason aloud and to call tools in parallel, which no training answer does.
+  - id: 50
+    title: Thin strata are counted by split and named in meta.yaml; a larger register sample is the owner's to run
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      assemble-v1 has 11 training conversations that end "which of these?", 1 with an incomplete screening and 2 with
+      a conflicting-ABN match (13 conflict on the name instead); its cases have 3, 0 and 0. Only a larger `register
+      sample`, run in the register project, adds entities; that project is not this one's to change or plan. The
+      owner chose on 2026-11-18 to go ahead on the current set and flag the thin strata.
+    decision: >-
+      `split` counts, per split, each task's polarities and four assemble answer features (which of these,
+      incomplete screening, conflicting ABN match, conflicting name match). It lists in meta.yaml's thin_strata
+      every one with fewer than 20 training rows or fewer than 5 cases, absent ones included, and prints them. The
+      counts are a visibility rule chosen by the agent, not a threshold for any result. meta.yaml's notes also say
+      that scores are provisional until the cases are adjudicated.
+    consequences: >-
+      Nothing is held back or added because a stratum is thin. A score over a thin stratum is a handful of cases and
+      is to be read as such; reports can quote thin_strata beside it. The fix is a larger sample, then derive,
+      verify, derive --observations and split, run by the owner.
+    reason_recorded: true
+    alternatives_considered:
+      - Up-weight or duplicate thin training rows - not chosen; it teaches the same few entities harder, not the shape.
+      - Write synthetic conflicts - not chosen; every tool message must be a pinned result (decision 30's rule as kept by 34).
+      - Wait for a larger sample - not chosen by the owner.
