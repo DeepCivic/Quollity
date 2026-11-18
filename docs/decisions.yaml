@@ -382,7 +382,7 @@ decisions:
 
   - id: 15
     title: The surface is a FastAPI BFF over MLflow and a React app; it stores nothing and binds to loopback
-    status: accepted
+    status: superseded  # in part by 51: authentication, team access and job launch; the stateless BFF over MLflow stands
     date: "2026-11-13"
     context: >-
       The review's surface is React, shadcn/ui and a FastAPI BFF over Runs, Models,
@@ -1659,3 +1659,44 @@ decisions:
           and 8,148 of 8,192 (SmolLM3). A longer prompt would be refused there, not truncated. Epoch tokens: 1,788,394
           (Phi, from 1,706,129), 3,282,706 (Llama, from 3,199,953) and 2,757,376 (SmolLM3, from 2,674,521). DVC hash
           4597f44a (was 77cf4a51). All 159 cases are pending adjudication.
+
+  - id: 51
+    title: A team platform - connections, two job backends, JupyterHub, Keycloak sign-in, PostgreSQL, and an MCP server built elsewhere
+    status: accepted
+    date: "2026-11-18"
+    context: >-
+      The owner named three gaps: hooks to connect storage and data, operability through MCP servers (building
+      them out of scope here), and a surface to build experiments like Kaggle or SageMaker, leaning on permissive
+      OSS that may be forked. Decision 15 had deferred job launch until there was a job runner and
+      authentication. The owner answered on 2026-11-18: compute and storage are each optionally local or a cloud
+      provider; the platform MCP server is designed here and built as a separate project; notebooks are whichever
+      is permissive enough to redistribute; a team uses it and projects are shared; sign-in is Keycloak for now;
+      the database was left to a suggestion; logins are for attribution and permissions only, for a small group;
+      and if MLflow's auth gets in the way, take it apart. The plan is docs/proposal-platform-hooks.md. Licences
+      were read from each upstream repository on 2026-11-17 and 2026-11-18.
+    decision: >-
+      Connections: a committed connections.yaml naming local, S3, GCS and Azure stores by fsspec URL with a
+      credential reference, never a credential, used by DVC, MLflow and ingest through `mlops connect`. Compute:
+      one job interface with a local podman backend and a cloud backend through SkyPilot (Apache-2.0); a job is an
+      ordinary mlops command, so the record is unchanged. Notebooks: JupyterHub and JupyterLab (BSD-3-Clause).
+      Team: an MLflow workspace per team, members USE and admins MANAGE, every project editable by every member.
+      Sign-in: Keycloak (Apache-2.0), oauth2-proxy (MIT) in front of the surface and MLflow, OAuthenticator for
+      JupyterHub. Database: PostgreSQL with pg8000 (BSD-3-Clause), the agent's suggestion taken by the owner. Cloud
+      credentials: one set per team, held by the job backend. MCP: existing servers pinned in .mcp.json; the
+      platform server's tools are designed in the plan and built in its own repository. MLflow's auth is taken
+      apart only as far as needed: first the pluggable authorization_function, then our own mlflow.app entry
+      point, then edits to packages/mlflow/mlflow/server/auth/ recorded in PROVENANCE.md.
+    consequences: >-
+      The surface leaves loopback for a team deployment but still stores nothing. Each new dependency (SkyPilot,
+      pg8000, the JupyterHub parts) is still asked for when its phase starts, with an exact pin. Not verified:
+      MLflow's migrations on pg8000, whether MLflow accepts the user oauth2-proxy passes, and the licences of the
+      JavaScript bundled in JupyterLab. Editing MLflow's auth makes each re-vendor carry it forward by hand.
+    reason_recorded: true
+    alternatives_considered:
+      - marimo for notebooks - redistributable (Apache-2.0) but serves one user; the owner asked for a team.
+      - psycopg or psycopg2 - LGPL-3.0, below the redistribution bar set for notebooks.
+      - SQLite on one host - one writer at a time, while members and cloud jobs write concurrently.
+      - MinIO for a self-hosted store - AGPL-3.0 and archived; SeaweedFS (Apache-2.0) is the optional one.
+      - lakeFS for data versioning - Business Source License 1.1; DVC already does this.
+      - dstack for compute - MPL-2.0, file-level copyleft.
+      - Per-member cloud credentials - not wanted for a small group.
