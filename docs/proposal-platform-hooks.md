@@ -168,6 +168,24 @@ With this, the surface stops being loopback-only for a team deployment and still
 nothing: it forwards the user to MLflow, which enforces permissions. Decision 15's "no
 authentication" stance gets a new record that supersedes it; the old one is not edited.
 
+### If MLflow's auth gets in the way
+
+The owner's direction (2026-11-18): if MLflow's auth obstructs this, take it apart. The
+steps below go from least to most change to vendored code; each is taken only when the one
+before it fails, and the failure is written down when it happens.
+
+| Step | Change | Touches `packages/`? |
+| :--- | :--- | :--- |
+| 1 | The pluggable `authorization_function` above | No |
+| 2 | Our own auth app. MLflow chooses its auth app by entry point (`[project.entry-points."mlflow.app"]`, where `basic-auth = "mlflow.server.auth:create_app"`) and `mlflow server --app-name`. We register an `mlops` app from our own `pyproject.toml` that reuses the parts of `mlflow.server.auth` that fit and replaces the rest | No |
+| 3 | Modify `packages/mlflow/mlflow/server/auth/` directly: replace basic auth with OIDC checked against Keycloak, cut what we do not use, keep the workspace and role model if it still serves | Yes |
+
+At step 3 every change is listed under **Changes made to the upstream sources** in
+`PROVENANCE.md` in the same commit, as `AGENTS.md` requires. Size to expect: the auth
+package is about 14,500 lines, 10,200 of them in `__init__.py`. The cost is drift: each
+re-vendor of MLflow has to carry the modified auth forward by hand, which is why step 2
+comes first.
+
 ### Tracking database: PostgreSQL with pg8000 (proposed)
 
 | Option | Buys | Costs |
@@ -218,4 +236,5 @@ None from the owner's list. Two things to check when phase 2 starts, not decisio
 
 1. That MLflow's migrations and auth tables run on PostgreSQL through pg8000.
 2. Whether MLflow's auth app accepts the identity oauth2-proxy passes without further
-   changes beyond the `authorization_function`.
+   changes beyond the `authorization_function`. If not, the steps in "If MLflow's auth
+   gets in the way" apply.
