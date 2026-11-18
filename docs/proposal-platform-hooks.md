@@ -1,114 +1,191 @@
 # Proposal: storage and data hooks, MCP operability, an experiments surface
 
-Status: **proposed**. Nothing here is decided; each choice that needs the owner is listed
-under [Decisions needed](#decisions-needed). Licences below were read from each project's
-GitHub repository on 2026-11-17, not from memory.
+Status: **proposed**, revised 2026-11-18 with the owner's answers (below). No entry in
+`docs/decisions.yaml` yet; each phase records its own when it starts. Licences were read
+from each project's GitHub repository on 2026-11-17 and 2026-11-18, not from memory.
+
+## The owner's answers
+
+| Question | Answer | What it fixes in this proposal |
+| :--- | :--- | :--- |
+| Compute | Local or a cloud provider, either optional | Two job backends behind one interface (§3) |
+| Storage | Local or a cloud provider, either optional | Connections cover local paths and S3, GCS, Azure (§1) |
+| DVC and `mlops` over MCP | Design the server here; it is built as a separate project | §4 is that design |
+| Notebooks | Whichever is permissive enough to redistribute | JupyterHub + JupyterLab (§3) |
+| Users | A team; projects are shared | Team workspaces with shared projects (§5) |
+
+"Projects are shared" is read as: every member of a team can see and edit every project in
+that team; there are no private per-user projects. If that reading is wrong, §5 changes.
 
 ## The three gaps
 
 | Gap | What exists today | What is missing |
 | :--- | :--- | :--- |
-| Storage and data | One DVC remote, `local` → `../.dvcstore`. `ingest/` reads Parquet against contracts and records identity (decision 23). MLflow artefacts go wherever `MLFLOW_TRACKING_URI` puts them | A way to name an outside store once (bucket, NAS, mounted drive) and have DVC, MLflow and `ingest` all use it |
-| MCP operability | Vendored MLflow ships an MCP server (`packages/mlflow/mlflow/mcp/`). MCP servers in `tools/mcp/` are *evaluation subjects*, not operator tools | No configured set of servers the owner can use to drive the platform |
-| Experiments surface | `mlops surface` reads and reviews. Decision 15 deferred launching jobs: "needs a job runner and, with it, authentication" | Notebooks, job launch onto compute, a leaderboard |
+| Storage and data | One DVC remote, `local` → `../.dvcstore`. `ingest/` reads Parquet against contracts and records identity (decision 23) | Naming an outside store once and having DVC, MLflow and `ingest` all use it |
+| MCP operability | Vendored MLflow ships an MCP server (`packages/mlflow/mlflow/mcp/`). Servers in `tools/mcp/` are evaluation subjects | Servers a team member can use to drive the platform |
+| Experiments surface | `mlops surface` reads and reviews, loopback only. Decision 15 deferred job launch: "needs a job runner and, with it, authentication" | Notebooks, job launch, a leaderboard, more than one user |
 
-## 1. Storage and data hooks
+## 1. Storage and data: connections
 
-**Mechanism: fsspec URLs as the one vocabulary.** DVC remotes, MLflow artefact stores and
-pyarrow all accept fsspec-style URLs (`s3://`, `gs://`, `az://`, `sftp://`, local paths).
-`fsspec` 2026.6.0, `s3fs` 2026.6.0 and `pyarrow` 26.0.1 are already in `uv.lock`, so the
-mechanism adds no dependency for S3 or local stores.
+**fsspec URLs are the one vocabulary.** DVC remotes, MLflow artefact stores and pyarrow
+all accept them. Every backend the answers need is already in `uv.lock`:
 
-- A committed `connections.yaml`: name, kind, URL, and a *reference* to a credential
-  (environment variable name or keyring entry), never the credential.
-- `mlops connect add|test|list` writes the matching `dvc remote add` entry, prints the
-  `--artifacts-destination` for `mlflow server`, and lets `ingest` take
-  `<connection>:<path>` as a source. Identity recording stays as decision 23 has it.
-- A read-only **Connections** page on the surface: name, kind, reachable or not. No
-  secrets cross the API.
-- Data sources keep going through `ingest` contracts. An SMS collection would be one more
-  contract-checked source, not a special case.
-
-**Self-hosted object store, if wanted.** Candidates checked:
-
-| Project | Licence | Note |
+| Target | URL | Library (locked version) |
 | :--- | :--- | :--- |
-| `seaweedfs/seaweedfs` | Apache-2.0 | S3-compatible, active |
-| `rclone/rclone` | MIT | Sync/mount bridge for backends fsspec lacks |
-| `apache/opendal` | Apache-2.0 | Unified storage access library (Rust core, Python bindings) |
-| `minio/minio` | AGPL-3.0 | **Excluded**: not permissive; repository archived |
-| `treeverse/lakeFS` | Business Source License 1.1 | **Excluded**: not permissive. DVC already covers data versioning |
+| Local disk, mounted drive, NAS | `/path` or `file://` | fsspec 2026.6.0 |
+| AWS S3 or any S3-compatible store | `s3://` | s3fs 2026.6.0 |
+| Google Cloud Storage | `gs://` | gcsfs 2026.7.0 |
+| Azure Blob | `az://` | adlfs 2026.8.0 |
 
-## 2. MCP operability (configuring, not building, servers)
+- A committed `connections.yaml` per project: name, kind, URL, and a *reference* to a
+  credential (environment variable or keyring entry), never the credential.
+- `mlops connect add|test|list` writes the matching `dvc remote add`, gives the MLflow
+  server its `--artifacts-destination`, and lets `ingest` read `<connection>:<path>`.
+  Identity recording stays as decision 23 has it.
+- A Connections page on the surface: name, kind, reachable or not. No secret crosses the
+  API.
+- An SMS collection, when one exists, is one more contract-checked `ingest` source.
 
-A committed `.mcp.json` at the repo root, each server pinned to an exact version or commit
-and, where it runs code, started the way decision 20 starts evaluation servers (podman,
-stdio, `--rm`).
+**Self-hosted object store, optional:** SeaweedFS (Apache-2.0, S3-compatible). Excluded:
+MinIO (AGPL-3.0, repository archived) and lakeFS (Business Source License 1.1).
 
-| Server | Licence | Gives the owner |
+## 2. MCP operability with existing servers
+
+A committed `.mcp.json`, each server pinned exactly, run over stdio:
+
+| Server | Licence | Gives a team member |
 | :--- | :--- | :--- |
-| `mlflow mcp run` (vendored) | Apache-2.0 | Experiments, runs, models, traces, scorers, deployments. Set `MLFLOW_MCP_TOOLS=all`; the default `genai` omits models and deployments |
-| `modelcontextprotocol/servers` → `filesystem` | MIT, moving to Apache-2.0 (per its LICENSE) | Read and write within named directories (`data/`, a mounted store) |
-| `ktanaka101/mcp-server-duckdb` | MIT | SQL over Parquet, locally or over S3 via DuckDB's httpfs |
-| `datalayer/jupyter-mcp-server` | BSD-3-Clause | Drive notebooks and kernels (pairs with §3) |
-| `awslabs/mcp` | Apache-2.0 | Only if AWS is a target |
+| `mlflow mcp run` (vendored), `MLFLOW_MCP_TOOLS=all` | Apache-2.0 | Experiments, runs, models, traces, scorers, deployments |
+| `modelcontextprotocol/servers` → `filesystem` | MIT, moving to Apache-2.0 | Files under named directories |
+| `ktanaka101/mcp-server-duckdb` | MIT | SQL over Parquet, local or over object storage |
+| `datalayer/jupyter-mcp-server` | BSD-3-Clause | Notebooks and kernels on the team's JupyterHub |
+| The platform server (§4) | Chosen by that project | Connections, data, jobs, case sets, leaderboard |
 
-**The DVC and `mlops` gap.** No maintained DVC MCP server exists (search found repositories
-with 0–1 stars). MLflow's adapter turns click commands into MCP tools, but `dvc` and
-`mlops` both use argparse, so it does not apply without code. Options are in
-[Decisions needed](#decisions-needed).
+## 3. Experiments surface
 
-**Safety defaults.** Read-only tool sets unless the owner enables writes per server. Every
-server stdio or loopback-bound, matching the surface's no-auth stance.
+### Compute: two backends, one interface
 
-## 3. An experiments surface (Kaggle / SageMaker shape)
-
-What those products give, mapped to here:
-
-| Capability | Proposed source | Licence |
+| Backend | Runs on | Source |
 | :--- | :--- | :--- |
-| Notebook workspace | **JupyterLab** + **JupyterHub** (multi-user, container spawners), or **marimo** (notebooks stored as `.py`, so they diff and review like code) | BSD-3-Clause / Apache-2.0 |
-| Launch a job onto compute | **SkyPilot**: one YAML task runs on the local host, SSH nodes, Kubernetes or a cloud GPU. The task is an ordinary `uv run mlops train` (or `eval`, `quantise`), so the record is written exactly as today | Apache-2.0 |
-| Heavier distributed compute | Ray (only if one job outgrows one node) | Apache-2.0 |
-| Pipelines / scheduling | Not proposed: DVC stages already describe dependencies. Prefect, Dagster, Metaflow, ZenML are all Apache-2.0 if that changes | — |
-| Authentication | MLflow's vendored basic-auth app (`packages/mlflow/mlflow/server/auth/`) or JupyterHub's authenticator as the identity for the surface | Apache-2.0 / BSD-3-Clause |
-| Competitions and leaderboard | **Built on what exists, no fork**: an adjudicated case set is the competition, each evaluation run is a submission, contract v2 aggregates rank them, `compare` gives the interval and p-value | — |
-| Datasets tab | Surface page over `data/*.dvc` sidecars, `ingest` contracts and connections | — |
+| `local` | The host's podman, the way decision 20 already runs MCP servers | Existing pattern, no new dependency |
+| `cloud` | AWS, GCP, Azure and 20+ other providers, Kubernetes or Slurm | SkyPilot, Apache-2.0 |
 
-Lifting decision 15's deferral needs both a job runner and authentication. The surface
-stays stateless: job state lives in SkyPilot, results in MLflow. New endpoints would be
-`POST /api/jobs` (submit), `GET /api/jobs` (read SkyPilot's queue).
+A job is an ordinary `uv run mlops train` (or `eval`, `quantise`, `perf`) with a config
+and a connection, so the record reaches MLflow exactly as today whichever backend ran it.
+The surface stays stateless: job state lives in podman or SkyPilot, results in MLflow.
+SkyPilot can also reach local hardware, but only through Kubernetes or Slurm (its README's
+supported list); the `local` backend exists so a single host needs neither.
 
-Not adopted: `dstackai/dstack` (MPL-2.0, file-level copyleft, not permissive);
-`kubeflow/notebooks` (Apache-2.0, but requires Kubernetes and the repository is small).
+### Notebooks: JupyterHub + JupyterLab
+
+Both BSD-3-Clause: redistribution is allowed with the copyright notice and licence kept.
+marimo (Apache-2.0) also allows redistribution, but it serves one user, and the answers
+ask for a team; JupyterHub is the multi-user server. DockerSpawner (BSD-3-Clause) gives each
+member a container; the project directories are mounted shared, not per user.
+JupyterLab bundles third-party JavaScript whose licences I have not audited; that audit
+belongs to the phase that adopts it.
+
+### Pages added to the surface
+
+| Page | Shows | Writes |
+| :--- | :--- | :--- |
+| Projects | The team's projects (§5) | Create a project |
+| Datasets | `data/*.dvc` sidecars, `ingest` contracts, connections | Nothing |
+| Jobs | Queue and status across both backends; link to the run | Submit, cancel |
+| Leaderboard | An adjudicated case set as the competition; each evaluation run against it is an entry, ranked on contract v2 aggregates, with `compare`'s interval and p-value | Nothing |
+| Notebooks | Link into JupyterHub for the project | Nothing |
+
+## 4. Design for the platform MCP server (separate project)
+
+**Purpose.** Expose the platform's own verbs. Anything MLflow's server already does
+(querying runs, experiments, models, traces) is left to it, not repeated.
+
+**Shape.**
+- Depends on `mlops` at an exact version and calls the same Python functions the CLI and
+  the surface call; it never shells out to `mlops` or `dvc`. One behaviour on all three
+  surfaces.
+- Python, on the official SDK `modelcontextprotocol/python-sdk` (MIT; `mcp==2.3.0` is
+  already locked here). FastMCP (Apache-2.0) is the alternative MLflow uses.
+- Two transports: stdio for one person on their own machine; streamable HTTP for the team,
+  behind the same identity as the surface (§5).
+- Acts as the calling user. No shared service account; MLflow's permissions decide what a
+  call may do.
+
+**Tools.** Each carries MCP's `readOnlyHint` or `destructiveHint` so the client can ask
+before acting.
+
+| Group | Tool | Kind |
+| :--- | :--- | :--- |
+| connections | `list`, `test` | read |
+| data | `list_datasets`, `status` (sidecar vs workspace), `check` (source against an `ingest` contract) | read |
+| data | `pull`, `track` (writes the `.dvc` sidecar and pushes blobs; never commits git) | write |
+| jobs | `submit` (kind, config, connection, backend `local`/`cloud`, resources), `status`, `logs` | write / read |
+| jobs | `cancel` | destructive |
+| evalsets | `list`, `get`, `check` | read |
+| evalsets | `verdict` (accept, flag, reject), `finalise` | write / destructive |
+| runs | `annotate`, `report`, `bundle_export` | write |
+| leaderboard | `get` (case set) | read |
+
+**Resources.** `mlops://projects`, `mlops://connections`, `mlops://evalsets/{name}`,
+`mlops://runs/{id}/result-v2`, `mlops://jobs/{id}/log`.
+
+**Rules it keeps.**
+- Write tools are off unless the server is started with them enabled.
+- No tool returns a credential; connection tools return names and reachability only.
+- Git commits stay with the person: `track` and `finalise` return what to commit.
+- Every write it makes to MLflow is tagged with the user and `mlops.via=mcp`.
+- Model and checkpoint loading happens inside jobs, not in the server, so the server
+  never deserialises an artefact.
+
+## 5. Teams and shared projects
+
+The vendored MLflow already has the parts (`packages/mlflow/mlflow/server/auth/`,
+`MLFLOW_ENABLE_WORKSPACES`):
+
+| Concept here | MLflow mechanism |
+| :--- | :--- |
+| Team | A workspace |
+| Member | Workspace role `USE`: access, create resources, receive the default permission |
+| Team admin | Workspace role `MANAGE`: everything `USE` has, plus user and role administration |
+| Shared project | Experiments in the workspace, with the default permission set so every member can edit |
+
+- MLflow becomes one shared tracking server: a SQL backend store (SQLAlchemy 2.1.8 and
+  Alembic 1.20.1 are locked; a PostgreSQL driver is not, and would be a new dependency)
+  and an artefact store on a connection.
+- The surface stops being loopback-only for a team deployment: it authenticates each
+  request and forwards the user's identity to MLflow, so MLflow enforces permissions and
+  the surface still stores nothing. Decision 15's "no authentication" stance gets a new
+  record that supersedes it; the old one is not edited.
+- JupyterHub, the surface, the MCP server and MLflow need one identity source. JupyterHub's
+  OAuthenticator (BSD-3-Clause) speaks OAuth/OIDC; whether MLflow's auth app can accept the
+  same provider I have not verified.
 
 ## Fork or depend
 
-The architecture review expects OSS to be forked and evolved. Proposed rule: **depend on an
-exact pin until a local change is needed; vendor under `packages/` (with `PROVENANCE.md`,
-`NOTICE` and `src/mlops/__init__.py` updated together) at the first change.** Likely first
-fork: SkyPilot or the notebook layer, if the surface needs to embed them. Each new
-dependency is ask-first under `AGENTS.md`.
+Depend on an exact pin until a local change is needed. At the first change, vendor under
+`packages/` and update `PROVENANCE.md`, `NOTICE` and `src/mlops/__init__.py` in one commit.
+Each new dependency is ask-first under `AGENTS.md`.
+
+| Component | Licence | Start as |
+| :--- | :--- | :--- |
+| SkyPilot | Apache-2.0 | Pinned dependency (`cloud` backend extra) |
+| JupyterHub, JupyterLab, DockerSpawner, OAuthenticator | BSD-3-Clause | Pinned, deployed beside the platform |
+| SeaweedFS | Apache-2.0 | Optional deployment, not a dependency |
+| MCP servers in §2 | MIT / Apache-2.0 / BSD-3-Clause | Pinned in `.mcp.json` |
 
 ## Phasing
 
-1. Connections file, `mlops connect`, DVC/MLflow wiring, read-only Connections page.
-2. `.mcp.json` with the MLflow, filesystem and DuckDB servers, read-only.
-3. Authentication on the surface; datasets tab; leaderboard over existing evaluation runs.
-4. Job launch through SkyPilot; notebook workspace; Jupyter MCP server.
+1. Connections: `connections.yaml`, `mlops connect`, DVC and MLflow wiring, Connections page.
+2. Team: shared MLflow server with workspaces, authentication on the surface, Projects page.
+3. Jobs: `local` backend, then `cloud` through SkyPilot; Jobs page.
+4. Datasets and Leaderboard pages.
+5. JupyterHub with shared project mounts; `.mcp.json` with the §2 servers.
+6. The platform MCP server, in its own repository, against the functions phases 1–4 add.
 
-Each phase is one concern and records its choice in `docs/decisions.yaml`.
+## Still open
 
-## Decisions needed
-
-1. **Compute targets**: the podman host only, SSH nodes, a cloud (which), or Kubernetes.
-   This decides whether SkyPilot is worth its weight or plain podman jobs suffice.
-2. **Storage targets**: which backends (S3-compatible bucket, the DeepCivic drive, a NAS),
-   and whether to self-host an object store.
-3. **DVC and `mlops` over MCP**: (a) the agent runs the CLIs in a shell, no server;
-   (b) a generic shell MCP server, scoped by allow-list; (c) wrap the CLIs with a thin
-   adapter, which is building a server and so out of the stated scope.
-4. **Notebook layer**: JupyterLab/JupyterHub (ecosystem, multi-user) or marimo
-   (reviewable `.py` files, single-user).
-5. **Who uses the surface**: only the owner (loopback + tunnel stays enough) or other
-   people (authentication becomes phase 1, not 3).
+1. **Identity provider** for the team: which OIDC provider, and whether MLflow's auth app
+   can use it or needs an adapter.
+2. **The tracking database** for a team server: PostgreSQL (new driver dependency) or
+   SQLite on one host.
+3. **Cloud credentials for jobs**: per member, or one per team held by the job backend.
