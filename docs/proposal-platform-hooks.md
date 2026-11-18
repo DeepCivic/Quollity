@@ -1,6 +1,6 @@
 # Proposal: storage and data hooks, MCP operability, an experiments surface
 
-Status: **proposed**, revised 2026-11-18 with the owner's answers (below). No entry in
+Status: **proposed**, revised 2026-11-18 with the owner's answers (below), twice. No entry in
 `docs/decisions.yaml` yet; each phase records its own when it starts. Licences were read
 from each project's GitHub repository on 2026-11-17 and 2026-11-18, not from memory.
 
@@ -13,6 +13,9 @@ from each project's GitHub repository on 2026-11-17 and 2026-11-18, not from mem
 | DVC and `mlops` over MCP | Design the server here; it is built as a separate project | §4 is that design |
 | Notebooks | Whichever is permissive enough to redistribute | JupyterHub + JupyterLab (§3) |
 | Users | A team; projects are shared | Team workspaces with shared projects (§5) |
+| Sign-in provider | Keycloak, for now | One OIDC front for every web service (§5) |
+| Tracking database | Open to a suggestion | PostgreSQL with the pg8000 driver, proposed (§5) |
+| Cloud credentials | Logins are for attribution and permissions; a small group, not to be over-engineered | One set of cloud credentials per team, held by the job backend (§5) |
 
 "Projects are shared" is read as: every member of a team can see and edit every project in
 that team; there are no private per-user projects. If that reading is wrong, §5 changes.
@@ -149,16 +152,38 @@ The vendored MLflow already has the parts (`packages/mlflow/mlflow/server/auth/`
 | Team admin | Workspace role `MANAGE`: everything `USE` has, plus user and role administration |
 | Shared project | Experiments in the workspace, with the default permission set so every member can edit |
 
-- MLflow becomes one shared tracking server: a SQL backend store (SQLAlchemy 2.1.8 and
-  Alembic 1.20.1 are locked; a PostgreSQL driver is not, and would be a new dependency)
-  and an artefact store on a connection.
-- The surface stops being loopback-only for a team deployment: it authenticates each
-  request and forwards the user's identity to MLflow, so MLflow enforces permissions and
-  the surface still stores nothing. Decision 15's "no authentication" stance gets a new
-  record that supersedes it; the old one is not edited.
-- JupyterHub, the surface, the MCP server and MLflow need one identity source. JupyterHub's
-  OAuthenticator (BSD-3-Clause) speaks OAuth/OIDC; whether MLflow's auth app can accept the
-  same provider I have not verified.
+Logins exist for two things only: attributing a change to a person, and the member/admin
+split above. Nothing finer is proposed for a small group.
+
+### Sign-in: Keycloak (Apache-2.0)
+
+| Service | How it meets Keycloak |
+| :--- | :--- |
+| JupyterHub | OAuthenticator's generic OIDC authenticator (BSD-3-Clause); configuration only |
+| Surface, MLflow server | oauth2-proxy (MIT) in front of both, doing the OIDC exchange with Keycloak and passing the verified user on |
+| MLflow's permissions | MLflow has no built-in OIDC. Its auth config takes a pluggable `authorization_function` (`packages/mlflow/mlflow/server/auth/config.py`); a short function of ours reads the user oauth2-proxy verified and maps it to an MLflow user. That function lives in `src/mlops/`, not in `packages/` |
+| Platform MCP server (HTTP) | A Keycloak-issued bearer token, checked by the same proxy |
+
+With this, the surface stops being loopback-only for a team deployment and still stores
+nothing: it forwards the user to MLflow, which enforces permissions. Decision 15's "no
+authentication" stance gets a new record that supersedes it; the old one is not edited.
+
+### Tracking database: PostgreSQL with pg8000 (proposed)
+
+| Option | Buys | Costs |
+| :--- | :--- | :--- |
+| **PostgreSQL + pg8000** (proposed) | Concurrent writers: several members, cloud jobs and the auth tables at once. PostgreSQL's own licence and pg8000 (BSD-3-Clause, 1.31.6, released 2026-10-26) both allow redistribution | One more service to run and back up. pg8000 is pure Python and less common under MLflow than psycopg; I have not verified that MLflow's migrations run cleanly on it |
+| PostgreSQL + psycopg / psycopg2 | The driver MLflow is most often run with | LGPL-3.0, which does not meet the "permissive enough to redistribute" bar set for notebooks |
+| SQLite on one host | No service, one file | One writer at a time: vendored MLflow already serialises SQLite work (`store/db/trace_rollups.py`, `server/jobs/utils.py`). Cloud jobs writing back over the network make that the bottleneck; moving to PostgreSQL later is a migration I have not checked |
+
+SQLAlchemy 2.1.8 and Alembic 1.20.1 are already locked; pg8000 would be the one new
+dependency (ask-first).
+
+### Cloud credentials
+
+One set per team, held by the job backend (SkyPilot's own credential configuration). Jobs
+carry the submitting member's identity as an MLflow tag for attribution; they do not carry
+per-member cloud credentials.
 
 ## Fork or depend
 
@@ -172,11 +197,16 @@ Each new dependency is ask-first under `AGENTS.md`.
 | JupyterHub, JupyterLab, DockerSpawner, OAuthenticator | BSD-3-Clause | Pinned, deployed beside the platform |
 | SeaweedFS | Apache-2.0 | Optional deployment, not a dependency |
 | MCP servers in §2 | MIT / Apache-2.0 / BSD-3-Clause | Pinned in `.mcp.json` |
+| Keycloak | Apache-2.0 | Deployed beside the platform |
+| oauth2-proxy | MIT | Deployed in front of the surface and MLflow |
+| PostgreSQL | PostgreSQL Licence | Deployed beside the platform |
+| pg8000 | BSD-3-Clause | Pinned dependency (team-server extra) |
 
 ## Phasing
 
 1. Connections: `connections.yaml`, `mlops connect`, DVC and MLflow wiring, Connections page.
-2. Team: shared MLflow server with workspaces, authentication on the surface, Projects page.
+2. Team: Keycloak, oauth2-proxy, shared MLflow server on PostgreSQL with workspaces, the
+   `authorization_function`, Projects page.
 3. Jobs: `local` backend, then `cloud` through SkyPilot; Jobs page.
 4. Datasets and Leaderboard pages.
 5. JupyterHub with shared project mounts; `.mcp.json` with the §2 servers.
@@ -184,8 +214,8 @@ Each new dependency is ask-first under `AGENTS.md`.
 
 ## Still open
 
-1. **Identity provider** for the team: which OIDC provider, and whether MLflow's auth app
-   can use it or needs an adapter.
-2. **The tracking database** for a team server: PostgreSQL (new driver dependency) or
-   SQLite on one host.
-3. **Cloud credentials for jobs**: per member, or one per team held by the job backend.
+None from the owner's list. Two things to check when phase 2 starts, not decisions:
+
+1. That MLflow's migrations and auth tables run on PostgreSQL through pg8000.
+2. Whether MLflow's auth app accepts the identity oauth2-proxy passes without further
+   changes beyond the `authorization_function`.
