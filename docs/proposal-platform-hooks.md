@@ -1,8 +1,8 @@
 # Proposal: storage and data hooks, MCP operability, an experiments surface
 
-Status: **proposed**, revised 2026-11-18 with the owner's answers (below), twice. No entry in
-`docs/decisions.yaml` yet; each phase records its own when it starts. Licences were read
-from each project's GitHub repository on 2026-11-17 and 2026-11-18, not from memory.
+Status: **accepted** as the plan on 2026-11-18 (decision 51), after the owner's answers below.
+Each phase records its own decision when it starts. Licences were read from each project's
+GitHub repository on 2026-11-17 and 2026-11-18, not from memory.
 
 ## The owner's answers
 
