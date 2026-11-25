@@ -86,3 +86,81 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Proposed fix:** the owner says yes, then `git push -u origin platform-connections` and a PR to
   `main`. Pushing is outward-facing, so it waits for the owner.
 - **Status:** open
+
+## R6 A run's `user_id` is whatever the client sends
+
+- **From:** phase 2, Team (decisions 54, 55)
+- **Gap:** MLflow takes a run's `user_id` from the request and does not replace it with the
+  signed-in user, so a script can attribute a run to anyone, and a run created over plain REST
+  has none. Projects are attributed, because MLflow records their creator as an ownership grant.
+  Attribution is one of the two reasons logins exist (proposal §5).
+- **Where:** `_create_run()`, [packages/mlflow/mlflow/server/handlers.py:2013](../packages/mlflow/mlflow/server/handlers.py#L2013)
+  (reads `request_message.user_id`); the signed-in name is set by `_before_request` as
+  `g.mlflow_authenticated_user`.
+- **Reproduce:** sign in through `http://localhost:4180` and `POST /api/2.0/mlflow/runs/create`
+  without `user_id`; `runs/get` shows `user_id` empty (run 2026-11-25, docs/team.md).
+- **Proposed fix:** step 2 of "If MLflow's auth gets in the way": our own `mlflow.app` entry point
+  wrapping MLflow's auth app with a before-request hook that rewrites `user_id` (and the
+  `mlflow.user` tag) on run creation to the signed-in user. Owner decision first: it is the first
+  use of step 2.
+- **Status:** open
+
+## R7 No health checks in the team compose file
+
+- **From:** phase 2, Team (decision 54)
+- **Gap:** on this host every `exec` into a compose-created container is refused by rootless crun
+  (`write to /proc/self/oom_score_adj: Permission denied`), so health checks were removed and start
+  order relies on `depends_on` plus `restart: on-failure`. Containers made with the podman CLI do
+  accept exec. `podman exec ... psql` does not work either.
+- **Where:** [deploy/team/compose.yaml:18](../deploy/team/compose.yaml#L18) (the comment); docs/team.md, "Known limits".
+- **Reproduce:** `podman compose -f deploy/team/compose.yaml up -d`, then
+  `podman exec mlops-team-postgres-1 true`.
+- **Proposed fix:** find why API-created containers differ (compare their OCI `config.json` with
+  a CLI-created one), or run the stack with `podman kube play`; then restore the health checks.
+- **Status:** open
+
+## R8 MLflow's Assistant runs tools on the host for direct loopback callers
+
+- **From:** phase 2, Team (decision 54)
+- **Risk:** the Assistant runs tools (Bash, file and python tools) on the server host for callers
+  it considers local: a loopback address with no forwarding header. Through oauth2-proxy a member is
+  not local (403, checked 2026-11-25), but anyone on the server host holding a valid token who calls
+  `127.0.0.1:5050` directly is. That matters on a shared host.
+- **Where:** `_is_localhost()`, [packages/mlflow/mlflow/server/assistant/api.py:134](../packages/mlflow/mlflow/server/assistant/api.py#L134).
+- **Proposed fix:** have `mlops team server` turn the Assistant off for non-admins, or require
+  `MLFLOW_ENABLE_ASSISTANT_SANDBOX=true` (needs Docker), once the setting that does it is confirmed
+  in the vendored MLflow. Not urgent on a single-user host.
+- **Status:** open
+
+## R9 The surface's adjudication and annotation writes are not covered by MLflow permissions
+
+- **From:** phase 2, Team (decision 54)
+- **Gap:** verdicts and finalising write case sets on the surface host's disk, and the reviewer's
+  name is typed, not taken from the sign-in. Behind oauth2-proxy only signed-in people reach them,
+  but any of them can write as any reviewer name. Annotations go to MLflow, so MLflow checks them.
+- **Where:** [src/mlops/surface/api.py:128-140](../src/mlops/surface/api.py#L128-L140) (`verdicts`, `finalise`).
+- **Proposed fix:** in team mode, take the reviewer from `/api/team`'s user and refuse a body
+  `reviewer` that differs; decide with the owner who may finalise a set.
+- **Status:** open
+
+## R10 Plain HTTP on loopback only; oauth2-proxy cookies not marked secure
+
+- **From:** phase 2, Team (decision 54)
+- **Gap:** Keycloak, both proxies, MLflow and the surface bind to 127.0.0.1 over HTTP, with
+  `--cookie-secure=false`. That's fine for one machine, but the team can't use it from other
+  machines yet.
+- **Where:** [deploy/team/compose.yaml:58](../deploy/team/compose.yaml#L58) (`KC_HTTP_ENABLED`),
+  [:98](../deploy/team/compose.yaml#L98) and [:129](../deploy/team/compose.yaml#L129) (`--cookie-secure=false`).
+- **Proposed fix:** a TLS reverse proxy in front, `KC_HOSTNAME` set to the real https address,
+  `--cookie-secure=true`, and the redirect URIs in the realm export updated to match.
+- **Status:** open
+
+## R11 A misspelt Keycloak group creates a workspace
+
+- **From:** phase 2, Team (decision 55)
+- **Risk:** any group named `team-<name>` makes a workspace on its first member's sign-in, so a
+  typo (`team-dmeo`) creates a stray team, which is never deleted automatically.
+- **Where:** `_ensure_workspaces()`, [src/mlops/team_auth.py:112-140](../src/mlops/team_auth.py#L112-L140).
+- **Proposed fix:** optionally restrict team groups to a Keycloak parent group (for example
+  `/teams/<name>`), and add a command that lists workspaces with no members for an admin to remove.
+- **Status:** open
