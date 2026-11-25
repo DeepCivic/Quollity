@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -65,8 +66,9 @@ def server_env(args: argparse.Namespace, ini: Path, environ: dict[str, str]) -> 
 
 
 def server_command(args: argparse.Namespace) -> list[str]:
+    # A team is a workspace (decision 51); the workspace store lives in the tracking database.
     cmd = [str(Path(sys.executable).with_name("mlflow")), "server", "--app-name", "basic-auth",
-           "--host", "127.0.0.1", "--port", str(args.port)]
+           "--enable-workspaces", "--host", "127.0.0.1", "--port", str(args.port)]
     if args.artifacts_destination:
         cmd += ["--artifacts-destination", args.artifacts_destination]
     return cmd
@@ -81,7 +83,12 @@ def _run(args: argparse.Namespace) -> int:
     ini = write_auth_ini(run_dir, database_uri("mlflow_auth", args.pg_host, args.pg_port,
                                                 os.environ[PG_PASSWORD_ENV]))
     try:
-        return subprocess.call(server_command(args), env=server_env(args, ini, dict(os.environ)))
+        proc = subprocess.Popen(server_command(args), env=server_env(args, ini, dict(os.environ)))
+        # SIGTERM would otherwise end this process without the `finally`, leaving the file holding
+        # the database password behind. Pass the signal on and wait for MLflow to exit instead.
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda signum, _frame: proc.send_signal(signum))
+        return proc.wait()
     finally:
         ini.unlink(missing_ok=True)
 

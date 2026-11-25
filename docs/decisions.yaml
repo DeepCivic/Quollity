@@ -1799,3 +1799,36 @@ decisions:
       - psycopg or psycopg2 - LGPL-3.0 (decision 51).
       - Keycloak on its own database (dev-mode H2) - a second thing to back up, and H2 is not for production use.
       - Keycloak 26.8.2 - built 2026-11-19, under the two-week age rule; 26.8.1 was built 2026-10-31.
+  - id: 55
+    title: A team's workspace is made from its Keycloak group, and "every member edits every project" is a members role, not default_permission
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      Decision 54 turns on MLflow workspaces. Two things were open. First, only an MLflow global admin can create a
+      workspace, and no Keycloak user is one; the owner chose on 2026-11-25 that teams are made in Keycloak only.
+      Second, decisions 51 and 54 expected default_permission = EDIT to make every project editable by every
+      member, following the comment in packages/mlflow/mlflow/server/auth/permissions.py that USE "receives
+      default_permission". Run end to end on 2026-11-25, it does not: with workspaces on, a resource with no grant
+      resolves to NO_PERMISSIONS (`_role_permission_for` in packages/mlflow/mlflow/server/auth/__init__.py), and
+      member1 got 403 logging a run in admin1's project. Only the `default` workspace with
+      grant_default_workspace_access inherits default_permission.
+    decision: >-
+      On each sign-in, mlops.team_auth creates the workspace for every team-<name> group the user is in if it is
+      missing, using MLflow's own name rules (a group whose name MLflow refuses is ignored and logged). In each team
+      workspace it keeps a role named team-members holding ('workspace', '*', USE) and ('experiment', '*', EDIT),
+      assigns every member of the team to it, and unassigns anyone who has left the group. The direct workspace
+      grant stays the member/admin split: USE, or MANAGE for team-<name>-admins. Workspaces are never deleted from
+      here. This is still step 1 of "If MLflow's auth gets in the way": store calls from our function, nothing
+      under packages/ changed.
+    consequences: >-
+      A member can create projects, log runs and rename any project in the team; deleting someone else's project
+      and administering roles need MANAGE. A typo in a Keycloak group name creates a workspace. Admins can edit the
+      team-members role in MLflow's UI; the function only creates it when missing and does not reset its grants.
+      default_permission = EDIT in the auth ini now matters only with workspaces off.
+    reason_recorded: true
+    alternatives_considered:
+      - An `mlops team workspace add` command run with the MLflow bootstrap admin password - a second place where
+        teams are made, and a group without a workspace gives its members nothing until someone runs it.
+      - grant_default_workspace_access = true - applies to the `default` workspace only, not to team workspaces.
+      - Edit MLflow so default_permission applies in every workspace - step 3, a change under packages/; the role
+        does the same with MLflow's own mechanism.

@@ -7,8 +7,11 @@ oauth2-proxy signs people in with Keycloak and forwards their ID token as
 2. makes sure an MLflow user of that name exists, creating it on first sign-in with a random
    password nobody is told, so basic-auth sign-in stays closed for these users;
 3. sets the user's workspace roles from their Keycloak groups: `team-<name>` gives USE in
-   workspace `<name>`, `team-<name>-admins` gives MANAGE. Keycloak is the one place membership
-   is managed, so a direct workspace grant that no group backs is removed.
+   workspace `<name>` and the team's `team-members` role (edit every project there),
+   `team-<name>-admins` gives MANAGE. Keycloak is the one place membership
+   is managed, so a direct workspace grant that no group backs is removed. A team's workspace is
+   created on the first sign-in of anyone in its group (decided with the owner 2026-11-25:
+   teams are made in Keycloak only); workspaces are never deleted from here.
 
 Configured in the auth ini as `authorization_function = mlops.team_auth:authenticate`, with the
 issuer and audience in MLOPS_OIDC_ISSUER and MLOPS_OIDC_AUDIENCE. MLflow imports this module
@@ -42,6 +45,15 @@ LEEWAY_SECONDS = 30  # clock skew between Keycloak's host and this one
 _ADMIN = re.compile(r"^team-(?P<ws>[a-z0-9][a-z0-9-]*)-admins$")
 _MEMBER = re.compile(r"^team-(?P<ws>[a-z0-9][a-z0-9-]*)$")
 _RANK = {"USE": 1, "MANAGE": 2}
+
+# With workspaces on, MLflow gives a resource nobody has a grant on NO permission, not the ini's
+# default_permission (packages/mlflow/mlflow/server/auth/__init__.py, `_role_permission_for`;
+# only the `default` workspace with grant_default_workspace_access inherits it). "Every member
+# edits every project" (decision 51) is therefore a role in each team workspace with a wildcard
+# experiment grant, and every member of the team is assigned to it. Deleting a project and
+# administering roles still need MANAGE, which only the admin group gets.
+MEMBERS_ROLE = "team-members"
+MEMBERS_GRANTS = (("workspace", "*", "USE"), ("experiment", "*", "EDIT"))
 
 # username -> the workspace roles last written for them, so a request with unchanged groups
 # costs no database write. Per process; a restart re-syncs on each user's next request.
@@ -97,12 +109,46 @@ def workspace_roles(groups: list[str]) -> dict[str, str]:
     return roles
 
 
+def _ensure_workspaces(roles: dict[str, str]) -> dict[str, str]:
+    """Create each team's workspace if it is missing; drop roles for names MLflow will not take."""
+    from mlflow.entities.workspace import Workspace
+    from mlflow.environment_variables import MLFLOW_ENABLE_WORKSPACES
+    from mlflow.exceptions import MlflowException
+    from mlflow.server.workspace_helpers import _get_workspace_store
+    from mlflow.store.workspace.abstract_store import WorkspaceNameValidator
+
+    if not MLFLOW_ENABLE_WORKSPACES.get():
+        return roles
+    kept = {}
+    for ws, perm in roles.items():
+        try:
+            WorkspaceNameValidator.validate(ws)
+        except MlflowException as e:
+            _log.warning("team_auth: group team-%s ignored: %s", ws, e.message)
+            continue
+        kept[ws] = perm
+    ws_store = _get_workspace_store()
+    existing = {w.name for w in ws_store.list_workspaces()}
+    for ws in kept.keys() - existing:
+        try:
+            ws_store.create_workspace(Workspace(name=ws, description=f"Team {ws} (Keycloak group team-{ws})"))
+            _log.info("team_auth: created workspace %s", ws)
+        except MlflowException:
+            # Another worker created it first; anything else would surface on the role write below.
+            if ws not in {w.name for w in ws_store.list_workspaces()}:
+                raise
+    return kept
+
+
 def _sync(store, username: str, roles: dict[str, str]) -> None:
     """Create the MLflow user if new, then make its direct workspace grants equal *roles*."""
     with _lock:
         if _synced.get(username) == roles:
             return
     from mlflow.exceptions import MlflowException
+
+    wanted = roles
+    roles = _ensure_workspaces(roles)
 
     if not store.has_user(username):
         try:
@@ -117,8 +163,32 @@ def _sync(store, username: str, roles: dict[str, str]) -> None:
             store.set_workspace_permission(ws, username, perm)
     for ws in current.keys() - roles.keys():
         store.delete_workspace_permission(ws, username)
+
+    uid = store.get_user(username).id
+    in_members = {r.workspace: r.id for r in store.list_user_roles(uid) if r.name == MEMBERS_ROLE}
+    for ws in roles.keys() - in_members.keys():
+        store.assign_role_to_user(uid, _members_role(store, ws))
+    for ws in in_members.keys() - roles.keys():
+        store.unassign_role_from_user(uid, in_members[ws])
     with _lock:
-        _synced[username] = dict(roles)
+        _synced[username] = dict(wanted)
+
+
+def _members_role(store, ws: str) -> int:
+    """The id of workspace *ws*'s members role, creating it with its grants if missing."""
+    from mlflow.exceptions import MlflowException
+
+    try:
+        return store.get_role_by_name(ws, MEMBERS_ROLE).id
+    except MlflowException:
+        pass
+    try:
+        role = store.create_role(MEMBERS_ROLE, ws, "Every member of the team: edit every project (mlops.team_auth)")
+    except MlflowException:
+        return store.get_role_by_name(ws, MEMBERS_ROLE).id  # another worker made it first
+    for grant in MEMBERS_GRANTS:
+        store.add_role_permission(role.id, *grant)
+    return role.id
 
 
 def _unauthorized(reason: str) -> Response:

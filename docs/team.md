@@ -104,6 +104,27 @@ oauth2-proxy signs the person in with Keycloak and forwards their ID token as
 Keycloak's tokens last 5 minutes, so oauth2-proxy refreshes the session every 4
 (`--cookie-refresh=4m`).
 
+### Teams are workspaces
+
+`mlops team server` starts MLflow with `--enable-workspaces`. The workspace store is the
+tracking database. Requests choose a workspace with the `X-MLFLOW-WORKSPACE` header, and
+MLflow's own pages do this for you. To make a team, create the two groups in Keycloak and add
+people to them:
+
+| Keycloak group | In workspace `<name>` |
+| :--- | :--- |
+| `team-<name>` | `USE`, plus the `team-members` role: create projects, log runs, edit every project in the team |
+| `team-<name>-admins` | `MANAGE`: everything above, plus deleting anyone's project and administering roles and users |
+
+The first person from a team to sign in creates its workspace and its `team-members` role,
+which holds `('workspace', '*', USE)` and `('experiment', '*', EDIT)` (decision 55). Leaving
+the group removes both grants on that person's next request. Workspaces are never deleted
+automatically. Nobody gets anything in the `default` workspace.
+
+`default_permission` in MLflow's auth settings does not give members access to each other's
+projects when workspaces are on. A project nobody has a grant on is denied, which is why the
+role exists.
+
 MLflow's Assistant runs tools on the server host for callers it considers local. A request
 that comes through oauth2-proxy carries `X-Forwarded-For` and is not local. Someone on the
 server host who calls `127.0.0.1:5050` directly with a valid token is.
@@ -138,3 +159,23 @@ Check (b), whether MLflow accepts the user oauth2-proxy passes with nothing more
 `tests/test_team_auth.py` covers the token checks (expired, wrong audience, wrong issuer, wrong
 key, no expiry, `alg: none`, no username, the reserved admin name), the group mapping, the user
 sync and the launcher, without Keycloak.
+
+Workspaces, end to end on 2026-11-25. `member1` and `admin1` signed in through Keycloak and
+oauth2-proxy, working in workspace `demo`, which was created by the first sign-in:
+
+| Request | Result |
+| :--- | :--- |
+| `member1` lists workspaces | only `demo` |
+| `admin1` creates a project, then `member1` creates one | 200, 200 |
+| `member1` logs a run in `admin1`'s project | 200 (before the `team-members` role: 403) |
+| `member1` renames `admin1`'s project | 200 |
+| `member1` deletes `admin1`'s project | 403 |
+| `member1` creates a role in `demo` | 403 |
+| `admin1` creates a role in `demo` | 200 |
+| `admin1` logs a run in and deletes `member1`'s project | 200, 200 |
+| `member1` searches the `default` workspace | 200, no projects |
+
+Not attributed by the server: a run's `user_id` is whatever the client sends, and MLflow does
+not overwrite it with the signed-in user. A run created over REST without one has an empty
+`user_id`. Projects are attributed, because MLflow records their creator as an ownership
+grant. See the backlog.

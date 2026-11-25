@@ -31,6 +31,7 @@ class _Keys:
 class FakeStore:
     def __init__(self):
         self.users, self.perms, self.calls = set(), {}, []
+        self.roles, self.grants, self.assigned = {}, {}, {}
 
     def has_user(self, u):
         return u in self.users
@@ -49,6 +50,50 @@ class FakeStore:
     def delete_workspace_permission(self, ws, u):
         self.calls.append(("delete", ws, u))
         del self.perms[(u, ws)]
+
+    # Roles: (workspace, name) -> id, id -> grants, and user -> assigned role ids.
+    roles: dict
+    grants: dict
+    assigned: dict
+
+    def get_user(self, u):
+        assert u in self.users
+        ids = self.__dict__.setdefault("ids", {})
+        return types.SimpleNamespace(id=ids.setdefault(u, len(ids) + 1), username=u)
+
+    def get_role_by_name(self, ws, name):
+        from mlflow.exceptions import MlflowException
+
+        if (ws, name) not in self.roles:
+            raise MlflowException(f"no role {name} in {ws}")
+        return types.SimpleNamespace(id=self.roles[(ws, name)])
+
+    def create_role(self, name, ws, description=None):
+        self.calls.append(("create_role", ws, name))
+        rid = len(self.roles) + 100
+        self.roles[(ws, name)] = rid
+        self.grants[rid] = []
+        return types.SimpleNamespace(id=rid)
+
+    def add_role_permission(self, rid, rtype, pattern, perm):
+        self.grants[rid].append((rtype, pattern, perm))
+
+    def list_user_roles(self, uid):
+        by_id = {rid: key for key, rid in self.roles.items()}
+        return [types.SimpleNamespace(id=rid, workspace=by_id[rid][0], name=by_id[rid][1])
+                for rid in self.assigned.get(uid, set())]
+
+    def assign_role_to_user(self, uid, rid):
+        self.calls.append(("assign", uid, rid))
+        self.assigned.setdefault(uid, set()).add(rid)
+
+    def unassign_role_from_user(self, uid, rid):
+        self.calls.append(("unassign", uid, rid))
+        self.assigned[uid].discard(rid)
+
+    def members_of(self, ws):
+        rid = self.roles.get((ws, team_auth.MEMBERS_ROLE))
+        return {u for u in self.users if rid in self.assigned.get(self.get_user(u).id, set())}
 
 
 @pytest.fixture
@@ -170,3 +215,63 @@ def test_missing_secrets_stop_before_anything_starts(monkeypatch, capsys):
         monkeypatch.delenv(v, raising=False)
     assert team._run(_args()) == 2
     assert team.PG_PASSWORD_ENV in capsys.readouterr().err
+
+
+class FakeWorkspaces:
+    def __init__(self, names=("default",)):
+        self.names, self.created = set(names), []
+
+    def list_workspaces(self):
+        return [types.SimpleNamespace(name=n) for n in sorted(self.names)]
+
+    def create_workspace(self, ws):
+        self.created.append(ws.name)
+        self.names.add(ws.name)
+        return ws
+
+
+@pytest.fixture
+def workspaces(store, monkeypatch):
+    from mlflow.server import workspace_helpers
+
+    monkeypatch.setenv("MLFLOW_ENABLE_WORKSPACES", "true")
+    w = FakeWorkspaces()
+    monkeypatch.setattr(workspace_helpers, "_get_workspace_store", lambda *a, **k: w)
+    return w
+
+
+def test_team_workspace_is_created_once_from_the_group(store, workspaces):
+    call("Bearer " + token(groups=["team-demo"]))
+    call("Bearer " + token(preferred_username="admin1", groups=["team-demo", "team-demo-admins"]))
+    assert workspaces.created == ["demo"]
+    assert store.perms == {("member1", "demo"): "USE", ("admin1", "demo"): "MANAGE"}
+
+
+def test_group_whose_name_mlflow_refuses_is_skipped(store, workspaces):
+    a = call("Bearer " + token(groups=["team-demo", "team-api"]))  # "api" is reserved by MLflow
+    assert a.username == "member1"
+    assert workspaces.created == ["demo"]
+    assert store.perms == {("member1", "demo"): "USE"}
+
+
+def test_workspaces_off_creates_none(store, monkeypatch):
+    monkeypatch.delenv("MLFLOW_ENABLE_WORKSPACES", raising=False)
+    call("Bearer " + token())
+    assert store.perms == {("member1", "demo"): "USE"}
+
+
+def test_every_member_edits_every_project_through_one_role_per_team(store):
+    call("Bearer " + token(groups=["team-demo"]))
+    call("Bearer " + token(preferred_username="admin1", groups=["team-demo", "team-demo-admins"]))
+    rid = store.roles[("demo", team_auth.MEMBERS_ROLE)]
+    assert store.grants[rid] == [("workspace", "*", "USE"), ("experiment", "*", "EDIT")]
+    assert [c for c in store.calls if c[0] == "create_role"] == [("create_role", "demo", "team-members")]
+    assert store.members_of("demo") == {"member1", "admin1"}
+
+
+def test_leaving_the_team_leaves_the_members_role(store):
+    call("Bearer " + token(groups=["team-demo", "team-ml"]))
+    assert store.members_of("ml") == {"member1"}
+    call("Bearer " + token(groups=["team-demo"]))
+    assert store.members_of("ml") == set()
+    assert store.members_of("demo") == {"member1"}
