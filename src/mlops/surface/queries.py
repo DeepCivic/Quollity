@@ -191,3 +191,35 @@ def compare_runs(run_a: str, run_b: str) -> dict[str, Any]:
     from mlops.eval.compare import compare, load_result
 
     return compare(load_result(run_a), load_result(run_b))
+
+
+# --- Projects (decision 54) -------------------------------------------------------------------
+
+def list_projects() -> list[dict[str, Any]]:
+    """Active experiments, newest first. On the team server: those of the chosen workspace that
+    the signed-in person may read, as MLflow filters them."""
+    exps = mlflow.MlflowClient().search_experiments(view_type=ViewType.ACTIVE_ONLY, max_results=1000,
+                                                    order_by=["creation_time DESC"])
+    return [{"experiment_id": e.experiment_id, "name": e.name, "created": e.creation_time,
+             "updated": e.last_update_time} for e in exps]
+
+
+def create_project(name: str) -> dict[str, Any]:
+    eid = mlflow.MlflowClient().create_experiment(name)
+    return {"experiment_id": eid, "name": name}
+
+
+def team_identity(tracking_uri: str) -> dict[str, Any]:
+    """Who MLflow thinks is signed in, and the workspaces they may use. Through MLflow's own HTTP
+    helper, so the forwarded identity is added the same way as for every other call."""
+    from mlflow.utils.rest_utils import MlflowHostCreds, http_request, verify_rest_response
+
+    creds = MlflowHostCreds(tracking_uri)
+
+    def get(endpoint: str) -> dict[str, Any]:
+        r = http_request(creds, endpoint, "GET", max_retries=0)
+        return verify_rest_response(r, endpoint).json()
+
+    user = get("/api/2.0/mlflow/users/current")["user"]
+    workspaces = [w["name"] for w in get("/api/3.0/mlflow/workspaces").get("workspaces", [])]
+    return {"user": user["username"], "is_admin": bool(user.get("is_admin")), "workspaces": workspaces}

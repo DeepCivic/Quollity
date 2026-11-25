@@ -63,6 +63,11 @@ eval = [
 [project.scripts]
 mlops = "mlops.cli:main"
 
+# The surface forwards the signed-in person's token to the team MLflow server through MLflow's
+# documented header-provider plugin point (decision 54). Inert outside a surface request.
+[project.entry-points."mlflow.request_header_provider"]
+mlops-forwarded-identity = "mlops.surface.forward:ForwardedIdentity"
+
 [dependency-groups]
 dev = ["pytest==9.2.0"]
 

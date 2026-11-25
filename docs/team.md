@@ -129,6 +129,31 @@ MLflow's Assistant runs tools on the server host for callers it considers local.
 that comes through oauth2-proxy carries `X-Forwarded-For` and is not local. Someone on the
 server host who calls `127.0.0.1:5050` directly with a valid token is.
 
+## The surface
+
+```sh
+mlops surface --team-server http://127.0.0.1:5050    # on 127.0.0.1:8600; people use http://localhost:4181
+```
+
+A second oauth2-proxy (`oauth2-proxy-surface`, `:4181`) signs people in and forwards their ID
+token. The surface stores no session. For each request, middleware holds the token and the
+chosen team (`X-MLFLOW-WORKSPACE`), and `mlops.surface.forward.ForwardedIdentity`, registered
+with MLflow as a request header provider (`pyproject.toml`), adds them to every MLflow call
+made while serving it. Every page, old and new, reads and writes as the person signed in.
+MLflow, through `mlops.team_auth`, decides what they may do.
+
+The surface refuses to start with `--team-server` if `MLFLOW_TRACKING_TOKEN`,
+`MLFLOW_TRACKING_USERNAME` or `MLFLOW_TRACKING_PASSWORD` is set. MLflow sends those after the
+forwarded header, so every page would act as that one account.
+
+**Projects** lists the chosen team's projects (MLflow experiments) and creates one. Someone
+in more than one team picks which one, and the choice is remembered in their browser and sent
+with every call.
+
+Not covered by sign-in: the adjudication and annotation writes go to case sets on this
+machine's disk, and the reviewer's name is typed rather than taken from the sign-in. Behind
+the proxy only signed-in people reach them, but MLflow's permissions do not apply to them.
+
 ## What has been checked
 
 On 2026-11-25, against the containers above (proposal, "Still open", item 1):
@@ -179,3 +204,19 @@ Not attributed by the server: a run's `user_id` is whatever the client sends, an
 not overwrite it with the signed-in user. A run created over REST without one has an empty
 `user_id`. Projects are attributed, because MLflow records their creator as an ownership
 grant. See the backlog.
+
+The surface, end to end on 2026-11-25, signing in through Keycloak at `http://localhost:4181`:
+
+| Request | Result |
+| :--- | :--- |
+| `member1`, `GET /api/team` | `user: member1`, `workspaces: [demo]` |
+| `member1` creates a project in `demo` | 201 |
+| `member1` lists `demo`'s projects | the new project and the team's others |
+| `member1` lists projects in `default` | none |
+| `member1`, the Runs page's API in `demo` | the team's runs |
+| `admin1`, `GET /api/team` | `user: admin1`, `workspaces: [demo]` |
+| straight to the surface on `127.0.0.1:8600` with no token: team, list, create | 401 from MLflow, passed through |
+
+`tests/test_surface_team.py` checks that each request's token reaches the MLflow calls made
+while serving that request and no other, that only a bearer token is passed on, and that
+MLflow's 403 stays a 403.

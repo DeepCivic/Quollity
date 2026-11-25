@@ -1,4 +1,4 @@
-import { Activity, Boxes, ClipboardCheck, Database, Gauge, ListChecks, Minimize2 } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, Database, FolderKanban, Gauge, ListChecks, Minimize2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Mono, PageHeader } from "@/components/bits";
@@ -11,10 +11,12 @@ import { Connections } from "@/pages/Connections";
 import { EvaluationDetail, Evaluations } from "@/pages/Evaluation";
 import { Models } from "@/pages/Models";
 import { Performance } from "@/pages/Performance";
+import { Projects } from "@/pages/Projects";
 import { Quantisation } from "@/pages/Quantisation";
 import { RunDetailPage, Runs } from "@/pages/Runs";
 
 const NAV = [
+  { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/", label: "Runs", icon: Activity },
   { to: "/models", label: "Models", icon: Boxes },
   { to: "/evaluation", label: "Evaluation", icon: ListChecks },
@@ -86,6 +88,7 @@ export function App() {
           <Route path="/adjudication" element={<Adjudication />} />
           <Route path="/adjudication/:name" element={<AdjudicationSet />} />
           <Route path="/connections" element={<Connections />} />
+          <Route path="/projects" element={<Projects />} />
           <Route path="*" element={<PageHeader title="No such page" sub="Nothing is served at this address." />} />
         </Routes>
       </main>

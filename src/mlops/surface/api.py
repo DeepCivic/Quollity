@@ -3,8 +3,13 @@
 Reads come from MLflow and the case sets through `queries` and `evalsets`. Connections are read
 from connections.yaml and tested on request. The only writes
 are adjudication verdicts into a case set (decision 12) and reviewer annotations onto an
-evaluation run (decision 17), both through the same functions the CLI uses. There is no
-authentication: `mlops surface` binds to loopback and says so (decision 15).
+evaluation run (decision 17), both through the same functions the CLI uses, and creating a
+project (an MLflow experiment).
+
+By itself the surface has no authentication and binds to loopback (decision 15). For a team
+(decision 54) it runs behind oauth2-proxy with `--team-server`: each request's token is passed
+on to the team MLflow server (`forward`), which decides what that person may see and do. The
+surface still stores nothing.
 """
 
 from __future__ import annotations
@@ -39,6 +44,10 @@ class ReviewerIn(BaseModel):
     reviewer: str = Field(min_length=1)
 
 
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=500)
+
+
 class AnnotationIn(BaseModel):
     sample_id: str
     epoch: int = 1
@@ -59,13 +68,21 @@ def _not_found(fn, *args, **kwargs):
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     except MlflowException as e:
-        raise HTTPException(404 if "RESOURCE_DOES_NOT_EXIST" in str(e.error_code) else 400, e.message) from e
+        code = str(e.error_code)
+        # The team server's refusals are the person's, not bad input: pass them through as such.
+        status = (404 if "RESOURCE_DOES_NOT_EXIST" in code else 403 if "PERMISSION_DENIED" in code
+                  else 401 if "UNAUTHENTICATED" in code else 409 if "RESOURCE_ALREADY_EXISTS" in code else 400)
+        raise HTTPException(status, e.message) from e
 
 
-def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = None) -> FastAPI:
+def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = None, team: bool = False) -> FastAPI:
     uri = tracking.configure()
     sets_root = Path(evalsets_dir) if evalsets_dir else evalsets.default_root()
     app = FastAPI(title="mlops surface", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+    if team:
+        from mlops.surface import forward
+
+        forward.install(app)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
@@ -124,6 +141,24 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
             return adjudicate.finalise(path, body.reviewer).as_dict()
         except ValueError as e:  # cases still pending: a conflict with the set's state, not bad input
             raise HTTPException(409, str(e)) from e
+
+    # Team and projects (decision 54). A project is an MLflow experiment; on the team server it lives
+    # in the workspace the page chose, and MLflow decides whether this person may list or create it.
+    @app.get("/api/team")
+    def team_info() -> dict[str, Any]:
+        if not team:
+            return {"team": False}
+        from mlops.surface import queries as Q
+
+        return {"team": True, **_not_found(Q.team_identity, uri)}
+
+    @app.get("/api/projects")
+    def projects() -> list[dict[str, Any]]:
+        return _not_found(queries.list_projects)
+
+    @app.post("/api/projects", status_code=201)
+    def create_project(body: ProjectIn) -> dict[str, Any]:
+        return _not_found(queries.create_project, body.name.strip())
 
     # Connections (decision 52): what each is and whether it answers. Option values are an
     # allowlist of non-secret settings, and credentials appear as "set or not", never read out.
