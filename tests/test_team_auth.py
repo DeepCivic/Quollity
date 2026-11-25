@@ -185,7 +185,8 @@ def test_grant_made_outside_keycloak_is_removed(store):
 
 def _args(**over):
     return argparse.Namespace(**({"port": 5050, "pg_host": "127.0.0.1", "pg_port": 5433, "issuer": ISSUER,
-                                  "audience": "mlops", "artifacts_destination": None} | over))
+                                  "audience": "mlops", "artifacts_destination": None,
+                                  "username_claims": "preferred_username,email", "groups_claim": "groups"} | over))
 
 
 def test_auth_ini_is_private_and_names_our_function(tmp_path):
@@ -205,6 +206,7 @@ def test_server_env_keeps_secrets_out_of_argv_and_drops_aws(tmp_path):
     assert "AWS_PROFILE" not in env
     assert env["MLFLOW_BACKEND_STORE_URI"].startswith("postgresql+pg8000://mlflow:s3cret@")  # pragma: allowlist secret -- the made-up test password above
     assert env["MLOPS_OIDC_ISSUER"] == ISSUER
+    assert env["MLOPS_OIDC_USERNAME_CLAIMS"] == "preferred_username,email" and env["MLOPS_OIDC_GROUPS_CLAIM"] == "groups"
     assert not any("s3cret" in c for c in cmd)
     assert cmd[cmd.index("--host") + 1] == "127.0.0.1"
     assert cmd[cmd.index("--app-name") + 1] == "basic-auth"
@@ -275,3 +277,23 @@ def test_leaving_the_team_leaves_the_members_role(store):
     call("Bearer " + token(groups=["team-demo"]))
     assert store.members_of("ml") == set()
     assert store.members_of("demo") == {"member1"}
+
+
+# --- any OpenID Connect provider (decision 56) -------------------------------------------
+
+def test_a_provider_without_preferred_username_falls_back_to_email(store):
+    a = call("Bearer " + token(preferred_username=None, email="ana@example.org", email_verified=True))
+    assert a.username == "ana@example.org"
+
+
+def test_an_unverified_email_is_never_a_username(store):
+    r = call("Bearer " + token(preferred_username=None, email="ceo@example.org", email_verified=False))
+    assert r.status_code == 401 and not store.calls
+
+
+def test_username_and_groups_claims_are_configurable(store, monkeypatch):
+    monkeypatch.setenv(team_auth.USERNAME_CLAIMS_ENV, "email")
+    monkeypatch.setenv(team_auth.GROUPS_CLAIM_ENV, "roles")
+    a = call("Bearer " + token(email="ana@example.org", groups=["team-other"], roles="team-demo team-demo-admins"))
+    assert a.username == "ana@example.org", "preferred_username ignored when not configured"
+    assert store.perms == {("ana@example.org", "demo"): "MANAGE"}, "groups read from `roles`, a space-separated string"

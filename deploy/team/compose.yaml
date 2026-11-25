@@ -12,6 +12,10 @@
 # the issuer in every token matches without turning issuer verification off. Serving a team on
 # other machines puts a TLS reverse proxy in front; that is not this file.
 #
+# Sign-in is any OpenID Connect provider (decision 56). The defaults are the bundled Keycloak realm;
+# to use another, set MLOPS_OIDC_ISSUER and MLOPS_OIDC_CLIENT_ID (and MLOPS_OIDC_CLIENT_SECRET to
+# that client's secret), start only postgres and the proxies, and see docs/team.md.
+#
 # Images are pinned by the digest of their image index, resolved with skopeo on 2026-11-25. The tag
 # beside each digest is for people; podman uses the digest.
 #
@@ -75,14 +79,14 @@ services:
     # oauth2-proxy v7.15.6, built 2026-11-05.
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
     network_mode: host
-    depends_on: [keycloak]
-    # Exits until Keycloak answers OIDC discovery; restarted until it does.
+    # No depends_on: with an outside provider Keycloak is not started. Until the issuer answers
+    # OIDC discovery this exits and is restarted.
     restart: on-failure
     command:
       - --http-address=127.0.0.1:4180
-      - --provider=keycloak-oidc
-      - --oidc-issuer-url=http://localhost:8180/realms/mlops
-      - --client-id=mlops
+      - --provider=${MLOPS_OIDC_PROVIDER:-oidc}
+      - --oidc-issuer-url=${MLOPS_OIDC_ISSUER:-http://localhost:8180/realms/mlops}
+      - --client-id=${MLOPS_OIDC_CLIENT_ID:-mlops}
       - --redirect-url=http://localhost:4180/oauth2/callback
       - --upstream=http://127.0.0.1:5050
       - --email-domain=*
@@ -106,14 +110,14 @@ services:
     # oauth2-proxy v7.15.6, built 2026-11-05.
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
     network_mode: host
-    depends_on: [keycloak]
-    # Exits until Keycloak answers OIDC discovery; restarted until it does.
+    # No depends_on: with an outside provider Keycloak is not started. Until the issuer answers
+    # OIDC discovery this exits and is restarted.
     restart: on-failure
     command:
       - --http-address=127.0.0.1:4181
-      - --provider=keycloak-oidc
-      - --oidc-issuer-url=http://localhost:8180/realms/mlops
-      - --client-id=mlops
+      - --provider=${MLOPS_OIDC_PROVIDER:-oidc}
+      - --oidc-issuer-url=${MLOPS_OIDC_ISSUER:-http://localhost:8180/realms/mlops}
+      - --client-id=${MLOPS_OIDC_CLIENT_ID:-mlops}
       - --redirect-url=http://localhost:4181/oauth2/callback
       - --upstream=http://127.0.0.1:8600
       - --email-domain=*

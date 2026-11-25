@@ -1,20 +1,24 @@
 """MLflow's `authorization_function` for the team server (decision 54).
 
-oauth2-proxy signs people in with Keycloak and forwards their ID token as
-`Authorization: Bearer <jwt>`; a script may send a Keycloak token the same way. This module:
+oauth2-proxy signs people in and forwards their ID token as `Authorization: Bearer <jwt>`; a
+script may send a token the same way. Nothing here is specific to Keycloak (decision 56): any
+OpenID Connect provider that signs ID tokens works, by issuer, audience and claim names. To use
+several providers at once, or one that is not OpenID Connect (GitHub), put a broker in front
+(Keycloak identity brokering, or Dex) so MLflow still trusts one issuer. This module:
 
 1. verifies the token: signature against the realm's published keys, issuer, audience, expiry;
 2. makes sure an MLflow user of that name exists, creating it on first sign-in with a random
    password nobody is told, so basic-auth sign-in stays closed for these users;
-3. sets the user's workspace roles from their Keycloak groups: `team-<name>` gives USE in
+3. sets the user's workspace roles from the token's groups: `team-<name>` gives USE in
    workspace `<name>` and the team's `team-members` role (edit every project there),
-   `team-<name>-admins` gives MANAGE. Keycloak is the one place membership
+   `team-<name>-admins` gives MANAGE. The identity provider is the one place membership
    is managed, so a direct workspace grant that no group backs is removed. A team's workspace is
    created on the first sign-in of anyone in its group (decided with the owner 2026-11-25:
-   teams are made in Keycloak only); workspaces are never deleted from here.
+   teams are made at the provider only); workspaces are never deleted from here.
 
 Configured in the auth ini as `authorization_function = mlops.team_auth:authenticate`, with the
-issuer and audience in MLOPS_OIDC_ISSUER and MLOPS_OIDC_AUDIENCE. MLflow imports this module
+issuer and audience in MLOPS_OIDC_ISSUER and MLOPS_OIDC_AUDIENCE, and the claims that carry the
+username and groups in MLOPS_OIDC_USERNAME_CLAIMS and MLOPS_OIDC_GROUPS_CLAIM. MLflow imports this module
 lazily, from inside its auth app, so `mlflow.server.auth` is imported inside functions here.
 """
 
@@ -38,7 +42,13 @@ _log = logging.getLogger(__name__)
 ISSUER_ENV = "MLOPS_OIDC_ISSUER"
 AUDIENCE_ENV = "MLOPS_OIDC_AUDIENCE"
 DEFAULT_AUDIENCE = "mlops"
-LEEWAY_SECONDS = 30  # clock skew between Keycloak's host and this one
+# Comma-separated, first one present wins. Keycloak sends preferred_username; for a provider that
+# sends none, email is the fallback.
+USERNAME_CLAIMS_ENV = "MLOPS_OIDC_USERNAME_CLAIMS"
+DEFAULT_USERNAME_CLAIMS = "preferred_username,email"
+GROUPS_CLAIM_ENV = "MLOPS_OIDC_GROUPS_CLAIM"
+DEFAULT_GROUPS_CLAIM = "groups"
+LEEWAY_SECONDS = 30  # clock skew between the provider's host and this one
 
 # Group name -> (workspace, permission). Admin first: `team-x-admins` would otherwise read as
 # membership of a workspace called `x-admins`.
@@ -75,15 +85,15 @@ def _settings() -> tuple[str, str]:
 
 @lru_cache(maxsize=4)
 def _jwks_client(issuer: str) -> jwt.PyJWKClient:
-    # Discovery, not a Keycloak-specific path, so another OIDC provider needs no code change.
+    # Discovery, not a provider-specific path, so another OIDC provider needs no code change.
     with urllib.request.urlopen(f"{issuer}/.well-known/openid-configuration", timeout=10) as r:
         jwks_uri = json.load(r)["jwks_uri"]
-    # PyJWKClient caches the key set and refetches on an unknown key id (Keycloak key rotation).
+    # PyJWKClient caches the key set and refetches on an unknown key id (key rotation).
     return jwt.PyJWKClient(jwks_uri, cache_keys=True, timeout=10)
 
 
 def verify(token: str) -> dict:
-    """The token's claims if Keycloak signed it for this audience and it has not expired."""
+    """The token's claims if the issuer signed it for this audience and it has not expired."""
     issuer, audience = _settings()
     try:
         key = _jwks_client(issuer).get_signing_key_from_jwt(token)
@@ -94,8 +104,29 @@ def verify(token: str) -> dict:
         raise TokenError(f"{type(e).__name__}: {e}") from e
 
 
+def username_from(claims: dict) -> str:
+    """The first configured username claim present in *claims*; TokenError if none is usable."""
+    names = [c.strip() for c in (os.environ.get(USERNAME_CLAIMS_ENV) or DEFAULT_USERNAME_CLAIMS).split(",") if c.strip()]
+    for name in names:
+        value = claims.get(name)
+        if isinstance(value, str) and value.strip():
+            # An address the provider says it has not verified is anyone's to type in.
+            if name == "email" and claims.get("email_verified") is False:
+                raise TokenError("the token's email is not verified")
+            return value.strip()
+    raise TokenError(f"token has none of the username claims {names}")
+
+
+def groups_from(claims: dict) -> list[str]:
+    """The configured groups claim as a list of names; a provider may send one space-separated string."""
+    raw = claims.get(os.environ.get(GROUPS_CLAIM_ENV) or DEFAULT_GROUPS_CLAIM) or []
+    if isinstance(raw, str):
+        raw = raw.split()
+    return [g for g in raw if isinstance(g, str)] if isinstance(raw, list) else []
+
+
 def workspace_roles(groups: list[str]) -> dict[str, str]:
-    """Keycloak group names -> {workspace: USE | MANAGE}, the higher role winning."""
+    """Group names -> {workspace: USE | MANAGE}, the higher role winning."""
     roles: dict[str, str] = {}
     for g in groups:
         g = g.rsplit("/", 1)[-1]  # a full group path if the mapper is set to send one
@@ -131,7 +162,7 @@ def _ensure_workspaces(roles: dict[str, str]) -> dict[str, str]:
     existing = {w.name for w in ws_store.list_workspaces()}
     for ws in kept.keys() - existing:
         try:
-            ws_store.create_workspace(Workspace(name=ws, description=f"Team {ws} (Keycloak group team-{ws})"))
+            ws_store.create_workspace(Workspace(name=ws, description=f"Team {ws} (sign-in group team-{ws})"))
             _log.info("team_auth: created workspace %s", ws)
         except MlflowException:
             # Another worker created it first; anything else would surface on the role write below.
@@ -208,16 +239,16 @@ def authenticate() -> Authorization | Response:
         claims = verify(token.strip())
     except TokenError as e:
         return _unauthorized(str(e))
-    username = claims.get("preferred_username")
-    if not isinstance(username, str) or not username:
-        return _unauthorized("token has no preferred_username")
+    try:
+        username = username_from(claims)
+    except TokenError as e:
+        return _unauthorized(str(e))
 
     from mlflow.server.auth import auth_config, store
 
-    # MLflow's own bootstrap admin is a global admin; a Keycloak account of the same name must
+    # MLflow's own bootstrap admin is a global admin; a provider account of the same name must
     # not inherit that.
     if username == auth_config.admin_username:
         return _unauthorized(f"{username!r} is reserved for MLflow's bootstrap admin")
-    groups = claims.get("groups") or []
-    _sync(store, username, workspace_roles([g for g in groups if isinstance(g, str)]))
+    _sync(store, username, workspace_roles(groups_from(claims)))
     return Authorization("bearer", {"username": username})

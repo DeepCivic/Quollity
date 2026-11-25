@@ -12,6 +12,7 @@ shares one MLflow server whose permissions follow the team.
 | PostgreSQL | 18.6 | `127.0.0.1:5433` | PostgreSQL |
 | Keycloak | 26.8.1 | `http://localhost:8180`, management `127.0.0.1:9180` | Apache-2.0 |
 | oauth2-proxy (MLflow) | v7.15.6 | `http://localhost:4180` → MLflow on `127.0.0.1:5050` | MIT |
+| oauth2-proxy (surface) | v7.15.6 | `http://localhost:4181` → surface on `127.0.0.1:8600` | MIT |
 
 PostgreSQL holds three databases, each with its own login role: `keycloak`, `mlflow` (tracking)
 and `mlflow_auth` (MLflow's users and permissions). They are created by
@@ -103,6 +104,32 @@ oauth2-proxy signs the person in with Keycloak and forwards their ID token as
 
 Keycloak's tokens last 5 minutes, so oauth2-proxy refreshes the session every 4
 (`--cookie-refresh=4m`).
+
+### Using another sign-in provider
+
+Nothing between the browser and MLflow is specific to Keycloak (decision 56). oauth2-proxy uses
+its generic `oidc` provider, and `mlops.team_auth` trusts one OpenID Connect issuer, found by
+discovery. Keycloak is the bundled default. There are two ways to use something else:
+
+| Route | When | What to set |
+| :--- | :--- | :--- |
+| **Broker through Keycloak** (recommended) | Several providers at once; providers that are not OpenID Connect (GitHub); providers with no groups (Google) | Add each provider under *Identity providers* in the `mlops` realm. Nothing changes here: MLflow still trusts Keycloak, and teams are still Keycloak groups |
+| **Point straight at the provider** | One OpenID Connect provider that sends group names, such as Entra ID, Authentik, GitLab or Dex | `MLOPS_OIDC_ISSUER`, `MLOPS_OIDC_CLIENT_ID` and `MLOPS_OIDC_CLIENT_SECRET` for the proxies; `mlops team server --issuer … --audience <client id>` and, if needed, `--username-claims` and `--groups-claim`. Start only `postgres` and the proxies |
+
+What the provider must give, either way:
+
+- **A signed ID token** whose `aud` is the client id. MLflow checks the signature against the
+  issuer's published keys.
+- **A username.** The first claim present from `--username-claims` (default
+  `preferred_username,email`). An `email` with `email_verified: false` is refused.
+- **Groups**, for team roles. The `--groups-claim` claim (default `groups`), as a list or a
+  space-separated string, holding names like `team-<name>` and `team-<name>-admins`. A provider
+  that sends group ids rather than names (Entra ID by default) needs its names-in-token
+  setting, or the broker route. Without groups, a person signs in but is in no team.
+
+Changing the username claim changes who MLflow thinks people are. `member1` and
+`member1@example.invalid` are different MLflow users, and the first one's project ownership does
+not carry over. Choose the claim before the team starts.
 
 ### Teams are workspaces
 
@@ -220,3 +247,16 @@ The surface, end to end on 2026-11-25, signing in through Keycloak at `http://lo
 `tests/test_surface_team.py` checks that each request's token reaches the MLflow calls made
 while serving that request and no other, that only a bearer token is passed on, and that
 MLflow's 403 stays a 403.
+
+Any provider, on 2026-11-25, after switching both proxies from `keycloak-oidc` to the generic
+`oidc` provider (still pointed at the bundled realm):
+
+- The sign-in and workspace checks above gave the same results: `member1` USE and `admin1`
+  MANAGE in `demo`, every bypass 401, members denied deleting projects and creating roles (403),
+  and the admin allowed both.
+- With `mlops team server --username-claims email`, the same Keycloak users came through as
+  `member1@example.invalid` and `admin1@example.invalid`. The admin had `MANAGE` and the
+  `team-members` role in `demo`.
+
+Not checked: a real third-party provider (Google, Entra ID, GitHub through brokering, Dex).
+No accounts for any exist on this machine.

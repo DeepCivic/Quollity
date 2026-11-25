@@ -1832,3 +1832,36 @@ decisions:
       - grant_default_workspace_access = true - applies to the `default` workspace only, not to team workspaces.
       - Edit MLflow so default_permission applies in every workspace - step 3, a change under packages/; the role
         does the same with MLflow's own mechanism.
+  - id: 56
+    title: Sign-in is any OpenID Connect provider - generic oauth2-proxy provider, configurable claims, one trusted issuer, a broker for the rest
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      The owner asked on 2026-11-25 for MLflow's sign-in to accept other identity providers, and whether a permissive
+      "LiteLLM for auth" exists. The pieces already in place are that: oauth2-proxy (MIT, read from GitHub on
+      2026-11-25) speaks many providers through one configuration, and Keycloak (Apache-2.0) brokers others,
+      including SAML, LDAP and providers that are not OpenID Connect, into one issuer. What tied the stack to
+      Keycloak was ours: oauth2-proxy's keycloak-oidc provider in compose, and mlops.team_auth reading only
+      preferred_username and groups.
+    decision: >-
+      Both proxies use oauth2-proxy's generic `oidc` provider, with provider, issuer and client id taken from
+      MLOPS_OIDC_PROVIDER, MLOPS_OIDC_ISSUER and MLOPS_OIDC_CLIENT_ID (defaults: the bundled realm), and no longer
+      depend on the Keycloak container. mlops.team_auth reads the username from the first of MLOPS_OIDC_USERNAME_CLAIMS
+      present (default preferred_username,email), refuses an email the token marks unverified, and reads groups from
+      MLOPS_OIDC_GROUPS_CLAIM (default groups), as a list or a space-separated string. MLflow trusts exactly one
+      issuer. Several providers, or one that is not OpenID Connect, go through a broker (Keycloak, already here; Dex,
+      Apache-2.0, is the lighter option) so that MLflow still sees one issuer and teams stay in one place.
+    consequences: >-
+      No new dependency and no change under packages/; MLflow's auth app still only sees our authorization_function
+      (decision 54, step 1). A provider without a groups claim gives sign-in but no team; brokering through Keycloak
+      fixes that. Changing the username claim makes different MLflow users, so it is chosen before a team starts.
+      Checked against Keycloak through the generic provider only; no real third-party provider was available.
+    reason_recorded: true
+    alternatives_considered:
+      - Several trusted issuers in mlops.team_auth - each with its own audience, claims and username space, which can
+        collide (two providers' "ana"); a broker keeps one namespace.
+      - Dex in place of Keycloak - Apache-2.0 (read from GitHub 2026-11-25) and lighter; as recalled, not checked in its
+        documentation, it federates upstream providers rather than administering users and groups itself. Decision 51
+        chose Keycloak; Dex stays an option behind the same configuration.
+      - Authlib or python-social-auth inside MLflow - a new dependency doing what oauth2-proxy already does outside
+        it, and it would need MLflow's auth app replaced (step 2) for the login flow.

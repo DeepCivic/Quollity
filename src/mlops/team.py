@@ -61,6 +61,8 @@ def server_env(args: argparse.Namespace, ini: Path, environ: dict[str, str]) -> 
         "MLFLOW_FLASK_SERVER_SECRET_KEY": environ[SECRET_KEY_ENV],
         "MLOPS_OIDC_ISSUER": args.issuer,
         "MLOPS_OIDC_AUDIENCE": args.audience,
+        "MLOPS_OIDC_USERNAME_CLAIMS": args.username_claims,
+        "MLOPS_OIDC_GROUPS_CLAIM": args.groups_claim,
     })
     return env
 
@@ -100,8 +102,13 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     s.add_argument("--port", type=int, default=5050, help="loopback port oauth2-proxy forwards to")
     s.add_argument("--pg-host", default="127.0.0.1")
     s.add_argument("--pg-port", type=int, default=5433)
-    s.add_argument("--issuer", default="http://localhost:8180/realms/mlops", help="Keycloak realm URL")
-    s.add_argument("--audience", default="mlops", help="the token audience (Keycloak client id)")
+    # Any OpenID Connect provider (decision 56); the defaults are the bundled Keycloak realm.
+    s.add_argument("--issuer", default="http://localhost:8180/realms/mlops",
+                   help="the OpenID Connect issuer whose ID tokens MLflow trusts (default: the bundled Keycloak realm)")
+    s.add_argument("--audience", default="mlops", help="the token audience: the client id registered at the provider")
+    s.add_argument("--username-claims", default="preferred_username,email",
+                   help="claims tried in order for the MLflow username")
+    s.add_argument("--groups-claim", default="groups", help="the claim listing the person's groups (team-<name>, team-<name>-admins)")
     s.add_argument("--artifacts-destination", default=None,
                    help="where artefacts go; `mlops connect mlflow` prints one for a connection")
     p.set_defaults(func=_run)
