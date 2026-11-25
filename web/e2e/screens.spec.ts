@@ -148,6 +148,21 @@ test("adjudication: verdicts, finalise, and a wrong case reopening the set", asy
   await shot(page, "adjudication-reopened");
 });
 
+test("connections: each is listed with its credentials as set or not, and tested on request", async ({ page }) => {
+  await page.goto("/connections");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByText("MLOPS_E2E_UNSET not set")).toBeVisible();
+  // Each Test button is named for its row, and focus stays on it while the check runs.
+  const test = page.getByRole("button", { name: "Test store" });
+  await test.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "reachable" }).first()).toBeVisible();
+  await expect(test).toBeFocused();
+  await page.getByRole("button", { name: "Test missing-creds" }).click();
+  await expect(page.getByText("not set: MLOPS_E2E_UNSET")).toBeVisible();
+  await shot(page, "connections");
+});
+
 test("an unknown run says so instead of showing an empty page", async ({ page }) => {
   await page.goto("/runs/does-not-exist");
   await expect(page.getByRole("alert")).toContainText("Could not load");
@@ -155,7 +170,7 @@ test("an unknown run says so instead of showing an empty page", async ({ page })
 
 test("phone width: the page itself never scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const path of ["/", "/models", "/evaluation", "/quantisation", "/performance", "/adjudication/fixture-set"]) {
+  for (const path of ["/", "/models", "/evaluation", "/quantisation", "/performance", "/adjudication/fixture-set", "/connections"]) {
     await page.goto(path);
     await expect(page.locator("tbody tr").first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

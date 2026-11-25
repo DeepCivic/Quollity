@@ -1,0 +1,216 @@
+"""Connections (decision 52), exercised against fsspec's in-memory store: no network, no cloud."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import fsspec
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from mlops import cli, connections as C
+from mlops.ingest.identity import identify
+from mlops.ingest.reader import open_input
+
+FIX = Path(__file__).parent / "fixtures" / "ingest"
+
+
+@pytest.fixture
+def conns(tmp_path, monkeypatch):
+    f = tmp_path / "connections.yaml"
+    f.write_text("# kept\nlocal:\n  url: store\n")
+    monkeypatch.setenv(C.ENV_FILE, str(f))
+    return f
+
+
+@pytest.fixture
+def memstore(monkeypatch):
+    # memory:// stands in for a cloud store here only; the shipped allowlist refuses it.
+    monkeypatch.setitem(C.KINDS, "memory", "memory")
+    monkeypatch.setitem(C.OPTIONS, "memory", {})
+    fs = fsspec.filesystem("memory")
+    for state, ids in (("NSW", [1, 2]), ("ACT", [3])):
+        fs.makedirs(f"/bkt/people/state={state}", exist_ok=True)
+        with fs.open(f"/bkt/people/state={state}/part-0.parquet", "wb") as fh:
+            pq.write_table(pa.table({"id": ids}), fh)
+    yield fs
+    fs.rm("/bkt", recursive=True)
+
+
+def test_add_appends_and_keeps_comments(conns):
+    C.add("team", "s3://b/p", {"endpoint_url": "http://seaweed:8333"}, ["AWS_ACCESS_KEY_ID"], conns)
+    text = conns.read_text()
+    assert text.startswith("# kept\n") and "team:" in text
+    team = C.load(conns)["team"]
+    assert (team.kind, team.options, team.env) == ("s3", {"endpoint_url": "http://seaweed:8333"}, ("AWS_ACCESS_KEY_ID",))
+    with pytest.raises(C.ConnectionsError, match="already exists"):
+        C.add("team", "s3://b/q", {}, [], conns)
+
+
+@pytest.mark.parametrize("url,options,env,match", [
+    ("s3://b", {"secret_access_key": "x"}, [], "not allowed"),          # a secret is never an option
+    ("s3://user:pw@b", {}, [], "user or password"),  # pragma: allowlist secret - fixture proving such a URL is refused
+    ("az://c/p?sv=1&sig=abc", {}, [], "query string"),                 # Azure SAS token in the url
+    ("s3://b", {"endpoint_url": "http://u:p@host"}, [], "carries a user"),  # pragma: allowlist secret - refused fixture
+    ("ftp://host/x", {}, [], "not supported"),
+    ("s3://b", {}, ["lower-case"], "environment variable names"),
+])
+def test_secrets_and_unknowns_are_refused(conns, url, options, env, match):
+    with pytest.raises(C.ConnectionsError, match=match):
+        C.add("bad", url, options, env, conns)
+    assert "bad:" not in conns.read_text()
+
+
+def _dvc_repo(path):
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    subprocess.run([sys.executable, "-m", "dvc", "init", "-q"], cwd=path, check=True)
+
+
+def test_local_path_is_relative_to_the_file_and_committed_relative_to_dot_dvc(conns, tmp_path):
+    local = C.get("local")
+    assert local.location() == str(tmp_path / "store")
+    _dvc_repo(tmp_path)
+    C.write_dvc_remote(local, default=False, repo=tmp_path)
+    # Once relative, not twice: ../store from .dvc/ is <repo>/store.
+    assert "url = ../store" in (tmp_path / ".dvc" / "config").read_text()
+
+
+def test_spec_only_matches_declared_names(conns):
+    assert C.split_spec("local:a/b")[1] == "a/b"
+    for spec in ("nope:a", "/abs/path", "s3://b/k", "plain"):
+        assert C.split_spec(spec) is None
+
+
+def test_test_reports_unset_credentials_without_connecting(conns, monkeypatch):
+    monkeypatch.delenv("MLOPS_TEST_UNSET", raising=False)
+    C.add("cloud", "s3://b", {}, ["MLOPS_TEST_UNSET"], conns)
+    r = C.test(C.get("cloud"))
+    assert not r["reachable"] and "MLOPS_TEST_UNSET" in r["detail"]
+    assert C.get("cloud").public()["env"] == [{"name": "MLOPS_TEST_UNSET", "set": False}]
+
+
+def test_test_answers_for_a_reachable_store(conns, tmp_path):
+    (tmp_path / "store").mkdir()
+    assert C.test(C.get("local"))["reachable"]
+
+
+def test_mlflow_destination_translates_per_backend(tmp_path):
+    s3 = C._validate("s", {"url": "s3://b/p", "options": {"endpoint_url": "http://e"}}, tmp_path)
+    assert C.mlflow_destination(s3, "art") == ("s3://b/p/art", {"MLFLOW_S3_ENDPOINT_URL": "http://e"})
+    az = C._validate("a", {"url": "az://cont/p", "options": {"account_name": "acct"}}, tmp_path)
+    assert C.mlflow_destination(az)[0] == "wasbs://cont@acct.blob.core.windows.net/p"
+    with pytest.raises(C.ConnectionsError, match="account_name"):
+        C.mlflow_destination(C._validate("a", {"url": "az://cont"}, tmp_path))
+
+
+def test_dvc_remote_is_written_with_mapped_options(tmp_path):
+    _dvc_repo(tmp_path)
+    conn = C._validate("team", {"url": "s3://b/p", "options": {"endpoint_url": "http://e", "profile": "t"}}, tmp_path)
+    C.write_dvc_remote(conn, default=True, repo=tmp_path)
+    cfg = (tmp_path / ".dvc" / "config").read_text()
+    assert "remote = team" in cfg and "url = s3://b/p" in cfg and "endpointurl = http://e" in cfg and "profile = t" in cfg
+
+
+def test_ingest_reads_a_remote_connection_and_hashes_what_it_read(conns, memstore, tmp_path):
+    C.add("mem", "memory://bkt", {}, [], conns)
+    inp = open_input("mem:people")
+    assert inp.url == "memory://bkt/people" and len(inp.files) == 2 and inp.count_rows() == 3
+    assert sorted(inp.dataset.to_table().column("state").to_pylist()) == ["ACT", "NSW", "NSW"]
+    ident = identify(inp)
+    assert (ident.kind, ident.path, ident.nfiles) == ("content-hash", "memory://bkt/people", 2)
+
+    # The same bytes on local disk give the same content hash: the formula does not depend on where they live.
+    for f in inp.files:
+        dest = tmp_path / "copy" / f.relative_to(inp.base)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(memstore.cat_file(str(f)))
+    assert identify(open_input(tmp_path / "copy")).hash == ident.hash
+
+    assert len(open_input("mem:people/*/*.parquet").files) == 2
+
+
+def test_a_remote_manifest_is_preferred_over_hashing(conns, memstore):
+    memstore.pipe_file("/bkt/people/manifest.json", b'{"run": 1}')
+    C.add("mem", "memory://bkt", {}, [], conns)
+    ident = identify(open_input("mem:people"))
+    assert ident.kind == "manifest" and ident.source.endswith("manifest.json")
+
+
+def test_cli_list_url_and_failing_test_exit_codes(conns, capsys, monkeypatch):
+    monkeypatch.delenv("MLOPS_TEST_UNSET", raising=False)
+    assert cli.main(["connect", "url", "local:x"]) == 0
+    assert capsys.readouterr().out.strip().endswith("store/x")
+    assert cli.main(["connect", "add", "cloud", "s3://b", "--env", "MLOPS_TEST_UNSET"]) == 0
+    assert cli.main(["connect", "test", "cloud"]) == 1
+    assert cli.main(["connect", "url", "unknown:x"]) == 2
+    capsys.readouterr()
+    assert cli.main(["connect", "mlflow", "cloud:art"]) == 0
+    assert capsys.readouterr().out.strip() == "mlflow server --artifacts-destination s3://b/art"
+
+
+def test_surface_lists_and_tests_without_leaking_values(conns, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mlops.surface.api import create_app
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setenv("MLOPS_TEST_SECRET", "hunter2")
+    C.add("cloud", "s3://b", {}, ["MLOPS_TEST_SECRET"], conns)
+    client = TestClient(create_app(evalsets_dir=tmp_path))
+    body = client.get("/api/connections")
+    assert body.status_code == 200 and "hunter2" not in body.text
+    assert [c["name"] for c in body.json()] == ["local", "cloud"]
+    assert client.get("/api/connections/local/test").json()["name"] == "local"
+    assert client.get("/api/connections/nope/test").status_code == 404
+
+
+def test_a_local_connection_to_one_dvc_file_keeps_its_dvc_identity(conns, tmp_path, monkeypatch):
+    _dvc_repo(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "d").mkdir()
+    pq.write_table(pa.table({"a": [1, 2]}), tmp_path / "d" / "x.parquet")
+    subprocess.run([sys.executable, "-m", "dvc", "add", "-q", "d/x.parquet"], cwd=tmp_path, check=True)
+    C.add("here", ".", {}, [], conns)
+    by_path, by_conn = identify(open_input("d/x.parquet")), identify(open_input("here:d/x.parquet"))
+    assert by_conn.kind == "dvc" and (by_conn.hash, by_conn.source) == (by_path.hash, by_path.source)
+
+
+@pytest.mark.parametrize("text", ["{local: {url: store}}\n", "local:\n  url: store\n...\n"])
+def test_add_refuses_a_layout_it_cannot_append_to_and_leaves_the_file_alone(conns, text):
+    conns.write_text(text)
+    with pytest.raises(C.ConnectionsError, match="cannot append"):
+        C.add("team", "s3://b", {}, [], conns)
+    assert conns.read_text() == text
+
+
+def test_dvc_remote_keeps_keys_set_by_hand(tmp_path):
+    _dvc_repo(tmp_path)
+    conn = C._validate("team", {"url": "s3://b/p"}, tmp_path)
+    C.write_dvc_remote(conn, default=False, repo=tmp_path)
+    subprocess.run([sys.executable, "-m", "dvc", "remote", "modify", "team", "allow_anonymous_login", "true"], cwd=tmp_path, check=True)
+    C.write_dvc_remote(conn, default=False, repo=tmp_path)
+    assert "allow_anonymous_login = true" in (tmp_path / ".dvc" / "config").read_text()
+
+
+@pytest.mark.parametrize("text,status", [("local: [unclosed\n", 400), ("local:\n  url: ftp://x\n", 400)])
+def test_surface_answers_400_for_a_broken_file_and_404_only_for_an_unknown_name(conns, tmp_path, monkeypatch, text, status):
+    from fastapi.testclient import TestClient
+
+    from mlops.surface.api import create_app
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    client = TestClient(create_app(evalsets_dir=tmp_path))
+    conns.write_text(text)
+    assert client.get("/api/connections").status_code == status
+    assert client.get("/api/connections/local/test").status_code == status
+    conns.write_text("local:\n  url: store\n")
+    assert client.get("/api/connections/nope/test").status_code == 404
+
+
+def test_a_missing_bucket_is_not_reachable_but_an_empty_prefix_is(conns, memstore):
+    C.add("typo", "memory://no-such-bucket/p", {}, [], conns)
+    C.add("fresh", "memory://bkt/not-yet-written", {}, [], conns)
+    missing, empty = C.test(C.get("typo")), C.test(C.get("fresh"))
+    assert not missing["reachable"] and "no-such-bucket" in missing["detail"]
+    assert empty["reachable"] and "nothing at" in empty["detail"]

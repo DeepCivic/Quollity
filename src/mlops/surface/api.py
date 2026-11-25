@@ -1,6 +1,7 @@
 """The BFF: JSON over the record for the pages, and the two writes a reviewer makes.
 
-Reads come from MLflow and the case sets through `queries` and `evalsets`. The only writes
+Reads come from MLflow and the case sets through `queries` and `evalsets`. Connections are read
+from connections.yaml and tested on request. The only writes
 are adjudication verdicts into a case set (decision 12) and reviewer annotations onto an
 evaluation run (decision 17), both through the same functions the CLI uses. There is no
 authentication: `mlops surface` binds to loopback and says so (decision 15).
@@ -123,6 +124,24 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
             return adjudicate.finalise(path, body.reviewer).as_dict()
         except ValueError as e:  # cases still pending: a conflict with the set's state, not bad input
             raise HTTPException(409, str(e)) from e
+
+    # Connections (decision 52): what each is and whether it answers. Option values are an
+    # allowlist of non-secret settings, and credentials appear as "set or not", never read out.
+    @app.get("/api/connections")
+    def conns() -> list[dict[str, Any]]:
+        from mlops import connections
+
+        return [c.public() for c in _not_found(connections.load).values()]
+
+    @app.get("/api/connections/{name}/test")
+    def conn_test(name: str) -> dict[str, Any]:
+        from mlops import connections
+
+        # A broken file is bad input (400); only a name the file does not hold is 404.
+        conns = _not_found(connections.load)
+        if name not in conns:
+            raise HTTPException(404, f"no connection named {name!r}")
+        return {"name": name, **connections.test(conns[name])}
 
     @app.get("/api/{rest:path}", include_in_schema=False)
     def api_404(rest: str) -> None:

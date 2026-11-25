@@ -170,6 +170,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body: unknown) =>
   request<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+export interface Connection {
+  name: string;
+  kind: "local" | "s3" | "gs" | "azure";
+  url: string;
+  options: Record<string, string>;
+  env: { name: string; set: boolean }[];
+}
+
+export interface ConnectionTest {
+  name: string;
+  reachable: boolean;
+  detail: string;
+}
+
 export const api = {
   health: () => request<Health>("/api/health"),
   runs: (kind?: Kind) => request<RunSummary[]>(`/api/runs${kind ? `?kind=${kind}` : ""}`),
@@ -184,4 +198,6 @@ export const api = {
   verdicts: (name: string, reviewer: string, verdicts: { id: string; verdict: string; note?: string }[]) =>
     post<SetStatus>(`/api/evalsets/${encodeURIComponent(name)}/verdicts`, { reviewer, verdicts }),
   finalise: (name: string, reviewer: string) => post<SetStatus>(`/api/evalsets/${encodeURIComponent(name)}/finalise`, { reviewer }),
+  connections: () => request<Connection[]>("/api/connections"),
+  testConnection: (name: string) => request<ConnectionTest>(`/api/connections/${encodeURIComponent(name)}/test`),
 };

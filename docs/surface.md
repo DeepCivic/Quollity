@@ -25,6 +25,7 @@ every other command; `--evalsets-dir` selects the case sets (default `data/evals
 | Quantisation | Each quantised model against its parent: GGUF size, task completion of each, the change, throughput and joules per token | `/api/models` |
 | Performance | GenAI-Perf runs: TTFT, inter-token latency, p95 latency, throughput, peak server memory, energy | `/api/runs?kind=performance` |
 | Adjudication | Case sets, their checks and verdicts; accept, flag, reject, finalise | `/api/evalsets`, `/api/evalsets/{name}` |
+| Connections | Each store in `connections.yaml`: kind, location, which credential variables are set (never their values), and a reachability test on request | `/api/connections`, `/api/connections/{name}/test` |
 
 ## What the pages write
 

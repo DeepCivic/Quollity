@@ -1,4 +1,4 @@
-import { Activity, Boxes, ClipboardCheck, Gauge, ListChecks, Minimize2 } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, Database, Gauge, ListChecks, Minimize2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Mono, PageHeader } from "@/components/bits";
@@ -7,6 +7,7 @@ import { useLoad } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { Adjudication, AdjudicationSet } from "@/pages/Adjudication";
 import { Compare } from "@/pages/Compare";
+import { Connections } from "@/pages/Connections";
 import { EvaluationDetail, Evaluations } from "@/pages/Evaluation";
 import { Models } from "@/pages/Models";
 import { Performance } from "@/pages/Performance";
@@ -20,6 +21,7 @@ const NAV = [
   { to: "/quantisation", label: "Quantisation", icon: Minimize2 },
   { to: "/performance", label: "Performance", icon: Gauge },
   { to: "/adjudication", label: "Adjudication", icon: ClipboardCheck },
+  { to: "/connections", label: "Connections", icon: Database },
 ];
 
 /** A client-side route change moves no focus by itself, so a keyboard or screen-reader user
@@ -83,6 +85,7 @@ export function App() {
           <Route path="/performance" element={<Performance />} />
           <Route path="/adjudication" element={<Adjudication />} />
           <Route path="/adjudication/:name" element={<AdjudicationSet />} />
+          <Route path="/connections" element={<Connections />} />
           <Route path="*" element={<PageHeader title="No such page" sub="Nothing is served at this address." />} />
         </Routes>
       </main>

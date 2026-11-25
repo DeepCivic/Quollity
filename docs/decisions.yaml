@@ -1700,3 +1700,40 @@ decisions:
       - lakeFS for data versioning - Business Source License 1.1; DVC already does this.
       - dstack for compute - MPL-2.0, file-level copyleft.
       - Per-member cloud credentials - not wanted for a small group.
+  - id: 52
+    title: Connections - one connections.yaml of fsspec URLs, credentials named as environment variables, wired into DVC, MLflow and ingest
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      Phase 1 of decision 51. Storage is optionally local or a cloud provider, and DVC, MLflow and ingest each had
+      their own idea of where data lives (one DVC remote, MLflow's default artefact root, local paths for ingest).
+      The owner asked to lean on existing open-source packages where practical. fsspec, s3fs, gcsfs and adlfs were
+      already locked, and DVC's remotes are built on the same libraries.
+    decision: >-
+      A committed connections.yaml at the repo root maps a name to an fsspec URL, an allowlist of non-secret options
+      per scheme (s3 endpoint_url and profile, gs project, azure account_name), and env, the names of the environment
+      variables that hold its credentials. The storage libraries read those variables themselves, so the file and
+      the surface never hold or show a secret; anything outside the allowlist, a URL with a user, password or query
+      string (where a SAS or presigned token lives), or an option value carrying any of those, is refused. `mlops connect list|add|test|url|dvc|mlflow`: add appends (keeping comments), dvc writes the remote
+      through DVC's own config editor, mlflow prints the `mlflow server --artifacts-destination` command (Azure
+      translated to the wasbs:// form MLflow needs). `mlops ingest` reads `<connection>:<path>`; a local connection
+      is read as a path, so a DVC sidecar still gives its identity, and a remote one is identified by manifest,
+      else content hash read through the same filesystem. The surface gains a Connections page; reachability is
+      tested on request only.
+    consequences: >-
+      No dependency added. gcsfs and adlfs stay behind the existing gs and azure extras, and DVC's S3 plugin
+      (dvc-s3) behind the s3 extra, so `dvc push` to an S3 connection needs `uv sync --extra s3`; a connection whose library
+      is missing tests as not reachable and names the extra. Not verified against a real cloud store: the tests use
+      fsspec's in-memory store and a scratch DVC repo, and no S3, GCS or Azure credentials exist on this machine.
+      A remote content hash is a second read of every file. Credentials from a keyring are not supported; that would
+      be a new dependency (keyring) and is asked for if wanted. Local relative paths are relative to
+      connections.yaml, and DVC is handed them as its RelPath so .dvc/config stays relative.
+    reason_recorded: true
+    alternatives_considered:
+      - Credentials in the file, or in an untracked sidecar - one leaked commit away from a published key; the
+        libraries already read standard environment variables.
+      - keyring references - a new dependency for a small group that already uses environment variables and
+        cloud CLI profiles.
+      - pydantic models for the file - available, but a dozen lines of checks give clearer messages about secrets.
+      - A separate kind field - derived from the URL scheme instead, so the two cannot disagree.
+      - Re-dumping the YAML on add - loses comments people write; appending does not.

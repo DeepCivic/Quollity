@@ -223,6 +223,7 @@ Each new dependency is ask-first under `AGENTS.md`.
 ## Phasing
 
 1. Connections: `connections.yaml`, `mlops connect`, DVC and MLflow wiring, Connections page.
+   Built 2026-11-25 (decision 52); see `docs/connections.md`.
 2. Team: Keycloak, oauth2-proxy, shared MLflow server on PostgreSQL with workspaces, the
    `authorization_function`, Projects page.
 3. Jobs: `local` backend, then `cloud` through SkyPilot; Jobs page.

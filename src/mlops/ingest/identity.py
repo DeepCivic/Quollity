@@ -8,6 +8,8 @@ In order of preference (decision 23):
    The manifest is trusted as the producer's statement; the data is not re-hashed against it.
 3. `content-hash`: a sha256 over the relative path and sha256 of every file read.
 
+An input behind a remote connection (decision 52) skips step 1: there is no sidecar to read.
+
 Like `data.py`, a sidecar or manifest says what the producer pinned, not that the bytes on
 disk still match it. `dvc status` in the producing repo answers that.
 """
@@ -73,7 +75,36 @@ def _content_hash(inp: ParquetInput) -> str:
     return h.hexdigest()
 
 
+def _remote_sha256(fs, path) -> str:
+    h = hashlib.sha256()
+    with fs.open(str(path), "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _identify_remote(inp: ParquetInput, common: dict) -> IngestIdentity:
+    """A remote connection has no `.dvc` sidecar to read, so: manifest, else content hash.
+
+    The content hash reads every file once more through the same filesystem; for a large
+    remote input that is a second download, the price of naming exactly what was read.
+    """
+    common = {**common, "path": inp.url}
+    for d in (inp.base, inp.base.parent):
+        for name in MANIFEST_NAMES:
+            m = d / name
+            if m not in inp.files and inp.fs.isfile(str(m)):
+                return IngestIdentity(kind="manifest", hash=f"sha256:{_remote_sha256(inp.fs, m)}", source=str(m), **common)
+    h = hashlib.sha256()
+    for f in inp.files:
+        h.update(f"{f.relative_to(inp.base).as_posix()}\0{_remote_sha256(inp.fs, f)}\n".encode())
+    return IngestIdentity(kind="content-hash", hash=f"sha256:{h.hexdigest()}", source="none", **common)
+
+
 def identify(inp: ParquetInput) -> IngestIdentity:
+    if inp.fs is not None:
+        return _identify_remote(inp, {"schema_fingerprint": inp.schema_fingerprint(), "rows": inp.count_rows(),
+                                      "nfiles": len(inp.files)})
     # A single file is pinned by its own sidecar; a directory or glob by the base's.
     target = inp.files[0] if Path(inp.spec).is_file() else inp.base
     common = {
