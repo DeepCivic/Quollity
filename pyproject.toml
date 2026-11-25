@@ -16,6 +16,12 @@ dependencies = [
     # Called directly by mlops.ingest (decision 23). Pinned at the version mlflow and
     # datasets had already resolved to; agreed 2026-11-14.
     "pyarrow==26.0.1",
+    # Team server (decision 54), agreed with the owner 2026-11-25 as core dependencies.
+    # MLflow's PostgreSQL driver; BSD-3-Clause, where psycopg is LGPL-3.0 (decision 51).
+    "pg8000==1.31.6",
+    # Verifies the Keycloak ID token oauth2-proxy forwards (mlops.team_auth). Already locked
+    # as a transitive dependency at this version; now declared because we import it.
+    "pyjwt[crypto]==2.15.1",
 ]
 
 [project.optional-dependencies]

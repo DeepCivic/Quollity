@@ -59,3 +59,20 @@ container's environment or a log.
   health check is an exec. Containers are started in order and restarted until what they need
   answers. To run `psql`, use a throwaway container on the host network instead of
   `podman exec`.
+
+## Tracking database
+
+MLflow's tracking store uses the `mlflow` database through pg8000 (decision 54):
+
+```
+postgresql+pg8000://mlflow:<MLOPS_PG_MLFLOW_PASSWORD>@127.0.0.1:5433/mlflow
+```
+
+## What has been checked
+
+On 2026-11-25, against the containers above (proposal, "Still open", item 1):
+
+- `mlflow db upgrade` on the empty `mlflow` database through `postgresql+pg8000` exited 0,
+  created 71 tables and left Alembic at head `f4a9b2c7d1e6` (PostgreSQL 18.6, driver `pg8000`).
+- MLflow's tracking store on that database created an experiment and a run, logged a metric
+  and a parameter, and read both back.
