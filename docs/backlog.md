@@ -164,3 +164,16 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Proposed fix:** optionally restrict team groups to a Keycloak parent group (for example
   `/teams/<name>`), and add a command that lists workspaces with no members for an admin to remove.
 - **Status:** open
+
+## R12 No real third-party sign-in provider has been tested
+
+- **From:** phase 2, Team (decision 56)
+- **Gap:** the provider-neutral path (generic `oidc` provider, configurable username and groups
+  claims) was checked only against the bundled Keycloak realm. Google, Entra ID, GitLab, Dex, and
+  GitHub brokered through Keycloak have not been tried; no accounts for them exist on this machine.
+- **Where:** `username_from()` and `groups_from()` in [src/mlops/team_auth.py](../src/mlops/team_auth.py);
+  the proxies' `--provider`, `--oidc-issuer-url` and `--client-id` in [deploy/team/compose.yaml](../deploy/team/compose.yaml).
+- **Proposed fix:** register a client at the provider the team will actually use, set the
+  `MLOPS_OIDC_*` variables, and rerun the docs/team.md checks. Before relying on Entra ID, check
+  whether its ID tokens carry group names or only ids.
+- **Status:** open
