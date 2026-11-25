@@ -44,7 +44,7 @@ the Connections page shows the store as reachable.
 | :--- | :--- |
 | `mlops connect list` | Print every connection, with each credential variable shown as set or not set |
 | `mlops connect add NAME URL [--option k=v] [--env VAR] [--dvc [--default]]` | Add a connection to the file; with `--dvc`, also make it a DVC remote |
-| `mlops connect test [NAME]` | Check each connection (or one) can be reached from this machine; exits 1 if any cannot |
+| `mlops connect test [NAME]` | Check each connection (or one) can be reached from this machine; exits 1 if any cannot. A missing bucket is not reachable; an existing bucket with nothing under the prefix yet is |
 | `mlops connect url NAME:PATH` | Print the full location of a path inside a connection |
 | `mlops connect dvc NAME [--default]` | Make a connection a DVC remote of the same name |
 | `mlops connect mlflow NAME[:PATH]` | Print the `mlflow server` command that stores artefacts there |
@@ -75,5 +75,29 @@ a plain path, so a DVC sidecar still identifies it.
 
 The commands, the DVC wiring and remote ingest are tested against fsspec's in-memory store and a
 scratch DVC repository (`tests/test_connections.py`). `mlops connect dvc local` rewrites this
-repository's `.dvc/config` byte for byte. None of it has been run against a real S3, GCS or Azure
-account: there are no cloud credentials on this machine.
+repository's `.dvc/config` byte for byte.
+
+On 2026-11-25 the S3 path was run against SeaweedFS 4.55 (`chrislusf/seaweedfs:latest`, digest
+`sha256:340bc0cbb1eb0da6472bd45a7225dd9a48bae6d72771c98ead52200b5abd4352`) in a local container,
+with dummy credentials and no AWS profile. These worked:
+
+- `mlops connect test`: reachable, a missing bucket, an empty prefix, and a refused port (answered
+  in about 10 seconds)
+- ingest of a directory, a trailing `/`, `*` and `**` globs and a single file, with Hive partition
+  columns, and `_`-prefixed entries left out
+- identity: the remote content hash equals the local hash of the same bytes, and a manifest beside
+  the data is used instead
+- MLflow: an artefact logged to the destination `mlops connect mlflow` prints, with
+  `MLFLOW_S3_ENDPOINT_URL` set, lands in the bucket and lists back
+- `mlops connect dvc` writes the remote with `endpointurl`
+
+Not checked:
+
+- `dvc push` and `dvc pull` to S3: DVC's S3 plugin needs `uv sync --extra s3`, which was not
+  installed.
+- An unroutable endpoint takes about 30 seconds to fail (botocore's own timeout); there is no limit
+  of our own.
+- Credentials limited to one prefix, which may be refused the bucket itself: the test then keeps the
+  "reachable" answer rather than report the bucket missing.
+- Any real AWS, Google Cloud Storage or Azure account. There are no cloud credentials on this
+  machine, and gcsfs and adlfs are not installed.
