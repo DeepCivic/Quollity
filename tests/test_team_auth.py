@@ -1,0 +1,299 @@
+"""mlops.team_auth and mlops.team: token checks, group mapping, user sync, launcher hygiene.
+
+Tokens are signed with a key generated here, and the key set is a stand-in, so nothing reaches
+Keycloak. The MLflow auth store is a fake that records calls.
+"""
+
+import argparse
+import stat
+import sys
+import time
+import types
+from pathlib import Path
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from flask import Flask
+
+from mlops import team, team_auth
+
+ISSUER = "http://kc.test/realms/mlops"
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+class _Keys:
+    def get_signing_key_from_jwt(self, token):
+        return types.SimpleNamespace(key=KEY.public_key())
+
+
+class FakeStore:
+    def __init__(self):
+        self.users, self.perms, self.calls = set(), {}, []
+        self.roles, self.grants, self.assigned = {}, {}, {}
+
+    def has_user(self, u):
+        return u in self.users
+
+    def create_user(self, u, password):
+        self.calls.append(("create", u))
+        self.users.add(u)
+
+    def list_user_workspace_permissions(self, u):
+        return [types.SimpleNamespace(workspace=w, permission=p) for (uu, w), p in self.perms.items() if uu == u]
+
+    def set_workspace_permission(self, ws, u, perm):
+        self.calls.append(("set", ws, u, perm))
+        self.perms[(u, ws)] = perm
+
+    def delete_workspace_permission(self, ws, u):
+        self.calls.append(("delete", ws, u))
+        del self.perms[(u, ws)]
+
+    # Roles: (workspace, name) -> id, id -> grants, and user -> assigned role ids.
+    roles: dict
+    grants: dict
+    assigned: dict
+
+    def get_user(self, u):
+        assert u in self.users
+        ids = self.__dict__.setdefault("ids", {})
+        return types.SimpleNamespace(id=ids.setdefault(u, len(ids) + 1), username=u)
+
+    def get_role_by_name(self, ws, name):
+        from mlflow.exceptions import MlflowException
+
+        if (ws, name) not in self.roles:
+            raise MlflowException(f"no role {name} in {ws}")
+        return types.SimpleNamespace(id=self.roles[(ws, name)])
+
+    def create_role(self, name, ws, description=None):
+        self.calls.append(("create_role", ws, name))
+        rid = len(self.roles) + 100
+        self.roles[(ws, name)] = rid
+        self.grants[rid] = []
+        return types.SimpleNamespace(id=rid)
+
+    def add_role_permission(self, rid, rtype, pattern, perm):
+        self.grants[rid].append((rtype, pattern, perm))
+
+    def list_user_roles(self, uid):
+        by_id = {rid: key for key, rid in self.roles.items()}
+        return [types.SimpleNamespace(id=rid, workspace=by_id[rid][0], name=by_id[rid][1])
+                for rid in self.assigned.get(uid, set())]
+
+    def assign_role_to_user(self, uid, rid):
+        self.calls.append(("assign", uid, rid))
+        self.assigned.setdefault(uid, set()).add(rid)
+
+    def unassign_role_from_user(self, uid, rid):
+        self.calls.append(("unassign", uid, rid))
+        self.assigned[uid].discard(rid)
+
+    def members_of(self, ws):
+        rid = self.roles.get((ws, team_auth.MEMBERS_ROLE))
+        return {u for u in self.users if rid in self.assigned.get(self.get_user(u).id, set())}
+
+
+@pytest.fixture
+def store(monkeypatch):
+    monkeypatch.setenv(team_auth.ISSUER_ENV, ISSUER)
+    monkeypatch.delenv(team_auth.AUDIENCE_ENV, raising=False)
+    monkeypatch.setattr(team_auth, "_jwks_client", lambda issuer: _Keys())
+    monkeypatch.setattr(team_auth, "_synced", {})
+    s = FakeStore()
+    # Stand in for MLflow's auth module, which builds a real database at import.
+    fake = types.ModuleType("mlflow.server.auth")
+    fake.store, fake.auth_config = s, types.SimpleNamespace(admin_username="mlflow-admin")
+    monkeypatch.setitem(sys.modules, "mlflow.server.auth", fake)
+    return s
+
+
+def token(key=KEY, alg="RS256", **over):
+    now = int(time.time())
+    claims = {"iss": ISSUER, "aud": "mlops", "iat": now, "exp": now + 300,
+              "preferred_username": "member1", "groups": ["team-demo"]} | over
+    return jwt.encode({k: v for k, v in claims.items() if v is not None}, key, algorithm=alg)
+
+
+def call(auth_header):
+    app = Flask(__name__)
+    headers = {"Authorization": auth_header} if auth_header else {}
+    with app.test_request_context("/api/2.0/mlflow/users/current", headers=headers):
+        return team_auth.authenticate()
+
+
+def test_valid_token_is_the_user(store):
+    a = call("Bearer " + token())
+    assert a.username == "member1"
+    assert store.perms == {("member1", "demo"): "USE"}
+
+
+@pytest.mark.parametrize("header", [
+    None,
+    "Basic bWVtYmVyMTpwdw==",
+    "Bearer " + token(exp=int(time.time()) - 120),           # expired beyond the leeway
+    "Bearer " + token(aud="someone-else"),
+    "Bearer " + token(iss="http://evil.test/realms/mlops"),
+    "Bearer " + token(key=OTHER_KEY),                          # signed by a key Keycloak does not hold
+    "Bearer " + token(exp=None),                               # no expiry at all
+    "Bearer " + jwt.encode({"preferred_username": "admin1", "iss": ISSUER, "aud": "mlops",
+                            "iat": 0, "exp": 4102444800}, None, algorithm="none"),
+    "Bearer " + token(preferred_username=None),
+    "Bearer " + token(preferred_username="mlflow-admin"),     # MLflow's bootstrap admin name
+])
+def test_refused(store, header):
+    r = call(header)
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"].startswith("Bearer")
+    assert not store.calls
+
+
+def test_no_issuer_configured_fails_closed(store, monkeypatch):
+    monkeypatch.delenv(team_auth.ISSUER_ENV)
+    assert call("Bearer " + token()).status_code == 401
+
+
+def test_group_mapping():
+    assert team_auth.workspace_roles(["team-demo", "team-demo-admins", "team-ml", "/team-x", "offline_access",
+                                      "team-Bad", "default-roles-mlops"]) == {"demo": "MANAGE", "ml": "USE", "x": "USE"}
+    # The admin group alone still gives MANAGE, and never a workspace called "demo-admins".
+    assert team_auth.workspace_roles(["team-demo-admins"]) == {"demo": "MANAGE"}
+
+
+def test_sync_creates_once_and_follows_group_changes(store):
+    call("Bearer " + token(groups=["team-demo", "team-ml"]))
+    assert ("create", "member1") in store.calls
+    n = len(store.calls)
+    call("Bearer " + token(groups=["team-demo", "team-ml"]))
+    assert len(store.calls) == n, "unchanged groups must not write"
+    call("Bearer " + token(groups=["team-demo", "team-demo-admins"]))
+    assert store.perms == {("member1", "demo"): "MANAGE"}, "left team-ml, became demo admin"
+    assert ("delete", "ml", "member1") in store.calls
+    assert [c for c in store.calls if c[0] == "create"] == [("create", "member1")]
+
+
+def test_grant_made_outside_keycloak_is_removed(store):
+    store.users.add("member1")
+    store.perms[("member1", "other")] = "MANAGE"
+    call("Bearer " + token())
+    assert store.perms == {("member1", "demo"): "USE"}
+
+
+# --- launcher ----------------------------------------------------------------------------
+
+def _args(**over):
+    return argparse.Namespace(**({"port": 5050, "pg_host": "127.0.0.1", "pg_port": 5433, "issuer": ISSUER,
+                                  "audience": "mlops", "artifacts_destination": None,
+                                  "username_claims": "preferred_username,email", "groups_claim": "groups"} | over))
+
+
+def test_auth_ini_is_private_and_names_our_function(tmp_path):
+    ini = team.write_auth_ini(tmp_path / "run", team.database_uri("mlflow_auth", "127.0.0.1", 5433, "p@ss/w"))
+    assert stat.S_IMODE(ini.stat().st_mode) == 0o600
+    text = ini.read_text()
+    assert "authorization_function = mlops.team_auth:authenticate" in text
+    assert "default_permission = EDIT" in text
+    assert "p%40ss%2Fw@127.0.0.1:5433/mlflow_auth" in text, "password is URL-quoted"
+
+
+def test_server_env_keeps_secrets_out_of_argv_and_drops_aws(tmp_path):
+    environ = {team.PG_PASSWORD_ENV: "s3cret", team.ADMIN_PASSWORD_ENV: "adm", team.SECRET_KEY_ENV: "k",  # pragma: allowlist secret -- made-up test values
+               "AWS_PROFILE": "111122223333_FakeRole", "PATH": "/bin"}
+    env = team.server_env(_args(), Path(tmp_path / "a.ini"), environ)
+    cmd = team.server_command(_args())
+    assert "AWS_PROFILE" not in env
+    assert env["MLFLOW_BACKEND_STORE_URI"].startswith("postgresql+pg8000://mlflow:s3cret@")  # pragma: allowlist secret -- the made-up test password above
+    assert env["MLOPS_OIDC_ISSUER"] == ISSUER
+    assert env["MLOPS_OIDC_USERNAME_CLAIMS"] == "preferred_username,email" and env["MLOPS_OIDC_GROUPS_CLAIM"] == "groups"
+    assert not any("s3cret" in c for c in cmd)
+    assert cmd[cmd.index("--host") + 1] == "127.0.0.1"
+    assert cmd[cmd.index("--app-name") + 1] == "basic-auth"
+
+
+def test_missing_secrets_stop_before_anything_starts(monkeypatch, capsys):
+    for v in (team.PG_PASSWORD_ENV, team.ADMIN_PASSWORD_ENV, team.SECRET_KEY_ENV):
+        monkeypatch.delenv(v, raising=False)
+    assert team._run(_args()) == 2
+    assert team.PG_PASSWORD_ENV in capsys.readouterr().err
+
+
+class FakeWorkspaces:
+    def __init__(self, names=("default",)):
+        self.names, self.created = set(names), []
+
+    def list_workspaces(self):
+        return [types.SimpleNamespace(name=n) for n in sorted(self.names)]
+
+    def create_workspace(self, ws):
+        self.created.append(ws.name)
+        self.names.add(ws.name)
+        return ws
+
+
+@pytest.fixture
+def workspaces(store, monkeypatch):
+    from mlflow.server import workspace_helpers
+
+    monkeypatch.setenv("MLFLOW_ENABLE_WORKSPACES", "true")
+    w = FakeWorkspaces()
+    monkeypatch.setattr(workspace_helpers, "_get_workspace_store", lambda *a, **k: w)
+    return w
+
+
+def test_team_workspace_is_created_once_from_the_group(store, workspaces):
+    call("Bearer " + token(groups=["team-demo"]))
+    call("Bearer " + token(preferred_username="admin1", groups=["team-demo", "team-demo-admins"]))
+    assert workspaces.created == ["demo"]
+    assert store.perms == {("member1", "demo"): "USE", ("admin1", "demo"): "MANAGE"}
+
+
+def test_group_whose_name_mlflow_refuses_is_skipped(store, workspaces):
+    a = call("Bearer " + token(groups=["team-demo", "team-api"]))  # "api" is reserved by MLflow
+    assert a.username == "member1"
+    assert workspaces.created == ["demo"]
+    assert store.perms == {("member1", "demo"): "USE"}
+
+
+def test_workspaces_off_creates_none(store, monkeypatch):
+    monkeypatch.delenv("MLFLOW_ENABLE_WORKSPACES", raising=False)
+    call("Bearer " + token())
+    assert store.perms == {("member1", "demo"): "USE"}
+
+
+def test_every_member_edits_every_project_through_one_role_per_team(store):
+    call("Bearer " + token(groups=["team-demo"]))
+    call("Bearer " + token(preferred_username="admin1", groups=["team-demo", "team-demo-admins"]))
+    rid = store.roles[("demo", team_auth.MEMBERS_ROLE)]
+    assert store.grants[rid] == [("workspace", "*", "USE"), ("experiment", "*", "EDIT")]
+    assert [c for c in store.calls if c[0] == "create_role"] == [("create_role", "demo", "team-members")]
+    assert store.members_of("demo") == {"member1", "admin1"}
+
+
+def test_leaving_the_team_leaves_the_members_role(store):
+    call("Bearer " + token(groups=["team-demo", "team-ml"]))
+    assert store.members_of("ml") == {"member1"}
+    call("Bearer " + token(groups=["team-demo"]))
+    assert store.members_of("ml") == set()
+    assert store.members_of("demo") == {"member1"}
+
+
+# --- any OpenID Connect provider (decision 56) -------------------------------------------
+
+def test_a_provider_without_preferred_username_falls_back_to_email(store):
+    a = call("Bearer " + token(preferred_username=None, email="ana@example.org", email_verified=True))
+    assert a.username == "ana@example.org"
+
+
+def test_an_unverified_email_is_never_a_username(store):
+    r = call("Bearer " + token(preferred_username=None, email="ceo@example.org", email_verified=False))
+    assert r.status_code == 401 and not store.calls
+
+
+def test_username_and_groups_claims_are_configurable(store, monkeypatch):
+    monkeypatch.setenv(team_auth.USERNAME_CLAIMS_ENV, "email")
+    monkeypatch.setenv(team_auth.GROUPS_CLAIM_ENV, "roles")
+    a = call("Bearer " + token(email="ana@example.org", groups=["team-other"], roles="team-demo team-demo-admins"))
+    assert a.username == "ana@example.org", "preferred_username ignored when not configured"
+    assert store.perms == {("ana@example.org", "demo"): "MANAGE"}, "groups read from `roles`, a space-separated string"

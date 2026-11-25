@@ -152,8 +152,31 @@ export interface Health {
   evalsets_dir: string;
 }
 
+// The team workspace the person chose (decision 54), remembered in this browser and sent with
+// every call so the surface asks MLflow about that team. Absent off the team server.
+const WORKSPACE_KEY = "mlops.workspace";
+export const workspace = {
+  get: (): string | null => {
+    try {
+      return localStorage.getItem(WORKSPACE_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (name: string) => {
+    try {
+      localStorage.setItem(WORKSPACE_KEY, name);
+    } catch {
+      /* storage blocked: the choice lasts until reload */
+    }
+  },
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  const ws = workspace.get();
+  const headers = new Headers(init?.headers);
+  if (ws) headers.set("X-MLFLOW-WORKSPACE", ws);
+  const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -170,6 +193,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body: unknown) =>
   request<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+export type Team = { team: false } | { team: true; user: string; is_admin: boolean; workspaces: string[] };
+
+export interface Project {
+  experiment_id: string;
+  name: string;
+  created: number | null;
+  updated: number | null;
+}
+
+export interface Connection {
+  name: string;
+  kind: "local" | "s3" | "gs" | "azure";
+  url: string;
+  options: Record<string, string>;
+  env: { name: string; set: boolean }[];
+}
+
+export interface ConnectionTest {
+  name: string;
+  reachable: boolean;
+  detail: string;
+}
+
 export const api = {
   health: () => request<Health>("/api/health"),
   runs: (kind?: Kind) => request<RunSummary[]>(`/api/runs${kind ? `?kind=${kind}` : ""}`),
@@ -184,4 +230,9 @@ export const api = {
   verdicts: (name: string, reviewer: string, verdicts: { id: string; verdict: string; note?: string }[]) =>
     post<SetStatus>(`/api/evalsets/${encodeURIComponent(name)}/verdicts`, { reviewer, verdicts }),
   finalise: (name: string, reviewer: string) => post<SetStatus>(`/api/evalsets/${encodeURIComponent(name)}/finalise`, { reviewer }),
+  team: () => request<Team>("/api/team"),
+  projects: () => request<Project[]>("/api/projects"),
+  createProject: (name: string) => post<{ experiment_id: string; name: string }>("/api/projects", { name }),
+  connections: () => request<Connection[]>("/api/connections"),
+  testConnection: (name: string) => request<ConnectionTest>(`/api/connections/${encodeURIComponent(name)}/test`),
 };

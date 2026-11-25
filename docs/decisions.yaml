@@ -382,7 +382,7 @@ decisions:
 
   - id: 15
     title: The surface is a FastAPI BFF over MLflow and a React app; it stores nothing and binds to loopback
-    status: superseded  # in part by 51: authentication, team access and job launch; the stateless BFF over MLflow stands
+    status: superseded  # in part by 51: authentication, team access and job launch; the "no authentication" stance by 54; the stateless BFF over MLflow stands
     date: "2026-11-13"
     context: >-
       The review's surface is React, shadcn/ui and a FastAPI BFF over Runs, Models,
@@ -1700,3 +1700,168 @@ decisions:
       - lakeFS for data versioning - Business Source License 1.1; DVC already does this.
       - dstack for compute - MPL-2.0, file-level copyleft.
       - Per-member cloud credentials - not wanted for a small group.
+  - id: 52
+    title: Connections - one connections.yaml of fsspec URLs, credentials named as environment variables, wired into DVC, MLflow and ingest
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      Phase 1 of decision 51. Storage is optionally local or a cloud provider, and DVC, MLflow and ingest each had
+      their own idea of where data lives (one DVC remote, MLflow's default artefact root, local paths for ingest).
+      The owner asked to lean on existing open-source packages where practical. fsspec, s3fs, gcsfs and adlfs were
+      already locked, and DVC's remotes are built on the same libraries.
+    decision: >-
+      A committed connections.yaml at the repo root maps a name to an fsspec URL, an allowlist of non-secret options
+      per scheme (s3 endpoint_url and profile, gs project, azure account_name), and env, the names of the environment
+      variables that hold its credentials. The storage libraries read those variables themselves, so the file and
+      the surface never hold or show a secret; anything outside the allowlist, a URL with a user, password or query
+      string (where a SAS or presigned token lives), or an option value carrying any of those, is refused. `mlops connect list|add|test|url|dvc|mlflow`: add appends (keeping comments), dvc writes the remote
+      through DVC's own config editor, mlflow prints the `mlflow server --artifacts-destination` command (Azure
+      translated to the wasbs:// form MLflow needs). `mlops ingest` reads `<connection>:<path>`; a local connection
+      is read as a path, so a DVC sidecar still gives its identity, and a remote one is identified by manifest,
+      else content hash read through the same filesystem. The surface gains a Connections page; reachability is
+      tested on request only.
+    consequences: >-
+      No dependency added. gcsfs and adlfs stay behind the existing gs and azure extras, and DVC's S3 plugin
+      (dvc-s3) behind the s3 extra, so `dvc push` to an S3 connection needs `uv sync --extra s3`; a connection whose library
+      is missing tests as not reachable and names the extra. Not verified against a real cloud store: the tests use
+      fsspec's in-memory store and a scratch DVC repo, and no S3, GCS or Azure credentials exist on this machine.
+      A remote content hash is a second read of every file. Credentials from a keyring are not supported; that would
+      be a new dependency (keyring) and is asked for if wanted. Local relative paths are relative to
+      connections.yaml, and DVC is handed them as its RelPath so .dvc/config stays relative.
+    reason_recorded: true
+    alternatives_considered:
+      - Credentials in the file, or in an untracked sidecar - one leaked commit away from a published key; the
+        libraries already read standard environment variables.
+      - keyring references - a new dependency for a small group that already uses environment variables and
+        cloud CLI profiles.
+      - pydantic models for the file - available, but a dozen lines of checks give clearer messages about secrets.
+      - A separate kind field - derived from the URL scheme instead, so the two cannot disagree.
+      - Re-dumping the YAML on add - loses comments people write; appending does not.
+  - id: 53
+    title: Known risks and gaps are kept in docs/backlog.md, not GitHub issues
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      Phase 1 (decision 52) left five items open: an untested S3 push and pull, three risks found in review, and
+      an unpushed branch. They were recorded only in docs/connections.md prose and in an agent's memory. The owner
+      asked for a backlog with one entry per item, each naming where it lives in the code and a proposed fix.
+    decision: >-
+      docs/backlog.md holds one entry per item with a stable id (R1, R2, ...), where it came from, the risk, where it
+      lives in code or how to reproduce it, a proposed fix and a status (open, done, wontfix). A fixed item is
+      marked done with its commit, never deleted. Each phase appends what it leaves open.
+    consequences: >-
+      The backlog travels with the branch it describes and is reviewed in the same PR as the code. It has no
+      assignees, notifications or cross-repo links; if the team grows past what a file serves, issues can be
+      opened from it and this record superseded.
+    reason_recorded: true
+    alternatives_considered:
+      - GitHub issues - assignable and searchable, but the branch is not pushed, so the items would describe code
+        the forge cannot see, and creating them is outward-facing.
+      - Keep the "Not checked" lists in each phase's doc - no ids or status, so nothing says when one is fixed.
+  - id: 54
+    title: Team sign-in - Keycloak and oauth2-proxy in front of the surface and MLflow, verified ID tokens, MLflow on PostgreSQL through pg8000, a workspace per team
+    status: accepted
+    date: "2026-11-25"
+    supersedes: 15  # its "no authentication" stance only; the stateless BFF over MLflow stands
+    context: >-
+      Phase 2 of decision 51 (docs/proposal-platform-hooks.md, section 5). Decision 15 kept the surface on loopback
+      with no authentication; a team deployment needs both people and permissions. MLflow's auth app takes a
+      pluggable authorization_function (packages/mlflow/mlflow/server/auth/config.py) that returns a werkzeug
+      Authorization; MLflow then looks the username up in its own user table, so a user must exist there before
+      any request is allowed. Workspaces (MLFLOW_ENABLE_WORKSPACES) carry USE and MANAGE roles. On 2026-11-25 the
+      owner agreed to pg8000==1.31.6 as a core dependency (bringing scramp 1.5.0, MIT-0, and asn1crypto 1.5.1, MIT)
+      and chose to verify the forwarded ID token over trusting a header, which declares pyjwt[crypto]==2.15.1
+      (MIT, already locked as a transitive dependency) as core too.
+    decision: >-
+      Services run from deploy/team/compose.yaml on podman: PostgreSQL 18.6, Keycloak 26.8.1 and oauth2-proxy
+      v7.15.6, each pinned by the digest of its image index as resolved with skopeo on 2026-11-25. One PostgreSQL
+      holds Keycloak's database, MLflow's tracking database and MLflow's auth database, so there is one service to
+      back up. A realm export (one realm, one test team, one member, one admin) is committed; every secret and
+      password is an environment variable named in it, never a value. oauth2-proxy signs people in against
+      Keycloak and forwards the ID token; our authorization_function (src/mlops/, never packages/) verifies its
+      signature against Keycloak's published keys with issuer, audience and expiry checked, creates the MLflow user
+      on first sign-in with an unusable random password, and maps Keycloak groups to workspace roles: a member of a
+      team's group gets USE in that team's workspace, a member of its admin group gets MANAGE. Experiments default
+      to EDIT for every member of the workspace. The surface sits behind the same proxy, forwards the user to
+      MLflow, still stores nothing, and gains a Projects page. MLflow's auth is taken apart only as far as needed,
+      in the order decision 51 set; each step that fails is recorded here or in a record that follows.
+    consequences: >-
+      Two new direct dependencies in the default install. A token MLflow cannot verify gets 401, so a request that
+      bypasses oauth2-proxy cannot claim a user. Keycloak is the one place people and teams are managed; a group
+      change takes effect on that user's next request. The local password MLflow stores for each user is random and
+      never shown, so basic-auth sign-in to MLflow is closed for people who signed in through Keycloak. Not verified
+      when recorded: MLflow's migrations and auth tables on pg8000, and whether the authorization_function alone is
+      enough (proposal, "Still open"); both are checked before anything is built on them.
+    reason_recorded: true
+    alternatives_considered:
+      - Trust X-Forwarded-User from oauth2-proxy - no dependency, but anyone who reaches MLflow's port can be anyone.
+      - A pg8000 `team` extra - keeps the default install smaller; the owner chose core.
+      - psycopg or psycopg2 - LGPL-3.0 (decision 51).
+      - Keycloak on its own database (dev-mode H2) - a second thing to back up, and H2 is not for production use.
+      - Keycloak 26.8.2 - built 2026-11-19, under the two-week age rule; 26.8.1 was built 2026-10-31.
+  - id: 55
+    title: A team's workspace is made from its Keycloak group, and "every member edits every project" is a members role, not default_permission
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      Decision 54 turns on MLflow workspaces. Two things were open. First, only an MLflow global admin can create a
+      workspace, and no Keycloak user is one; the owner chose on 2026-11-25 that teams are made in Keycloak only.
+      Second, decisions 51 and 54 expected default_permission = EDIT to make every project editable by every
+      member, following the comment in packages/mlflow/mlflow/server/auth/permissions.py that USE "receives
+      default_permission". Run end to end on 2026-11-25, it does not: with workspaces on, a resource with no grant
+      resolves to NO_PERMISSIONS (`_role_permission_for` in packages/mlflow/mlflow/server/auth/__init__.py), and
+      member1 got 403 logging a run in admin1's project. Only the `default` workspace with
+      grant_default_workspace_access inherits default_permission.
+    decision: >-
+      On each sign-in, mlops.team_auth creates the workspace for every team-<name> group the user is in if it is
+      missing, using MLflow's own name rules (a group whose name MLflow refuses is ignored and logged). In each team
+      workspace it keeps a role named team-members holding ('workspace', '*', USE) and ('experiment', '*', EDIT),
+      assigns every member of the team to it, and unassigns anyone who has left the group. The direct workspace
+      grant stays the member/admin split: USE, or MANAGE for team-<name>-admins. Workspaces are never deleted from
+      here. This is still step 1 of "If MLflow's auth gets in the way": store calls from our function, nothing
+      under packages/ changed.
+    consequences: >-
+      A member can create projects, log runs and rename any project in the team; deleting someone else's project
+      and administering roles need MANAGE. A typo in a Keycloak group name creates a workspace. Admins can edit the
+      team-members role in MLflow's UI; the function only creates it when missing and does not reset its grants.
+      default_permission = EDIT in the auth ini now matters only with workspaces off.
+    reason_recorded: true
+    alternatives_considered:
+      - An `mlops team workspace add` command run with the MLflow bootstrap admin password - a second place where
+        teams are made, and a group without a workspace gives its members nothing until someone runs it.
+      - grant_default_workspace_access = true - applies to the `default` workspace only, not to team workspaces.
+      - Edit MLflow so default_permission applies in every workspace - step 3, a change under packages/; the role
+        does the same with MLflow's own mechanism.
+  - id: 56
+    title: Sign-in is any OpenID Connect provider - generic oauth2-proxy provider, configurable claims, one trusted issuer, a broker for the rest
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      The owner asked on 2026-11-25 for MLflow's sign-in to accept other identity providers, and whether a permissive
+      "LiteLLM for auth" exists. The pieces already in place are that: oauth2-proxy (MIT, read from GitHub on
+      2026-11-25) speaks many providers through one configuration, and Keycloak (Apache-2.0) brokers others,
+      including SAML, LDAP and providers that are not OpenID Connect, into one issuer. What tied the stack to
+      Keycloak was ours: oauth2-proxy's keycloak-oidc provider in compose, and mlops.team_auth reading only
+      preferred_username and groups.
+    decision: >-
+      Both proxies use oauth2-proxy's generic `oidc` provider, with provider, issuer and client id taken from
+      MLOPS_OIDC_PROVIDER, MLOPS_OIDC_ISSUER and MLOPS_OIDC_CLIENT_ID (defaults: the bundled realm), and no longer
+      depend on the Keycloak container. mlops.team_auth reads the username from the first of MLOPS_OIDC_USERNAME_CLAIMS
+      present (default preferred_username,email), refuses an email the token marks unverified, and reads groups from
+      MLOPS_OIDC_GROUPS_CLAIM (default groups), as a list or a space-separated string. MLflow trusts exactly one
+      issuer. Several providers, or one that is not OpenID Connect, go through a broker (Keycloak, already here; Dex,
+      Apache-2.0, is the lighter option) so that MLflow still sees one issuer and teams stay in one place.
+    consequences: >-
+      No new dependency and no change under packages/; MLflow's auth app still only sees our authorization_function
+      (decision 54, step 1). A provider without a groups claim gives sign-in but no team; brokering through Keycloak
+      fixes that. Changing the username claim makes different MLflow users, so it is chosen before a team starts.
+      Checked against Keycloak through the generic provider only; no real third-party provider was available.
+    reason_recorded: true
+    alternatives_considered:
+      - Several trusted issuers in mlops.team_auth - each with its own audience, claims and username space, which can
+        collide (two providers' "ana"); a broker keeps one namespace.
+      - Dex in place of Keycloak - Apache-2.0 (read from GitHub 2026-11-25) and lighter; as recalled, not checked in its
+        documentation, it federates upstream providers rather than administering users and groups itself. Decision 51
+        chose Keycloak; Dex stays an option behind the same configuration.
+      - Authlib or python-social-auth inside MLflow - a new dependency doing what oauth2-proxy already does outside
+        it, and it would need MLflow's auth app replaced (step 2) for the login flow.

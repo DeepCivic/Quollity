@@ -1,6 +1,7 @@
 """Open a Parquet input wherever it lives and stream it in record batches.
 
-An input is a file, a directory, a glob or a Hive-partitioned tree. The file list is
+An input is a file, a directory, a glob or a Hive-partitioned tree, on local disk or behind a
+named connection as `<connection>:<path>` (decision 52). The file list is
 resolved here, not by pyarrow's directory discovery, so identity hashes exactly the files
 that are read and a manifest or sidecar lying beside the data is never parsed as data.
 """
@@ -11,7 +12,8 @@ import glob as globlib
 import hashlib
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.dataset as ds
@@ -32,6 +34,10 @@ class ParquetInput:
     base: Path              # directory that partition paths and identity are relative to
     files: tuple[Path, ...]
     dataset: ds.Dataset
+    # Set for a remote connection only: the fsspec filesystem the files live on, and the
+    # URL that was read. Local inputs, local connections included, leave both None.
+    fs: Any = None
+    url: str | None = None
 
     @property
     def schema(self) -> pa.Schema:
@@ -82,16 +88,51 @@ def _resolve_files(spec: str) -> tuple[Path, list[Path]]:
     return p.parent, []
 
 
+def _resolve_remote(fs, root: str) -> tuple[PurePosixPath, list[PurePosixPath]]:
+    """`_resolve_files` over an fsspec filesystem: same base rule, same exclusions."""
+    if any(c in root for c in _GLOB_CHARS):
+        static = []
+        for part in PurePosixPath(root).parts:
+            if any(c in part for c in _GLOB_CHARS):
+                break
+            static.append(part)
+        base = PurePosixPath(*static)
+        found = [f for f, info in fs.glob(root, detail=True).items() if info.get("type") == "file"]
+    elif fs.isdir(root):
+        base, found = PurePosixPath(root), fs.find(root)
+    elif fs.isfile(root):
+        return PurePosixPath(root).parent, [PurePosixPath(root)]
+    else:
+        return PurePosixPath(root), []
+    return base, sorted(f for f in map(PurePosixPath, found) if _is_data_file(f, base))
+
+
 def open_input(path: str | Path) -> ParquetInput:
     """Open *path* read-only. Hive `key=value` directories below the base become columns."""
+    from mlops import connections
+
     spec = str(path)
-    base, files = _resolve_files(spec)
+    fs = url = None
+    if hit := connections.split_spec(spec):
+        conn, sub = hit
+        if conn.kind == "local":
+            # A local connection is only a named path: read it as one, spec included, so a DVC
+            # sidecar on it still gives the identity (identify tests the spec for a single file).
+            spec = conn.location(sub)
+            base, files = _resolve_files(spec)
+        else:
+            url = conn.location(sub)
+            fs, root = conn.filesystem(sub)
+            base, files = _resolve_remote(fs, root)
+    else:
+        base, files = _resolve_files(spec)
     if not files:
         raise NoParquetFound(f"{spec}: no Parquet files found")
     dataset = ds.dataset(
         [str(f) for f in files],
+        filesystem=fs,
         format="parquet",
         partitioning=ds.partitioning(flavor="hive"),
         partition_base_dir=str(base),
     )
-    return ParquetInput(spec=spec, base=base, files=tuple(files), dataset=dataset)
+    return ParquetInput(spec=spec, base=base, files=tuple(files), dataset=dataset, fs=fs, url=url)

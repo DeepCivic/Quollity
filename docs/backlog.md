@@ -1,0 +1,179 @@
+# Remediation backlog
+
+Known risks and gaps that are recorded but not fixed yet. One entry per item; ids (`R1`, `R2`, ...)
+are stable and never reused. When an item is fixed, set its status to `done` and name the commit;
+don't delete the entry. Why this is a file and not GitHub issues: decision 53.
+
+Status is `open`, `done` or `wontfix` (with a reason).
+
+## R1 `dvc push` / `dvc pull` to an S3 connection is untested
+
+- **From:** phase 1, Connections (decision 52)
+- **Gap:** Nothing has pushed to or pulled from an S3 connection through DVC. DVC's S3 plugin
+  (dvc-s3) comes only with `uv sync --extra s3` (`s3 = ["dvc[s3]"]` in `pyproject.toml`), which the
+  owner put off. Until then a connection can test as reachable on the Connections page while
+  `dvc push` stops with "requires 'dvc-s3' to be installed".
+- **Where:** `write_dvc_remote()` and `dvc_url()`, [src/mlops/connections.py:235-262](../src/mlops/connections.py#L235-L262);
+  CLI `mlops connect dvc NAME` ([connections.py:310-312](../src/mlops/connections.py#L310-L312)).
+- **Reproduce:** `uv sync --extra s3`, start SeaweedFS as in [connections.md](connections.md#what-has-been-checked),
+  `mlops connect dvc team-s3 --default`, then `dvc push` and `dvc pull` with `AWS_PROFILE` unset.
+- **Proposed fix:** with the owner's go-ahead for the extra, run that round trip against SeaweedFS and
+  record the result in connections.md. No code change expected.
+- **Status:** open
+
+## R2 A sub-path can escape a local connection's root folder
+
+- **From:** phase 1, Connections (decision 52)
+- **Risk:** `Connection.location()` joins the sub-path onto the root with `base / sub`. An absolute
+  sub-path replaces the root, and `..` is not resolved, so `local:/etc/passwd` names `/etc/passwd`
+  and `local:../../x` names a folder outside the store. Ingest reads whatever that names.
+- **Where:** `Connection.location()`, [src/mlops/connections.py:69-75](../src/mlops/connections.py#L69-L75);
+  reached through `split_spec()` ([connections.py:160-172](../src/mlops/connections.py#L160-L172)),
+  CLI `mlops connect url` ([connections.py:305-309](../src/mlops/connections.py#L305-L309)) and
+  `mlops ingest` ([src/mlops/ingest/reader.py:116-124](../src/mlops/ingest/reader.py#L116-L124)).
+- **Reproduce:** a `connections.yaml` with `local: {url: store}`, then
+  `mlops connect --file connections.yaml url local:/etc/passwd` prints `/etc/passwd` (run 2026-11-25).
+- **Proposed fix:** in `location()`, resolve `base / sub.lstrip("/")` and refuse it with
+  `ConnectionsError` unless it is `base` or inside it (`Path.is_relative_to`). For remote kinds,
+  refuse `..` segments in the sub-path. Add tests for both.
+- **Status:** open
+
+## R3 Test has no timeout of its own
+
+- **From:** phase 1, Connections (decision 52)
+- **Risk:** an unroutable S3 endpoint takes about 30 seconds to fail, on botocore's default connect
+  timeout. The surface's Test button calls it synchronously, so the request (and a worker) is held
+  for that long.
+- **Where:** `test()`, [src/mlops/connections.py:211-230](../src/mlops/connections.py#L211-L230);
+  CLI `mlops connect test` ([connections.py:300-304](../src/mlops/connections.py#L300-L304));
+  surface `GET /api/connections/{name}/test`, [src/mlops/surface/api.py:136-144](../src/mlops/surface/api.py#L136-L144).
+- **Reproduce:** an S3 connection with `endpoint_url: http://10.255.255.1` (unroutable), then
+  `mlops connect test NAME` and time it.
+- **Proposed fix:** run the check in a worker thread and give up after a fixed limit (for example 10
+  s) with `"reachable": false, "detail": "no answer within 10 s"`; for S3 also pass botocore
+  `connect_timeout`/`retries` through `config_kwargs`. Test it with a fake filesystem that sleeps.
+- **Status:** open
+
+## R4 `--env` accepts an access key ID; Test detail can show the AWS profile name
+
+- **From:** phase 1, Connections (decision 52)
+- **Risk:** two leaks of identifying values. (a) `env` is validated only as an upper-case name, so an
+  AWS access key ID (`AKIA` then 16 upper-case letters or digits) is accepted as a variable name, written to the
+  committed `connections.yaml` and shown on the surface. (b) A failing Test reports the first line of
+  the exception, and botocore's `ProfileNotFound` quotes the profile name. This host's
+  `AWS_PROFILE` (an SSO profile) has the account ID in its name, so it would appear in CLI output and
+  on the Connections page.
+- **Where:** (a) `_ENV_NAME`, [src/mlops/connections.py:50](../src/mlops/connections.py#L50), checked at
+  [connections.py:123-125](../src/mlops/connections.py#L123-L125); CLI `--env`,
+  [connections.py:333](../src/mlops/connections.py#L333). (b) the catch-all in `test()`,
+  [connections.py:229-230](../src/mlops/connections.py#L229-L230).
+- **Reproduce:** (a) a connection whose `env` lists a 20-character `AKIA...` key ID loads, and `mlops connect list`
+  shows it. (b) with a made-up profile,
+  `AWS_PROFILE=111122223333_FakeRole AWS_CONFIG_FILE=/dev/null mlops connect test k` printed
+  `ProfileNotFound: The config profile (111122223333_FakeRole) could not be found` (run 2026-11-25).
+- **Proposed fix:** (a) refuse env names that look like credentials (`^(AKIA|ASIA)[A-Z0-9]{16}$`,
+  and any 12-digit run). (b) in `test()`, replace the values of `AWS_PROFILE` and of the
+  connection's `profile` option in the detail with `<profile>`, and mask any 12-digit run. Tests for
+  both, using made-up values.
+- **Status:** open
+
+## R5 `platform-connections` is not pushed and has no PR
+
+- **From:** phase 1, Connections (decision 52)
+- **Gap:** commits c984b05 and 97d76b9 (and this backlog) are on the local branch
+  `platform-connections` only.
+- **Where:** git, not code.
+- **Proposed fix:** the owner says yes, then `git push -u origin platform-connections` and a PR to
+  `main`. Pushing is outward-facing, so it waits for the owner.
+- **Status:** open
+
+## R6 A run's `user_id` is whatever the client sends
+
+- **From:** phase 2, Team (decisions 54, 55)
+- **Gap:** MLflow takes a run's `user_id` from the request and does not replace it with the
+  signed-in user, so a script can attribute a run to anyone, and a run created over plain REST
+  has none. Projects are attributed, because MLflow records their creator as an ownership grant.
+  Attribution is one of the two reasons logins exist (proposal §5).
+- **Where:** `_create_run()`, [packages/mlflow/mlflow/server/handlers.py:2013](../packages/mlflow/mlflow/server/handlers.py#L2013)
+  (reads `request_message.user_id`); the signed-in name is set by `_before_request` as
+  `g.mlflow_authenticated_user`.
+- **Reproduce:** sign in through `http://localhost:4180` and `POST /api/2.0/mlflow/runs/create`
+  without `user_id`; `runs/get` shows `user_id` empty (run 2026-11-25, docs/team.md).
+- **Proposed fix:** step 2 of "If MLflow's auth gets in the way": our own `mlflow.app` entry point
+  wrapping MLflow's auth app with a before-request hook that rewrites `user_id` (and the
+  `mlflow.user` tag) on run creation to the signed-in user. Owner decision first: it is the first
+  use of step 2.
+- **Status:** open
+
+## R7 No health checks in the team compose file
+
+- **From:** phase 2, Team (decision 54)
+- **Gap:** on this host every `exec` into a compose-created container is refused by rootless crun
+  (`write to /proc/self/oom_score_adj: Permission denied`), so health checks were removed and start
+  order relies on `depends_on` plus `restart: on-failure`. Containers made with the podman CLI do
+  accept exec. `podman exec ... psql` does not work either.
+- **Where:** [deploy/team/compose.yaml:18](../deploy/team/compose.yaml#L18) (the comment); docs/team.md, "Known limits".
+- **Reproduce:** `podman compose -f deploy/team/compose.yaml up -d`, then
+  `podman exec mlops-team-postgres-1 true`.
+- **Proposed fix:** find why API-created containers differ (compare their OCI `config.json` with
+  a CLI-created one), or run the stack with `podman kube play`; then restore the health checks.
+- **Status:** open
+
+## R8 MLflow's Assistant runs tools on the host for direct loopback callers
+
+- **From:** phase 2, Team (decision 54)
+- **Risk:** the Assistant runs tools (Bash, file and python tools) on the server host for callers
+  it considers local: a loopback address with no forwarding header. Through oauth2-proxy a member is
+  not local (403, checked 2026-11-25), but anyone on the server host holding a valid token who calls
+  `127.0.0.1:5050` directly is. That matters on a shared host.
+- **Where:** `_is_localhost()`, [packages/mlflow/mlflow/server/assistant/api.py:134](../packages/mlflow/mlflow/server/assistant/api.py#L134).
+- **Proposed fix:** have `mlops team server` turn the Assistant off for non-admins, or require
+  `MLFLOW_ENABLE_ASSISTANT_SANDBOX=true` (needs Docker), once the setting that does it is confirmed
+  in the vendored MLflow. Not urgent on a single-user host.
+- **Status:** open
+
+## R9 The surface's adjudication and annotation writes are not covered by MLflow permissions
+
+- **From:** phase 2, Team (decision 54)
+- **Gap:** verdicts and finalising write case sets on the surface host's disk, and the reviewer's
+  name is typed, not taken from the sign-in. Behind oauth2-proxy only signed-in people reach them,
+  but any of them can write as any reviewer name. Annotations go to MLflow, so MLflow checks them.
+- **Where:** [src/mlops/surface/api.py:128-140](../src/mlops/surface/api.py#L128-L140) (`verdicts`, `finalise`).
+- **Proposed fix:** in team mode, take the reviewer from `/api/team`'s user and refuse a body
+  `reviewer` that differs; decide with the owner who may finalise a set.
+- **Status:** open
+
+## R10 Plain HTTP on loopback only; oauth2-proxy cookies not marked secure
+
+- **From:** phase 2, Team (decision 54)
+- **Gap:** Keycloak, both proxies, MLflow and the surface bind to 127.0.0.1 over HTTP, with
+  `--cookie-secure=false`. That's fine for one machine, but the team can't use it from other
+  machines yet.
+- **Where:** [deploy/team/compose.yaml:58](../deploy/team/compose.yaml#L58) (`KC_HTTP_ENABLED`),
+  [:98](../deploy/team/compose.yaml#L98) and [:129](../deploy/team/compose.yaml#L129) (`--cookie-secure=false`).
+- **Proposed fix:** a TLS reverse proxy in front, `KC_HOSTNAME` set to the real https address,
+  `--cookie-secure=true`, and the redirect URIs in the realm export updated to match.
+- **Status:** open
+
+## R11 A misspelt Keycloak group creates a workspace
+
+- **From:** phase 2, Team (decision 55)
+- **Risk:** any group named `team-<name>` makes a workspace on its first member's sign-in, so a
+  typo (`team-dmeo`) creates a stray team, which is never deleted automatically.
+- **Where:** `_ensure_workspaces()`, [src/mlops/team_auth.py:112-140](../src/mlops/team_auth.py#L112-L140).
+- **Proposed fix:** optionally restrict team groups to a Keycloak parent group (for example
+  `/teams/<name>`), and add a command that lists workspaces with no members for an admin to remove.
+- **Status:** open
+
+## R12 No real third-party sign-in provider has been tested
+
+- **From:** phase 2, Team (decision 56)
+- **Gap:** the provider-neutral path (generic `oidc` provider, configurable username and groups
+  claims) was checked only against the bundled Keycloak realm. Google, Entra ID, GitLab, Dex, and
+  GitHub brokered through Keycloak have not been tried; no accounts for them exist on this machine.
+- **Where:** `username_from()` and `groups_from()` in [src/mlops/team_auth.py](../src/mlops/team_auth.py);
+  the proxies' `--provider`, `--oidc-issuer-url` and `--client-id` in [deploy/team/compose.yaml](../deploy/team/compose.yaml).
+- **Proposed fix:** register a client at the provider the team will actually use, set the
+  `MLOPS_OIDC_*` variables, and rerun the docs/team.md checks. Before relying on Entra ID, check
+  whether its ID tokens carry group names or only ids.
+- **Status:** open

@@ -16,7 +16,8 @@ export default defineConfig({
     cwd: "..",
     command:
       `rm -rf ${RECORD} && uv run --no-sync python -m tests.fixtures.record ${RECORD} && ` +
-      `MLFLOW_TRACKING_URI=sqlite:///$PWD/${RECORD}/mlflow.db uv run --no-sync mlops surface --port ${PORT} --evalsets-dir ${RECORD}/evalsets`,
+      `printf 'store:\n  url: store\nmissing-creds:\n  url: s3://example-bucket/p\n  env: [MLOPS_E2E_UNSET]\n' > ${RECORD}/connections.yaml && mkdir -p ${RECORD}/store && ` +
+      `MLOPS_CONNECTIONS=$PWD/${RECORD}/connections.yaml MLFLOW_TRACKING_URI=sqlite:///$PWD/${RECORD}/mlflow.db uv run --no-sync mlops surface --port ${PORT} --evalsets-dir ${RECORD}/evalsets`,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

@@ -1,0 +1,6 @@
+# Named storage connections (decision 52). See docs/connections.md.
+# Each entry: url (a path relative to this file, or s3:// gs:// az://), optional non-secret
+# options, and env: the NAMES of environment variables holding credentials, never values.
+# `mlops connect add` appends here; comments you write are kept.
+local:
+  url: .dvcstore
