@@ -101,3 +101,6 @@ Not checked:
   "reachable" answer rather than report the bucket missing.
 - Any real AWS, Google Cloud Storage or Azure account. There are no cloud credentials on this
   machine, and gcsfs and adlfs are not installed.
+
+The open risks and gaps from this phase, with where each lives in the code and a proposed fix,
+are in the [remediation backlog](backlog.md) (R1 to R5).

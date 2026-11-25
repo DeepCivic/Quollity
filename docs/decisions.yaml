@@ -1737,3 +1737,24 @@ decisions:
       - pydantic models for the file - available, but a dozen lines of checks give clearer messages about secrets.
       - A separate kind field - derived from the URL scheme instead, so the two cannot disagree.
       - Re-dumping the YAML on add - loses comments people write; appending does not.
+  - id: 53
+    title: Known risks and gaps are kept in docs/backlog.md, not GitHub issues
+    status: accepted
+    date: "2026-11-25"
+    context: >-
+      Phase 1 (decision 52) left five items open: an untested S3 push and pull, three risks found in review, and
+      an unpushed branch. They were recorded only in docs/connections.md prose and in an agent's memory. The owner
+      asked for a backlog with one entry per item, each naming where it lives in the code and a proposed fix.
+    decision: >-
+      docs/backlog.md holds one entry per item with a stable id (R1, R2, ...), where it came from, the risk, where it
+      lives in code or how to reproduce it, a proposed fix and a status (open, done, wontfix). A fixed item is
+      marked done with its commit, never deleted. Each phase appends what it leaves open.
+    consequences: >-
+      The backlog travels with the branch it describes and is reviewed in the same PR as the code. It has no
+      assignees, notifications or cross-repo links; if the team grows past what a file serves, issues can be
+      opened from it and this record superseded.
+    reason_recorded: true
+    alternatives_considered:
+      - GitHub issues - assignable and searchable, but the branch is not pushed, so the items would describe code
+        the forge cannot see, and creating them is outward-facing.
+      - Keep the "Not checked" lists in each phase's doc - no ids or status, so nothing says when one is fixed.
