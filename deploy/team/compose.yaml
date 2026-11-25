@@ -92,6 +92,8 @@ services:
       - --skip-jwt-bearer-tokens=true
       - --skip-provider-button=true
       - --cookie-name=_mlops_mlflow
+      # Keycloak's ID token lives 5 minutes and MLflow checks its expiry, so refresh it before then.
+      - --cookie-refresh=4m
       # The cookie travels over plain HTTP on loopback here; behind TLS this must be true.
       - --cookie-secure=false
     environment:

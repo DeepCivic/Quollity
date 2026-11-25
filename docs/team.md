@@ -36,6 +36,8 @@ compose stops with an error if one is unset.
 | `MLOPS_OIDC_CLIENT_SECRET` | the `mlops` client in Keycloak and oauth2-proxy |
 | `MLOPS_OAUTH2_COOKIE_SECRET` | oauth2-proxy's cookie encryption; 16, 24 or 32 characters |
 | `MLOPS_TEST_MEMBER_PASSWORD`, `MLOPS_TEST_ADMIN_PASSWORD` | the test users `member1` and `admin1` |
+| `MLOPS_MLFLOW_ADMIN_PASSWORD` | MLflow's own bootstrap admin `mlflow-admin`, created on first start (`mlops team server`) |
+| `MLOPS_MLFLOW_SECRET_KEY` | signs MLflow's CSRF tokens; the same value for every server process (`mlops team server`) |
 
 Keep them in a file outside the repository, readable only by you, and load it into the shell
 that runs compose. For example, from the VSCodium flatpak, where the host podman is reached
@@ -68,6 +70,44 @@ MLflow's tracking store uses the `mlflow` database through pg8000 (decision 54):
 postgresql+pg8000://mlflow:<MLOPS_PG_MLFLOW_PASSWORD>@127.0.0.1:5433/mlflow
 ```
 
+## The MLflow server
+
+```sh
+mlops team server            # MLflow on 127.0.0.1:5050; people use http://localhost:4180
+```
+
+It needs `MLOPS_PG_MLFLOW_PASSWORD`, `MLOPS_MLFLOW_ADMIN_PASSWORD` and `MLOPS_MLFLOW_SECRET_KEY`
+in its environment. It runs `mlflow server --app-name basic-auth` on PostgreSQL. The tracking
+address goes in through `MLFLOW_BACKEND_STORE_URI`, so the password is not on the command
+line. MLflow's auth settings must be an ini file, and MLflow does not expand environment
+variables in it, so the launcher writes that file with mode 600 to
+`$XDG_RUNTIME_DIR/mlops-team/` and deletes it when the server stops. `AWS_PROFILE` is
+removed from the server's environment. `--artifacts-destination` takes what
+`mlops connect mlflow` prints.
+
+### How a request is signed in
+
+MLflow's auth settings name `mlops.team_auth:authenticate` as the `authorization_function`.
+oauth2-proxy signs the person in with Keycloak and forwards their ID token as
+`Authorization: Bearer`. The function then:
+
+1. Verifies the token: signature against the realm's published keys, issuer, audience
+   `mlops`, expiry (30 s leeway). Anything else gets 401, including a request that bypasses
+   the proxy, with or without a made-up `X-Forwarded-User`.
+2. Uses `preferred_username` as the MLflow user, and creates that user on first sign-in with a
+   random password nobody is told. The name `mlflow-admin` is refused.
+3. Sets workspace roles from Keycloak groups. `team-<name>` gives `USE` in workspace
+   `<name>`, and `team-<name>-admins` gives `MANAGE`. A direct workspace grant that no group
+   backs is removed, so team membership is managed in Keycloak only. A group change takes
+   effect on the user's next request.
+
+Keycloak's tokens last 5 minutes, so oauth2-proxy refreshes the session every 4
+(`--cookie-refresh=4m`).
+
+MLflow's Assistant runs tools on the server host for callers it considers local. A request
+that comes through oauth2-proxy carries `X-Forwarded-For` and is not local. Someone on the
+server host who calls `127.0.0.1:5050` directly with a valid token is.
+
 ## What has been checked
 
 On 2026-11-25, against the containers above (proposal, "Still open", item 1):
@@ -79,3 +119,22 @@ On 2026-11-25, against the containers above (proposal, "Still open", item 1):
 - MLflow's auth store (which needs Flask-WTF) migrated the empty `mlflow_auth` database through
   pg8000 to head `f1a2b3c4d5e6` (version table `alembic_version_auth`) with its 12 tables, then
   created a user, gave it `USE` and then `MANAGE` in workspace `team-demo`, and deleted it.
+
+Check (b), whether MLflow accepts the user oauth2-proxy passes with nothing more than the
+`authorization_function` (proposal, "Still open", item 2): **yes**, step 1 is enough. On
+2026-11-25, signing in through Keycloak's login form at `http://localhost:4180`:
+
+| Request | MLflow answered |
+| :--- | :--- |
+| `member1`, `GET /api/2.0/mlflow/users/current` | 200, user `member1`, `is_admin: false`, `is_basic_auth: false` |
+| `member1`, `GET /api/3.0/mlflow/users/current/permissions` | `USE` on workspace `demo` |
+| `admin1`, the same | user `admin1`, `MANAGE` on workspace `demo` |
+| straight to `127.0.0.1:5050` with no token | 401 |
+| straight to MLflow with `X-Forwarded-User: admin1` | 401 |
+| straight to MLflow with an unsigned (`alg: none`) token naming `admin1` | 401 |
+| wrong password at Keycloak | stays on Keycloak's login form |
+| `member1` through the proxy, an Assistant route that runs tools | 403, "only accessible from the same host" |
+
+`tests/test_team_auth.py` covers the token checks (expired, wrong audience, wrong issuer, wrong
+key, no expiry, `alg: none`, no username, the reserved admin name), the group mapping, the user
+sync and the launcher, without Keycloak.

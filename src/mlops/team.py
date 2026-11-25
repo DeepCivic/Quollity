@@ -1,0 +1,100 @@
+"""`mlops team server`: start the team's MLflow server behind oauth2-proxy (decision 54).
+
+MLflow's auth app reads its database address from an ini file only, and configparser does not
+expand environment variables, so the file has to be written at start with the password in it.
+It is written to a private runtime directory (mode 0600), never to the repository, and removed
+when the server stops. The tracking store's address goes through MLFLOW_BACKEND_STORE_URI rather
+than the command line, so the password is not in the process list either.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import quote
+
+PG_PASSWORD_ENV = "MLOPS_PG_MLFLOW_PASSWORD"  # pragma: allowlist secret -- the name of an environment variable, not its value
+ADMIN_PASSWORD_ENV = "MLOPS_MLFLOW_ADMIN_PASSWORD"  # pragma: allowlist secret -- the name of an environment variable, not its value
+# Signs MLflow's CSRF tokens; every server process of one deployment needs the same value.
+SECRET_KEY_ENV = "MLOPS_MLFLOW_SECRET_KEY"  # pragma: allowlist secret -- the name of an environment variable, not its value
+ADMIN_USERNAME = "mlflow-admin"  # not a Keycloak username; team_auth refuses one that matches
+
+# Every member edits every project (decision 51): resources without an explicit grant get EDIT
+# for anyone holding USE in the workspace.
+AUTH_INI = """\
+[mlflow]
+default_permission = EDIT
+database_uri = {auth_uri}
+admin_username = {admin}
+authorization_function = mlops.team_auth:authenticate
+grant_default_workspace_access = false
+"""
+
+
+def database_uri(db: str, host: str, port: int, password: str) -> str:
+    return f"postgresql+pg8000://mlflow:{quote(password, safe='')}@{host}:{port}/{db}"
+
+
+def write_auth_ini(directory: Path, auth_uri: str) -> Path:
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix="mlflow-auth-", suffix=".ini", dir=directory)  # 0600
+    with os.fdopen(fd, "w") as f:
+        f.write(AUTH_INI.format(auth_uri=auth_uri, admin=ADMIN_USERNAME))
+    return Path(name)
+
+
+def server_env(args: argparse.Namespace, ini: Path, environ: dict[str, str]) -> dict[str, str]:
+    pw = environ[PG_PASSWORD_ENV]
+    env = dict(environ)
+    # Nothing on the team server reads AWS; a host profile name would only reach its logs.
+    for k in ("AWS_PROFILE", "AWS_DEFAULT_PROFILE"):
+        env.pop(k, None)
+    env.update({
+        "MLFLOW_BACKEND_STORE_URI": database_uri("mlflow", args.pg_host, args.pg_port, pw),
+        "MLFLOW_AUTH_CONFIG_PATH": str(ini),
+        "MLFLOW_AUTH_ADMIN_PASSWORD": environ[ADMIN_PASSWORD_ENV],
+        "MLFLOW_FLASK_SERVER_SECRET_KEY": environ[SECRET_KEY_ENV],
+        "MLOPS_OIDC_ISSUER": args.issuer,
+        "MLOPS_OIDC_AUDIENCE": args.audience,
+    })
+    return env
+
+
+def server_command(args: argparse.Namespace) -> list[str]:
+    cmd = [str(Path(sys.executable).with_name("mlflow")), "server", "--app-name", "basic-auth",
+           "--host", "127.0.0.1", "--port", str(args.port)]
+    if args.artifacts_destination:
+        cmd += ["--artifacts-destination", args.artifacts_destination]
+    return cmd
+
+
+def _run(args: argparse.Namespace) -> int:
+    missing = [v for v in (PG_PASSWORD_ENV, ADMIN_PASSWORD_ENV, SECRET_KEY_ENV) if not os.environ.get(v)]
+    if missing:
+        print(f"error: set {', '.join(missing)} (docs/team.md)", file=sys.stderr)
+        return 2
+    run_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "mlops-team"
+    ini = write_auth_ini(run_dir, database_uri("mlflow_auth", args.pg_host, args.pg_port,
+                                                os.environ[PG_PASSWORD_ENV]))
+    try:
+        return subprocess.call(server_command(args), env=server_env(args, ini, dict(os.environ)))
+    finally:
+        ini.unlink(missing_ok=True)
+
+
+def register(subparsers: argparse._SubParsersAction, name: str) -> None:
+    p = subparsers.add_parser(name, help="team MLflow server behind Keycloak and oauth2-proxy (docs/team.md)")
+    sub = p.add_subparsers(dest="team_command", required=True)
+    s = sub.add_parser("server", help=f"start MLflow on PostgreSQL with team sign-in; needs {PG_PASSWORD_ENV}, {ADMIN_PASSWORD_ENV} and {SECRET_KEY_ENV}")
+    s.add_argument("--port", type=int, default=5050, help="loopback port oauth2-proxy forwards to")
+    s.add_argument("--pg-host", default="127.0.0.1")
+    s.add_argument("--pg-port", type=int, default=5433)
+    s.add_argument("--issuer", default="http://localhost:8180/realms/mlops", help="Keycloak realm URL")
+    s.add_argument("--audience", default="mlops", help="the token audience (Keycloak client id)")
+    s.add_argument("--artifacts-destination", default=None,
+                   help="where artefacts go; `mlops connect mlflow` prints one for a connection")
+    p.set_defaults(func=_run)
