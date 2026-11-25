@@ -76,3 +76,6 @@ On 2026-11-25, against the containers above (proposal, "Still open", item 1):
   created 71 tables and left Alembic at head `f4a9b2c7d1e6` (PostgreSQL 18.6, driver `pg8000`).
 - MLflow's tracking store on that database created an experiment and a run, logged a metric
   and a parameter, and read both back.
+- MLflow's auth store (which needs Flask-WTF) migrated the empty `mlflow_auth` database through
+  pg8000 to head `f1a2b3c4d5e6` (version table `alembic_version_auth`) with its 12 tables, then
+  created a user, gave it `USE` and then `MANAGE` in workspace `team-demo`, and deleted it.
