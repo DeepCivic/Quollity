@@ -24,6 +24,7 @@ import os
 import re
 import shlex
 import sys
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -97,11 +98,11 @@ class Connection:
     def missing_env(self) -> list[str]:
         return [v for v in self.env if not os.environ.get(v)]
 
-    def filesystem(self, sub: str = ""):
+    def filesystem(self, sub: str = "", **extra):
         """(fsspec filesystem, path within it) for *sub*. Imports the backend only when asked."""
         import fsspec
 
-        return fsspec.core.url_to_fs(self.location(sub), **self.options)
+        return fsspec.core.url_to_fs(self.location(sub), **self.options, **extra)
 
     def public(self) -> dict:
         """What the surface may show: no option is secret (allowlist), env values are never read out."""
@@ -242,13 +243,32 @@ def _redact(conn: Connection, detail: str) -> str:
     return _ACCOUNT_ID.sub("<account>", detail)
 
 
+# Test answers a button on the surface and a CLI command, so it gives up rather than hold a worker
+# for botocore's ~30 s default connect timeout against an unroutable endpoint (R3).
+TEST_TIMEOUT_S = 10.0
+# Fail fast inside the limit too, so an S3 probe that times out is not left retrying in the background.
+_S3_FAST = {"config_kwargs": {"connect_timeout": 5, "read_timeout": 5, "retries": {"max_attempts": 1}}}
+
+
 def test(conn: Connection, sub: str = "") -> dict:
     """Can this machine reach the store with what is in its environment? Never raises."""
     missing = conn.missing_env()
     if missing:
         return {"reachable": False, "detail": f"environment variable(s) not set: {', '.join(missing)}"}
+    result: dict = {}
+    # A daemon thread, not an executor: an executor's threads are joined at interpreter exit, so
+    # `mlops connect test` would still sit out the full connect timeout before returning.
+    probe = threading.Thread(target=lambda: result.update(_probe(conn, sub)), daemon=True)
+    probe.start()
+    probe.join(TEST_TIMEOUT_S)
+    if probe.is_alive():
+        return {"reachable": False, "detail": f"no answer within {TEST_TIMEOUT_S:g} s"}
+    return result or {"reachable": False, "detail": "the check stopped without an answer"}
+
+
+def _probe(conn: Connection, sub: str) -> dict:
     try:
-        fs, root = conn.filesystem(sub)
+        fs, root = conn.filesystem(sub, **(_S3_FAST if conn.kind == "s3" else {}))
         info = fs.info(root)
         return {"reachable": True, "detail": f"{info.get('type', 'found')} at {conn.location(sub)}"}
     except FileNotFoundError:

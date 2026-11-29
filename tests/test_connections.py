@@ -275,10 +275,51 @@ def test_test_detail_hides_profile_names_and_account_ids(conns, monkeypatch):
     C.add("team", "s3://b", {"profile": "other-profile"}, [], conns)
     conn = C.get("team", conns)
 
-    def boom(self, sub=""):
+    def boom(self, sub="", **extra):
         raise RuntimeError(f"The config profile ({profile}) could not be found; also other-profile; account {FAKE_ACCOUNT}")
 
     monkeypatch.setattr(C.Connection, "filesystem", boom)
     detail = C.test(conn)["detail"]
     assert FAKE_ACCOUNT not in detail and "FakeRole" not in detail and "other-profile" not in detail
     assert detail == "RuntimeError: The config profile (<profile>) could not be found; also <profile>; account <account>"
+
+
+# R3: Test gives up after its own limit instead of waiting out a connect timeout.
+
+def test_test_gives_up_on_a_store_that_never_answers(conns, monkeypatch):
+    import threading
+    import time
+
+    release = threading.Event()
+
+    def hangs(self, sub="", **extra):
+        release.wait(30)  # stands in for botocore against an unroutable endpoint
+        raise AssertionError("not reached within the test")
+
+    monkeypatch.setattr(C, "TEST_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(C.Connection, "filesystem", hangs)
+    started = time.monotonic()
+    try:
+        assert C.test(C.get("local", conns)) == {"reachable": False, "detail": "no answer within 0.2 s"}
+        assert time.monotonic() - started < 5
+    finally:
+        release.set()
+
+
+def test_test_still_answers_a_store_that_does(conns):
+    (conns.parent / "store").mkdir()
+    assert C.test(C.get("local", conns))["reachable"] is True
+
+
+def test_an_s3_probe_is_told_to_fail_fast(conns, monkeypatch):
+    seen = {}
+
+    def record(self, sub="", **extra):
+        seen.update(extra)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(C.Connection, "filesystem", record)
+    C.add("team", "s3://b", {}, [], conns)
+    C.test(C.get("team", conns))
+    assert seen["config_kwargs"]["connect_timeout"] <= C.TEST_TIMEOUT_S
+    assert seen["config_kwargs"]["retries"] == {"max_attempts": 1}
