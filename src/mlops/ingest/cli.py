@@ -7,6 +7,7 @@ import json
 import sys
 from dataclasses import asdict
 
+from mlops.connections import ConnectionsError
 from mlops.ingest import contracts
 from mlops.ingest.identity import identify
 from mlops.ingest.reader import NoParquetFound, open_input
@@ -19,7 +20,7 @@ def _inspect(args: argparse.Namespace) -> int:
     try:
         inp = open_input(args.path)
         known = contracts.load_all(args.contracts_dir)
-    except (NoParquetFound, contracts.ContractError) as e:
+    except (NoParquetFound, contracts.ContractError, ConnectionsError) as e:
         print(f"error: {e}", file=sys.stderr)
         return UNUSABLE
     report = {
@@ -39,7 +40,7 @@ def _check(args: argparse.Namespace) -> int:
     try:
         contract = contracts.load(args.contract, args.contracts_dir)
         inp = open_input(args.path)
-    except (NoParquetFound, contracts.ContractError) as e:
+    except (NoParquetFound, contracts.ContractError, ConnectionsError) as e:
         print(f"error: {e}", file=sys.stderr)
         return UNUSABLE
     problems = contract.mismatches(inp.schema)
