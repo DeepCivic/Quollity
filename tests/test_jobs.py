@@ -12,7 +12,6 @@ import pytest
 
 from mlops import cli, jobs
 from mlops.jobs import local
-from mlops.jobs.context import JobContext
 
 
 @pytest.fixture
@@ -120,11 +119,16 @@ def test_inside_a_job_the_job_id_is_set_and_runs_are_tagged_with_it(backend, mon
     assert mlflow.MlflowClient(f"sqlite:///{db}").get_run(run_id).data.tags[jobs.JOB_TAG] == job.id
 
 
-def test_outside_a_job_nothing_is_tagged(monkeypatch):
+def test_mlflow_finds_the_job_tagger_and_it_tags_only_inside_a_job(monkeypatch):
+    from mlflow.tracking.context.registry import resolve_tags
+
     monkeypatch.delenv(jobs.JOB_ENV, raising=False)
-    assert not JobContext().in_context()
+    monkeypatch.delenv(jobs.SUBMITTED_BY_ENV, raising=False)
+    assert "mlops.job" not in resolve_tags()
     monkeypatch.setenv(jobs.JOB_ENV, "j-abc")
-    assert JobContext().tags() == {"mlops.job": "j-abc"}
+    monkeypatch.setenv(jobs.SUBMITTED_BY_ENV, "ana")
+    got = resolve_tags()
+    assert (got["mlops.job"], got["mlops.submitted_by"]) == ("j-abc", "ana")
 
 
 @pytest.mark.parametrize("bad", ["../../etc", "j-../x", "x-123", "j-nothere"])
@@ -135,7 +139,7 @@ def test_an_id_that_is_not_a_job_here_is_refused(backend, bad):
 
 @pytest.mark.parametrize("kwargs,match", [
     ({"kind": "serve"}, "a job runs one of"),
-    ({"kind": "train", "resources": jobs.Resources(cpus=4)}, "cpus and memory apply to a cloud backend"),
+    ({"kind": "train", "resources": jobs.Resources(cpus=4)}, "resources apply to the cloud backend"),
 ])
 def test_submissions_the_local_backend_refuses(backend, kwargs, match):
     with pytest.raises(jobs.JobError, match=match):

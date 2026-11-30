@@ -253,7 +253,8 @@ export const api = {
   connections: () => request<Connection[]>("/api/connections"),
   testConnection: (name: string) => request<ConnectionTest>(`/api/connections/${encodeURIComponent(name)}/test`),
   jobs: () => request<Job[]>("/api/jobs"),
-  submitJob: (kind: string, args: string) => post<Job>("/api/jobs", { kind, args }),
+  submitJob: (body: { kind: string; args: string; backend: "local" | "cloud"; gpus?: string; infra?: string; spot?: boolean }) =>
+    post<Job>("/api/jobs", body),
   cancelJob: (id: string) => post<Job>(`/api/jobs/${encodeURIComponent(id)}/cancel`, {}),
   jobLog: (id: string, tail?: number) => request<{ id: string; log: string }>(`/api/jobs/${encodeURIComponent(id)}/log${tail ? `?tail=${tail}` : ""}`),
 };

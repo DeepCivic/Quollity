@@ -19,6 +19,10 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "â€
 function SubmitForm({ onDone }: { onDone: () => void }) {
   const [kind, setKind] = useState<string>("train");
   const [args, setArgs] = useState("");
+  const [backend, setBackend] = useState<"local" | "cloud">("local");
+  const [gpus, setGpus] = useState("");
+  const [infra, setInfra] = useState("");
+  const [spot, setSpot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const submit = async (e: React.FormEvent) => {
@@ -27,7 +31,9 @@ function SubmitForm({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setMessage(null);
     try {
-      const job = await api.submitJob(kind, args);
+      const job = await api.submitJob(
+        backend === "cloud" ? { kind, args, backend, gpus: gpus.trim(), infra: infra.trim(), spot } : { kind, args, backend },
+      );
       setMessage({ tone: "good", text: `Submitted ${job.id}.` });
       setArgs("");
       onDone();
@@ -50,10 +56,37 @@ function SubmitForm({ onDone }: { onDone: () => void }) {
             ))}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Where
+          <select
+            className="h-9 rounded-md border border-border bg-background px-2"
+            value={backend}
+            onChange={(e) => setBackend(e.target.value as "local" | "cloud")}
+          >
+            <option value="local">This machine</option>
+            <option value="cloud">Cloud (SkyPilot)</option>
+          </select>
+        </label>
         <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">
           Arguments
           <Input value={args} onChange={(e) => setArgs(e.target.value)} placeholder="--config src/mlops/train/configs/example.yaml" className="font-mono" />
         </label>
+        {backend === "cloud" && (
+          <>
+            <label className="flex flex-col gap-1 text-sm">
+              GPUs
+              <Input value={gpus} onChange={(e) => setGpus(e.target.value)} placeholder="A100:1" className="w-28 font-mono" />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Provider
+              <Input value={infra} onChange={(e) => setInfra(e.target.value)} placeholder="runpod" className="w-32 font-mono" />
+            </label>
+            <label className="flex h-9 items-center gap-2 text-sm">
+              <input type="checkbox" checked={spot} onChange={(e) => setSpot(e.target.checked)} />
+              Spot
+            </label>
+          </>
+        )}
         <Button type="submit" aria-disabled={busy}>
           {busy ? "Submittingâ€¦" : "Submit"}
         </Button>
@@ -92,6 +125,11 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
           <Mono>
             mlops {job.kind} {job.args.join(" ")}
           </Mono>
+          {job.backend === "cloud" && (
+            <div className="mt-1">
+              <Badge tone="info">cloud</Badge>
+            </div>
+          )}
         </TD>
         <TD>
           <Badge tone={STATE_TONE[job.state]}>{job.state}</Badge>
@@ -159,7 +197,7 @@ export function Jobs() {
     <>
       <PageHeader
         title="Jobs"
-        sub="Train, evaluate, quantise or measure as a job on the machine serving this page. One runs at a time; the rest wait their turn. Each run a job starts is linked here."
+        sub="Train, evaluate, quantise or measure as a job: on the machine serving this page, one at a time, or on a cloud machine SkyPilot provisions and removes afterwards. Each run a job starts is linked here."
       />
       <SubmitForm onDone={reload} />
       <Gate state={jobs} empty={(d) => !d.length && "No jobs yet. Submit one above, or with `mlops job submit`."}>

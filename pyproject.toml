@@ -67,6 +67,9 @@ mlops = "mlops.cli:main"
 # documented header-provider plugin point (decision 54). Inert outside a surface request.
 [project.entry-points."mlflow.request_header_provider"]
 mlops-forwarded-identity = "mlops.surface.forward:ForwardedIdentity"
+# A cloud job signs in to the team server with a service account's client credentials (decision 61).
+# In context only inside a job given those credentials.
+mlops-job-sign-in = "mlops.jobs.signin:ClientCredentials"
 
 # Tags each run a job starts with mlops.job=<id>, so a job links to its runs (decision 60). In
 # context only inside a job (MLOPS_JOB_ID set), so every other run is untouched.

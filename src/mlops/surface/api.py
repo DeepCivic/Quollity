@@ -50,6 +50,10 @@ class JobIn(BaseModel):
     kind: str
     # As typed on the page, split like a shell would split it but never run by one (shlex).
     args: str = ""
+    backend: Literal["local", "cloud"] = "local"
+    gpus: str | None = None   # cloud only, as the rest below
+    infra: str | None = None
+    spot: bool = False
 
 
 class ProjectIn(BaseModel):
@@ -174,7 +178,7 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
         from mlops import jobs
 
         linked = _not_found(queries.job_runs)
-        return [j.as_dict() | {"runs": linked.get(j.id, [])} for j in _jobs(jobs.backend().list)]
+        return [j.as_dict() | {"runs": linked.get(j.id, [])} for j in _jobs(jobs.all_jobs)]
 
     @app.post("/api/jobs", status_code=201)
     def job_submit(body: JobIn) -> dict[str, Any]:
@@ -187,19 +191,21 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
         except ValueError as e:  # an unclosed quote
             raise HTTPException(400, f"arguments: {e}") from e
         who = {"submitted_by": reviewer(None)} if team else {}
-        return _jobs(lambda: jobs.backend().submit(jobs.JobSpec(body.kind, args, **who))).as_dict() | {"runs": []}
+        res = {"accelerators": body.gpus or None, "infra": body.infra or None, "use_spot": True if body.spot else None}
+        return _jobs(lambda: jobs.backend(body.backend).submit(
+            jobs.JobSpec(body.kind, args, jobs.Resources(**res), **who))).as_dict() | {"runs": []}
 
     @app.get("/api/jobs/{job_id}/log")
     def job_log(job_id: str, tail: int | None = None) -> dict[str, Any]:
         from mlops import jobs
 
-        return {"id": job_id, "log": _jobs(jobs.backend().logs, job_id, tail)}
+        return {"id": job_id, "log": _jobs(lambda: jobs.locate(job_id).logs(job_id, tail))}
 
     @app.post("/api/jobs/{job_id}/cancel")
     def job_cancel(job_id: str) -> dict[str, Any]:
         from mlops import jobs
 
-        return _jobs(jobs.backend().cancel, job_id).as_dict()
+        return _jobs(lambda: jobs.locate(job_id).cancel(job_id)).as_dict()
 
     # Team and projects (decision 54). A project is an MLflow experiment; on the team server it lives
     # in the workspace the page chose, and MLflow decides whether this person may list or create it.

@@ -25,9 +25,13 @@ FINISHED = frozenset({"succeeded", "failed", "cancelled"})
 
 JOB_ENV = "MLOPS_JOB_ID"  # set inside a job; mlops.jobs.context turns it into the run tag
 JOB_TAG = "mlops.job"
+# Who submitted the job. On a team server a cloud job signs in as a service account, which is who
+# MLflow records as the run's user (R6), so the person behind it is kept in this tag (proposal §5).
+SUBMITTED_BY_ENV = "MLOPS_JOB_SUBMITTED_BY"
+SUBMITTED_BY_TAG = "mlops.submitted_by"
 
 # Backends by name, imported only when asked for so the base install needs neither.
-BACKENDS = {"local": "mlops.jobs.local:LocalBackend"}
+BACKENDS = {"local": "mlops.jobs.local:LocalBackend", "cloud": "mlops.jobs.cloud:CloudBackend"}
 
 
 class JobError(ValueError):
@@ -36,8 +40,21 @@ class JobError(ValueError):
 
 @dataclass(frozen=True)
 class Resources:
+    """What a job needs from its machine. The local backend takes none of it: it runs on this one."""
+
     cpus: float | None = None
-    memory: str | None = None  # podman's form: 16g, 512m
+    memory: str | None = None          # 16g, 512m
+    accelerators: str | None = None    # SkyPilot's form: A100:1, H100:8, L4
+    infra: str | None = None           # where: runpod, vast, aws, aws/us-east-1, k8s
+    use_spot: bool | None = None       # cheaper, and may be taken back; a managed job restarts elsewhere
+
+    def any(self) -> bool:
+        return any(v is not None for v in (self.cpus, self.memory, self.accelerators, self.infra, self.use_spot))
+
+    def memory_gb(self) -> float | None:
+        if self.memory is None:
+            return None
+        return float(self.memory[:-1]) * {"k": 1 / 1024**2, "m": 1 / 1024, "g": 1}[self.memory[-1].lower()]
 
     def __post_init__(self):
         if self.cpus is not None and not self.cpus > 0:
@@ -98,6 +115,27 @@ class Backend(Protocol):
 
 def new_id() -> str:
     return "j-" + secrets.token_hex(6)
+
+
+def all_jobs() -> list[Job]:
+    """Every job on every backend that has any, newest first."""
+    from mlops.jobs import local
+
+    found = backend("local").list()
+    if (local.spool() / "cloud").is_dir():
+        found += backend("cloud").list()
+    return sorted(found, key=lambda j: j.created or "", reverse=True)
+
+
+def locate(job_id: str) -> Backend:
+    """The backend that holds *job_id*: each keeps what was asked for in its own folder."""
+    from mlops.jobs import local
+
+    if (local.spool() / job_id / "job.json").is_file():
+        return backend("local")
+    if (local.spool() / "cloud" / job_id / "job.json").is_file():
+        return backend("cloud")
+    raise JobError(f"no job {job_id!r}")
 
 
 def backend(name: str = "local") -> Backend:

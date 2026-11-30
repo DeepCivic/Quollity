@@ -23,7 +23,7 @@ export UV_TOOL_BIN_DIR := $(CURDIR)/$(TOOLS_DIR)/bin
 # directory is a no-op to prepend.
 export PATH := $(UV_TOOL_BIN_DIR):$(CURDIR)/$(VENV)/bin:$(PATH)
 
-.PHONY: sync smoke provenance upstream-diff setup-tools hook check verify scan
+.PHONY: sync smoke provenance upstream-diff setup-tools setup-cloud hook check verify scan
 
 # Exact pins, matching .pre-commit-config.yaml and the CI workflow. All three were
 # confirmed to exist on PyPI on 2026-11-13.
@@ -31,6 +31,15 @@ TOOLS := pre-commit==4.6.1 semgrep==1.171.0 detect-secrets==1.5.0
 
 setup-tools: ## Install the pinned check tooling into $(TOOLS_DIR)/, one env per tool (needs the network)
 	@set -e; for t in $(TOOLS); do $(UV) tool install "$$t"; done
+
+# SkyPilot for the cloud job backend (decision 61), as a tool in its own env like the check tooling:
+# it pins click below 8.2, which transformers cannot share. Pick the providers you use, e.g.
+# `make setup-cloud CLOUD_PROVIDERS=runpod,aws`; run it again to change them.
+SKYPILOT := skypilot==0.14.2
+CLOUD_PROVIDERS ?= runpod,vast
+
+setup-cloud: ## Install SkyPilot for cloud jobs into $(TOOLS_DIR)/, its own env (needs the network)
+	$(UV) tool install --reinstall "$(subst ==,[$(CLOUD_PROVIDERS)]==,$(SKYPILOT))"
 
 hook: ## Install the commit hook (bypassable with --no-verify; CI re-runs the same checks)
 	pre-commit install
