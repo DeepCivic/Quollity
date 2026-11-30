@@ -35,13 +35,21 @@ class VerdictIn(BaseModel):
     input: str | None = None
 
 
+# A reviewer is typed only off the team server. On it, every write records the signed-in person
+# (backlog R9), so a sent name is ignored rather than trusted.
 class VerdictsIn(BaseModel):
-    reviewer: str = Field(min_length=1)
+    reviewer: str | None = None
     verdicts: list[VerdictIn] = Field(min_length=1)
 
 
 class ReviewerIn(BaseModel):
-    reviewer: str = Field(min_length=1)
+    reviewer: str | None = None
+
+
+class JobIn(BaseModel):
+    kind: str
+    # As typed on the page, split like a shell would split it but never run by one (shlex).
+    args: str = ""
 
 
 class ProjectIn(BaseModel):
@@ -52,7 +60,7 @@ class AnnotationIn(BaseModel):
     sample_id: str
     epoch: int = 1
     judgement: Literal["agree", "scorer_wrong", "case_wrong"]
-    reviewer: str = Field(min_length=1)
+    reviewer: str | None = None
     note: str | None = None
     trace_id: str | None = None
 
@@ -84,6 +92,15 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
 
         forward.install(app)
 
+    def reviewer(sent: str | None) -> str:
+        """Who a write is recorded under: the signed-in person on the team server, else the typed name."""
+        if team:
+            # MLflow, which verified the forwarded token, says who this is; a refusal passes through (401).
+            return _not_found(queries.team_identity, uri)["user"]
+        if not sent or not sent.strip():
+            raise HTTPException(422, "name the reviewer")
+        return sent.strip()
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"versions": mlops.versions(), "upstream": mlops.UPSTREAM, "tracking_uri": uri, "evalsets_dir": str(sets_root),
@@ -113,7 +130,7 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
     def annotate(run_id: str, body: AnnotationIn) -> dict[str, Any]:
         from mlops.eval import annotate as A
 
-        return _not_found(A.annotate, run_id, body.sample_id, judgement=body.judgement, reviewer=body.reviewer,
+        return _not_found(A.annotate, run_id, body.sample_id, judgement=body.judgement, reviewer=reviewer(body.reviewer),
                           note=body.note, epoch=body.epoch, trace_id=body.trace_id)
 
     @app.get("/api/evalsets")
@@ -129,7 +146,7 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
         from mlops.eval import adjudicate
 
         path = _not_found(evalsets.resolve, sets_root, name)
-        st = _not_found(adjudicate.apply_verdicts, path, [v.model_dump(exclude_none=True) for v in body.verdicts], body.reviewer)
+        st = _not_found(adjudicate.apply_verdicts, path, [v.model_dump(exclude_none=True) for v in body.verdicts], reviewer(body.reviewer))
         return st.as_dict()
 
     @app.post("/api/evalsets/{name}/finalise")
@@ -138,9 +155,51 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
 
         path = _not_found(evalsets.resolve, sets_root, name)
         try:
-            return adjudicate.finalise(path, body.reviewer).as_dict()
+            return adjudicate.finalise(path, reviewer(body.reviewer)).as_dict()
         except ValueError as e:  # cases still pending: a conflict with the set's state, not bad input
             raise HTTPException(409, str(e)) from e
+
+    # Jobs (decision 60): the local backend's own files are the state; the surface only reads them
+    # and asks the backend to submit or cancel. On the team server the submitter is the signed-in person.
+    def _jobs(fn, *args):
+        from mlops import jobs
+
+        try:
+            return fn(*args)
+        except jobs.JobError as e:
+            raise HTTPException(404 if str(e).startswith("no job") else 400, str(e)) from e
+
+    @app.get("/api/jobs")
+    def job_list() -> list[dict[str, Any]]:
+        from mlops import jobs
+
+        linked = _not_found(queries.job_runs)
+        return [j.as_dict() | {"runs": linked.get(j.id, [])} for j in _jobs(jobs.backend().list)]
+
+    @app.post("/api/jobs", status_code=201)
+    def job_submit(body: JobIn) -> dict[str, Any]:
+        import shlex
+
+        from mlops import jobs
+
+        try:
+            args = tuple(shlex.split(body.args))
+        except ValueError as e:  # an unclosed quote
+            raise HTTPException(400, f"arguments: {e}") from e
+        who = {"submitted_by": reviewer(None)} if team else {}
+        return _jobs(lambda: jobs.backend().submit(jobs.JobSpec(body.kind, args, **who))).as_dict() | {"runs": []}
+
+    @app.get("/api/jobs/{job_id}/log")
+    def job_log(job_id: str, tail: int | None = None) -> dict[str, Any]:
+        from mlops import jobs
+
+        return {"id": job_id, "log": _jobs(jobs.backend().logs, job_id, tail)}
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def job_cancel(job_id: str) -> dict[str, Any]:
+        from mlops import jobs
+
+        return _jobs(jobs.backend().cancel, job_id).as_dict()
 
     # Team and projects (decision 54). A project is an MLflow experiment; on the team server it lives
     # in the workspace the page chose, and MLflow decides whether this person may list or create it.

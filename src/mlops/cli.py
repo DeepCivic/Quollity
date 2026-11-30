@@ -33,6 +33,7 @@ _SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("ingest", "mlops.ingest.cli"),
     ("connect", "mlops.connections"),
     ("team", "mlops.team"),
+    ("job", "mlops.jobs.cli"),
     ("register", "mlops.register.verify"),
     ("dataset", "mlops.dataset.cli"),
     ("bundle", "mlops.bundle"),

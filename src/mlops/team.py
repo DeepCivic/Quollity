@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -22,6 +23,7 @@ PG_PASSWORD_ENV = "MLOPS_PG_MLFLOW_PASSWORD"  # pragma: allowlist secret -- the 
 ADMIN_PASSWORD_ENV = "MLOPS_MLFLOW_ADMIN_PASSWORD"  # pragma: allowlist secret -- the name of an environment variable, not its value
 # Signs MLflow's CSRF tokens; every server process of one deployment needs the same value.
 SECRET_KEY_ENV = "MLOPS_MLFLOW_SECRET_KEY"  # pragma: allowlist secret -- the name of an environment variable, not its value
+TEAMS_ENV = "MLOPS_TEAMS"
 ADMIN_USERNAME = "mlflow-admin"  # not a Keycloak username; team_auth refuses one that matches
 
 # Every member edits every project (decision 51): resources without an explicit grant get EDIT
@@ -34,6 +36,16 @@ admin_username = {admin}
 authorization_function = mlops.team_auth:authenticate
 grant_default_workspace_access = false
 """
+
+
+def default_issuer(environ: dict[str, str]) -> str:
+    """Which issuer to trust unless told: a set MLOPS_OIDC_ISSUER, else the bundled realm behind
+    deploy/team/compose.tls.yaml when MLOPS_DOMAIN is set (R10), else the bundled realm on loopback."""
+    if environ.get("MLOPS_OIDC_ISSUER"):
+        return environ["MLOPS_OIDC_ISSUER"]
+    if environ.get("MLOPS_DOMAIN"):
+        return f"https://{environ['MLOPS_DOMAIN']}:9443/realms/mlops"
+    return "http://localhost:8180/realms/mlops"
 
 
 def database_uri(db: str, host: str, port: int, password: str) -> str:
@@ -63,6 +75,7 @@ def server_env(args: argparse.Namespace, ini: Path, environ: dict[str, str]) -> 
         "MLOPS_OIDC_AUDIENCE": args.audience,
         "MLOPS_OIDC_USERNAME_CLAIMS": args.username_claims,
         "MLOPS_OIDC_GROUPS_CLAIM": args.groups_claim,
+        TEAMS_ENV: ",".join(teams_from(args.teams)),
     })
     return env
 
@@ -76,10 +89,31 @@ def server_command(args: argparse.Namespace) -> list[str]:
     return cmd
 
 
+_TEAM_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")  # what a `team-<name>` group can carry (mlops.team_auth)
+
+
+def teams_from(value: str) -> list[str]:
+    """The declared team names; ValueError names any that no group could match."""
+    teams = sorted({t.strip() for t in value.split(",") if t.strip()})
+    bad = [t for t in teams if not _TEAM_NAME.match(t) or t.endswith("-admins")]
+    if bad:
+        raise ValueError(f"not a team name: {', '.join(bad)} (lower-case letters, digits and -, not ending -admins)")
+    return teams
+
+
 def _run(args: argparse.Namespace) -> int:
     missing = [v for v in (PG_PASSWORD_ENV, ADMIN_PASSWORD_ENV, SECRET_KEY_ENV) if not os.environ.get(v)]
     if missing:
         print(f"error: set {', '.join(missing)} (docs/team.md)", file=sys.stderr)
+        return 2
+    try:
+        teams = teams_from(args.teams)
+    except ValueError as e:
+        print(f"error: --teams: {e}", file=sys.stderr)
+        return 2
+    if not teams:
+        # With none declared every group is refused, so nobody would get a team: say so now, not on sign-in.
+        print(f"error: declare the teams with --teams (or {TEAMS_ENV}), e.g. --teams demo,research (docs/team.md)", file=sys.stderr)
         return 2
     run_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "mlops-team"
     ini = write_auth_ini(run_dir, database_uri("mlflow_auth", args.pg_host, args.pg_port,
@@ -103,12 +137,15 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     s.add_argument("--pg-host", default="127.0.0.1")
     s.add_argument("--pg-port", type=int, default=5433)
     # Any OpenID Connect provider (decision 56); the defaults are the bundled Keycloak realm.
-    s.add_argument("--issuer", default="http://localhost:8180/realms/mlops",
-                   help="the OpenID Connect issuer whose ID tokens MLflow trusts (default: the bundled Keycloak realm)")
+    s.add_argument("--issuer", default=default_issuer(dict(os.environ)),
+                   help="the OpenID Connect issuer whose ID tokens MLflow trusts (default: $MLOPS_OIDC_ISSUER, else the "
+                        "bundled Keycloak realm, at https://$MLOPS_DOMAIN:9443 when that is set)")
     s.add_argument("--audience", default="mlops", help="the token audience: the client id registered at the provider")
     s.add_argument("--username-claims", default="preferred_username,email",
                    help="claims tried in order for the MLflow username")
     s.add_argument("--groups-claim", default="groups", help="the claim listing the person's groups (team-<name>, team-<name>-admins)")
+    s.add_argument("--teams", default=os.environ.get(TEAMS_ENV, ""),
+                   help=f"comma-separated team names; a team-<name> group not listed is ignored, so a misspelt one creates nothing (default: ${TEAMS_ENV})")
     s.add_argument("--artifacts-destination", default=None,
                    help="where artefacts go; `mlops connect mlflow` prints one for a connection")
     p.set_defaults(func=_run)

@@ -209,6 +209,19 @@ def create_project(name: str) -> dict[str, Any]:
     return {"experiment_id": eid, "name": name}
 
 
+def job_runs() -> dict[str, list[str]]:
+    """Job id -> the ids of the runs it started, from the mlops.job tag (decision 60). One search."""
+    exps = _experiments()
+    if not exps:
+        return {}
+    runs = mlflow.search_runs(experiment_ids=list(exps), output_format="list", max_results=MAX_RUNS,
+                              filter_string="tags.`mlops.job` LIKE 'j-%'")
+    out: dict[str, list[str]] = {}
+    for r in runs:
+        out.setdefault(r.data.tags["mlops.job"], []).append(r.info.run_id)
+    return out
+
+
 def team_identity(tracking_uri: str) -> dict[str, Any]:
     """Who MLflow thinks is signed in, and the workspaces they may use. Through MLflow's own HTTP
     helper, so the forwarded identity is added the same way as for every other call."""

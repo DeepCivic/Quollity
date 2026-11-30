@@ -1,4 +1,4 @@
-import { Activity, Boxes, ClipboardCheck, Database, FolderKanban, Gauge, ListChecks, Minimize2 } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, Database, FolderKanban, Gauge, ListChecks, Minimize2, Play } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Mono, PageHeader } from "@/components/bits";
@@ -9,6 +9,7 @@ import { Adjudication, AdjudicationSet } from "@/pages/Adjudication";
 import { Compare } from "@/pages/Compare";
 import { Connections } from "@/pages/Connections";
 import { EvaluationDetail, Evaluations } from "@/pages/Evaluation";
+import { Jobs } from "@/pages/Jobs";
 import { Models } from "@/pages/Models";
 import { Performance } from "@/pages/Performance";
 import { Projects } from "@/pages/Projects";
@@ -17,6 +18,7 @@ import { RunDetailPage, Runs } from "@/pages/Runs";
 
 const NAV = [
   { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/jobs", label: "Jobs", icon: Play },
   { to: "/", label: "Runs", icon: Activity },
   { to: "/models", label: "Models", icon: Boxes },
   { to: "/evaluation", label: "Evaluation", icon: ListChecks },
@@ -89,6 +91,7 @@ export function App() {
           <Route path="/adjudication/:name" element={<AdjudicationSet />} />
           <Route path="/connections" element={<Connections />} />
           <Route path="/projects" element={<Projects />} />
+          <Route path="/jobs" element={<Jobs />} />
           <Route path="*" element={<PageHeader title="No such page" sub="Nothing is served at this address." />} />
         </Routes>
       </main>

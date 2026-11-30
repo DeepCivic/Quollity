@@ -214,3 +214,112 @@ def test_a_missing_bucket_is_not_reachable_but_an_empty_prefix_is(conns, memstor
     missing, empty = C.test(C.get("typo")), C.test(C.get("fresh"))
     assert not missing["reachable"] and "no-such-bucket" in missing["detail"]
     assert empty["reachable"] and "nothing at" in empty["detail"]
+
+
+# R2: a sub-path names something inside its connection, never outside it.
+
+@pytest.mark.parametrize("sub", ["../../x", "a/../../x", "/../x"])
+def test_a_local_sub_path_cannot_climb_out(conns, sub):
+    with pytest.raises(C.ConnectionsError, match="outside the connection"):
+        C.get("local", conns).location(sub)
+
+
+def test_an_absolute_local_sub_path_stays_under_the_root(conns):
+    root = conns.parent / "store"
+    assert C.get("local", conns).location("/etc/passwd") == str(root / "etc" / "passwd")
+
+
+@pytest.mark.parametrize("sub,want", [("", "store"), ("a/b", "store/a/b"), ("a/../b", "store/b"), ("./a/", "store/a")])
+def test_a_local_sub_path_inside_the_root_still_resolves(conns, sub, want):
+    assert C.get("local", conns).location(sub) == str(conns.parent / want)
+
+
+def test_a_remote_sub_path_with_dotdot_is_refused(conns):
+    C.add("team", "s3://b/prefix", {}, [], conns)
+    team = C.get("team", conns)
+    assert team.location("/x/y") == "s3://b/prefix/x/y"
+    with pytest.raises(C.ConnectionsError, match="climbs out"):
+        team.location("../other-team/x")
+
+
+def test_url_command_refuses_an_escape_with_exit_2(conns, capsys):
+    assert cli.main(["connect", "url", "local:../../etc/passwd"]) == 2
+    assert "outside the connection" in capsys.readouterr().err
+
+
+def test_ingest_refuses_an_escape_without_a_traceback(conns, capsys):
+    assert cli.main(["ingest", "inspect", "local:../../etc"]) == 2
+    assert "outside the connection" in capsys.readouterr().err
+
+
+# R4: identifying values stay out of connections.yaml and out of Test's detail. Every value here
+# is made up, and the key ID is assembled so no scanner sees a credential-shaped literal.
+FAKE_KEY_ID = "AKIA" + "Q" * 16
+FAKE_ACCOUNT = "1111" + "2222" + "3333"
+
+
+@pytest.mark.parametrize("env", [FAKE_KEY_ID, "ASIA" + "7" * 16, f"ROLE_{FAKE_ACCOUNT}"])
+def test_an_env_entry_that_looks_like_a_key_or_account_is_refused(conns, env):
+    with pytest.raises(C.ConnectionsError, match="looks like an access key or account ID"):
+        C.add("team", "s3://b", {}, [env], conns)
+
+
+@pytest.mark.parametrize("env", ["AWS_ACCESS_KEY_ID", "AKIA_FOR_DEMO", "TOKEN_12345678901", "ROLE_1234567890123"])
+def test_ordinary_env_names_are_still_accepted(conns, env):
+    assert C.add("team", "s3://b", {}, [env], conns).env == (env,)
+
+
+def test_test_detail_hides_profile_names_and_account_ids(conns, monkeypatch):
+    profile = f"{FAKE_ACCOUNT}_FakeRole"
+    monkeypatch.setenv("AWS_PROFILE", profile)
+    C.add("team", "s3://b", {"profile": "other-profile"}, [], conns)
+    conn = C.get("team", conns)
+
+    def boom(self, sub="", **extra):
+        raise RuntimeError(f"The config profile ({profile}) could not be found; also other-profile; account {FAKE_ACCOUNT}")
+
+    monkeypatch.setattr(C.Connection, "filesystem", boom)
+    detail = C.test(conn)["detail"]
+    assert FAKE_ACCOUNT not in detail and "FakeRole" not in detail and "other-profile" not in detail
+    assert detail == "RuntimeError: The config profile (<profile>) could not be found; also <profile>; account <account>"
+
+
+# R3: Test gives up after its own limit instead of waiting out a connect timeout.
+
+def test_test_gives_up_on_a_store_that_never_answers(conns, monkeypatch):
+    import threading
+    import time
+
+    release = threading.Event()
+
+    def hangs(self, sub="", **extra):
+        release.wait(30)  # stands in for botocore against an unroutable endpoint
+        raise AssertionError("not reached within the test")
+
+    monkeypatch.setattr(C, "TEST_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(C.Connection, "filesystem", hangs)
+    started = time.monotonic()
+    try:
+        assert C.test(C.get("local", conns)) == {"reachable": False, "detail": "no answer within 0.2 s"}
+        assert time.monotonic() - started < 5
+    finally:
+        release.set()
+
+
+def test_test_still_answers_a_store_that_does(conns):
+    (conns.parent / "store").mkdir()
+    assert C.test(C.get("local", conns))["reachable"] is True
+
+
+def test_an_s3_probe_is_told_to_fail_fast(conns, monkeypatch):
+    seen = {}
+
+    def record(self, sub="", **extra):
+        seen.update(extra)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(C.Connection, "filesystem", record)
+    C.add("team", "s3://b", {}, [], conns)
+    C.test(C.get("team", conns))
+    assert seen["config_kwargs"]["connect_timeout"] <= C.TEST_TIMEOUT_S
+    assert seen["config_kwargs"]["retries"] == {"max_attempts": 1}

@@ -24,13 +24,13 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "http://localhost:4180/oauth2/callback",
-        "http://localhost:4181/oauth2/callback"
+        "${MLOPS_MLFLOW_URL}/oauth2/callback",
+        "${MLOPS_SURFACE_URL}/oauth2/callback"
       ],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:4180/*##http://localhost:4181/*"
+        "post.logout.redirect.uris": "${MLOPS_MLFLOW_URL}/*##${MLOPS_SURFACE_URL}/*"
       },
       "protocolMappers": [
         {

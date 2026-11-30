@@ -186,3 +186,45 @@ test("phone width: the page itself never scrolls sideways", async ({ page }) => 
   }
   await shot(page, "runs-phone");
 });
+
+// The surface here is not a team server, so the sign-in is stood in for at /api/team: this checks
+// the page, and tests/test_surface_team.py checks that the server records the sign-in (backlog R9).
+test("team server: the reviewer is the signed-in person, with no name to type", async ({ page }) => {
+  await page.route("**/api/team", (route) =>
+    route.fulfill({ json: { team: true, user: "member1", is_admin: false, workspaces: ["demo"] } }),
+  );
+  await page.goto("/adjudication");
+  await page.getByRole("link", { name: "fixture-set" }).click();
+  await expect(page.getByText("Reviewing as member1")).toBeVisible();
+  await expect(page.getByLabel("Reviewer")).toHaveCount(0);
+
+  await page.goto("/evaluation");
+  await page.locator("tbody tr", { hasText: "hf/fixture/model" }).getByRole("link").click();
+  await page.getByRole("button", { name: "Review" }).first().click();
+  await expect(page.getByText("Reviewing as member1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scorer is wrong" })).toBeEnabled();
+});
+
+test("jobs: a command is submitted, runs on this machine, and its log is readable", async ({ page }) => {
+  await page.goto("/jobs");
+  await expect(page.getByText("No jobs yet")).toBeVisible();
+  await page.getByLabel("Arguments").fill("--config 'unclosed");
+  await page.getByRole("button", { name: "Submit" }).click();
+  await expect(page.getByText(/Not submitted: arguments/)).toBeVisible(); // nothing queued for a bad line
+
+  // A real job: `mlops train --help` starts the command and exits 0 without training anything.
+  await page.getByLabel("Arguments").fill("--help");
+  await page.getByRole("button", { name: "Submit" }).click();
+  await expect(page.getByText(/Submitted j-/)).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("mlops train --help");
+  await expect(rows(page).first().getByText("succeeded")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Log of j-/ }).click();
+  await expect(page.getByText("--max-steps")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Cancel j-/ })).toHaveCount(0); // nothing to cancel once it has ended
+  await shot(page, "jobs");
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, "/jobs at phone width").toBeLessThanOrEqual(0);
+});

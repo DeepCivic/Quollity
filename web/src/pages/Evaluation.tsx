@@ -102,7 +102,7 @@ const JUDGEMENTS: { value: Annotation["judgement"]; label: string }[] = [
 ];
 
 function AnnotateRow({ run, sample, onDone }: { run: string; sample: Sample; onDone: () => void }) {
-  const [reviewer, setReviewer] = useReviewer();
+  const [reviewer, setReviewer, signedIn] = useReviewer();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +122,13 @@ function AnnotateRow({ run, sample, onDone }: { run: string; sample: Sample; onD
     <div className="space-y-2">
       {sample.explanation && <p className="text-sm">{sample.explanation}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Input aria-label="Reviewer" placeholder="Your name" value={reviewer} onChange={(e) => setReviewer(e.target.value)} className="w-40" />
+        {signedIn ? (
+          <span className="text-sm">
+            Reviewing as <span className="font-medium">{reviewer}</span>
+          </span>
+        ) : (
+          <Input aria-label="Reviewer" placeholder="Your name" value={reviewer} onChange={(e) => setReviewer(e.target.value)} className="w-40" />
+        )}
         <Input aria-label="Note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="min-w-48 flex-1" />
         {JUDGEMENTS.map((j) => (
           <Button key={j.value} size="sm" variant={j.value === "case_wrong" ? "destructive" : "outline"} disabled={busy || !reviewer.trim()} onClick={() => send(j.value)}>

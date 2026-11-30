@@ -85,3 +85,56 @@ def test_team_server_refuses_a_credential_of_its_own(monkeypatch, var):
     monkeypatch.setenv(var, "x")
     with pytest.raises(SystemExit, match=var):
         serve.serve(host="127.0.0.1", port=0, evalsets_dir=None, allow_remote=False, team_server="http://127.0.0.1:5050")
+
+
+# R9: on the team server, a reviewer is the person signed in, never a typed name.
+
+@pytest.fixture
+def writes(record, monkeypatch):
+    from mlops.eval import adjudicate, annotate
+    from mlops.surface import evalsets
+
+    seen = []
+    status = type("St", (), {"as_dict": lambda self: {"ok": True}})()
+    monkeypatch.setattr(evalsets, "resolve", lambda root, name: record / name)
+    monkeypatch.setattr(adjudicate, "apply_verdicts", lambda path, verdicts, who: seen.append(("verdicts", who)) or status)
+    monkeypatch.setattr(adjudicate, "finalise", lambda path, who: seen.append(("finalise", who)) or status)
+    monkeypatch.setattr(annotate, "annotate", lambda run, sample, **kw: seen.append(("annotate", kw["reviewer"])) or {"ok": True})
+    return seen
+
+
+WRITES = [
+    ("/api/evalsets/s/verdicts", {"verdicts": [{"id": "c1", "verdict": "accept"}]}, "verdicts"),
+    ("/api/evalsets/s/finalise", {}, "finalise"),
+    ("/api/evaluations/r1/annotations", {"sample_id": "s1", "judgement": "agree"}, "annotate"),
+]
+
+
+@pytest.mark.parametrize("path,body,kind", WRITES)
+def test_team_writes_record_the_signed_in_person(record, writes, monkeypatch, path, body, kind):
+    monkeypatch.setattr(queries, "team_identity", lambda uri: {"user": "member1", "is_admin": False, "workspaces": ["demo"]})
+    c = client(record, team=True)
+    assert c.post(path, json=body | {"reviewer": "someone-else"}, headers={"Authorization": TOKEN}).status_code == 200
+    assert c.post(path, json=body, headers={"Authorization": TOKEN}).status_code == 200
+    assert writes == [(kind, "member1"), (kind, "member1")]
+
+
+@pytest.mark.parametrize("path,body,kind", WRITES)
+def test_a_team_write_mlflow_will_not_sign_in_records_nothing(record, writes, monkeypatch, path, body, kind):
+    from mlflow.protos.databricks_pb2 import UNAUTHENTICATED
+
+    def refuse(uri):
+        raise MlflowException("not signed in", error_code=UNAUTHENTICATED)
+
+    monkeypatch.setattr(queries, "team_identity", refuse)
+    r = client(record, team=True).post(path, json=body | {"reviewer": "someone-else"})
+    assert r.status_code == 401 and writes == []
+
+
+@pytest.mark.parametrize("path,body,kind", WRITES)
+def test_off_the_team_server_the_typed_name_is_recorded_and_required(record, writes, path, body, kind):
+    c = client(record, team=False)
+    assert c.post(path, json=body | {"reviewer": " ana "}).status_code == 200
+    assert c.post(path, json=body).status_code == 422
+    assert c.post(path, json=body | {"reviewer": "  "}).status_code == 422
+    assert writes == [(kind, "ana")]

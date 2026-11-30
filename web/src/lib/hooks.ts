@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { api, type Team } from "@/lib/api";
+
 export interface Loaded<T> {
   data: T | null;
   error: string | null;
@@ -26,8 +28,15 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
   return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) };
 }
 
-/** The reviewer's name, remembered in this browser so each verdict does not ask again. */
-export function useReviewer(): [string, (v: string) => void] {
+/**
+ * The reviewer's name. On the team server it is the signed-in person and cannot be changed: the surface
+ * records that name whatever is sent (backlog R9). Elsewhere it is typed, and remembered in this browser
+ * so each verdict does not ask again. The third value is true when the name comes from the sign-in.
+ */
+// One sign-in lookup per page load, however many rows ask: every annotation row uses this hook.
+let teamOnce: Promise<Team> | null = null;
+
+export function useReviewer(): [string, (v: string) => void, boolean] {
   const [name, setName] = useState(() => {
     try {
       return localStorage.getItem("mlops.reviewer") ?? "";
@@ -35,6 +44,18 @@ export function useReviewer(): [string, (v: string) => void] {
       return "";
     }
   });
+  const [signedIn, setSignedIn] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    (teamOnce ??= api.team()).then(
+      (t) => live && t.team && setSignedIn(t.user),
+      () => undefined, // not knowing who is signed in leaves the typed name; the surface still records the sign-in
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (signedIn !== null) return [signedIn, () => undefined, true];
   return [
     name,
     (v) => {
@@ -45,5 +66,6 @@ export function useReviewer(): [string, (v: string) => void] {
         /* private mode: the name lasts for the page */
       }
     },
+    false,
   ];
 }

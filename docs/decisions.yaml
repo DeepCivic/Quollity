@@ -1662,7 +1662,7 @@ decisions:
 
   - id: 51
     title: A team platform - connections, two job backends, JupyterHub, Keycloak sign-in, PostgreSQL, and an MCP server built elsewhere
-    status: accepted
+    status: superseded  # in part by 60: the local job backend is a host process, not podman; the rest stands
     date: "2026-11-18"
     context: >-
       The owner named three gaps: hooks to connect storage and data, operability through MCP servers (building
@@ -1801,7 +1801,7 @@ decisions:
       - Keycloak 26.8.2 - built 2026-11-19, under the two-week age rule; 26.8.1 was built 2026-10-31.
   - id: 55
     title: A team's workspace is made from its Keycloak group, and "every member edits every project" is a members role, not default_permission
-    status: accepted
+    status: superseded  # in part by 58: a group makes a team only if the team is declared; the members role stands
     date: "2026-11-25"
     context: >-
       Decision 54 turns on MLflow workspaces. Two things were open. First, only an MLflow global admin can create a
@@ -1865,3 +1865,105 @@ decisions:
         chose Keycloak; Dex stays an option behind the same configuration.
       - Authlib or python-social-auth inside MLflow - a new dependency doing what oauth2-proxy already does outside
         it, and it would need MLflow's auth app replaced (step 2) for the login flow.
+  - id: 57
+    title: A run is credited to the signed-in user inside our authorization_function, not through our own mlflow.app entry point
+    status: accepted
+    date: "2026-11-30"
+    context: >-
+      Backlog R6. MLflow takes a run's user_id from the CreateRun request and the client sets the mlflow.user tag,
+      so a script could credit a run to anyone. The owner asked on 2026-11-30 that a run be credited to the user who
+      triggered it. The backlog proposed step 2 of decision 51 (our own mlflow.app entry point). MLflow treats the
+      app named basic-auth specially at start (packages/mlflow/mlflow/server/__init__.py: the bootstrap admin and
+      the internal gateway token), and its auth app already rewrites parsed request bodies for its own scopers
+      (_set_request_field, packages/mlflow/mlflow/server/auth/__init__.py).
+    decision: >-
+      mlops.team_auth.authenticate, after verifying the token, rewrites a CreateRun body's user_id and mlflow.user
+      tag to the signed-in username by replacing Flask's cached parsed body, as MLflow's scopers do. MLflow still
+      runs as --app-name basic-auth. This remains step 1 of decision 51; nothing under packages/ changes.
+    consequences: >-
+      Runs logged through the team server carry the signed-in name whatever the client sends, including REST calls
+      that send none. It relies on Flask's cached-body attribute, the same one MLflow relies on; a re-vendor that
+      changes how the handler reads its body would break it, and tests/test_team_auth.py runs MLflow's own
+      _create_run handler to catch that. Not yet checked against the running stack.
+    reason_recorded: true
+    alternatives_considered:
+      - Our own mlflow.app entry point wrapping the auth app (step 2) - loses what MLflow does only for the app
+        named basic-auth, or has to copy it.
+      - Editing _create_run under packages/mlflow (step 3) - a recorded upstream change carried by hand on every
+        re-vendor, for what step 1 can do.
+  - id: 58
+    title: A team exists only when its name is declared to the team server; a group with any other name is ignored
+    status: accepted
+    date: "2026-11-30"
+    supersedes: 55  # in part: teams are no longer made at the provider alone; the members role stands
+    context: >-
+      Backlog R11. Under decision 55 any group named team-<name> created a workspace on its first member's sign-in,
+      so a misspelt group created a stray team. The owner said on 2026-11-30 not to allow misspellings, and not to
+      add permission groups.
+    decision: >-
+      `mlops team server` takes the team names in --teams (or MLOPS_TEAMS) and does not start without them.
+      mlops.team_auth counts a team-<name> or team-<name>-admins group only if <name> is declared; any other is
+      ignored and logged with "check the group's spelling", creating nothing and granting nothing. Membership is
+      still managed at the provider.
+    consequences: >-
+      Making a team is now two steps: declare the name and restart the server, then create its groups. Taking a
+      name off the list removes its members' grants on their next request; the workspace stays.
+    reason_recorded: true
+    alternatives_considered:
+      - Team groups under a parent group (/teams/<name>) - a typo under the parent still makes a team, and it
+        depends on the provider sending full group paths.
+      - Nearest-match warnings against existing workspaces - still creates the stray team, and "near" is a
+        judgement, not a rule.
+  - id: 59
+    title: HTTPS for other machines through Caddy, on one configurable domain with a port per service
+    status: accepted
+    date: "2026-11-30"
+    context: >-
+      Backlog R10. Everything bound to loopback over plain HTTP. The owner asked on 2026-11-30 for the domain to be
+      configurable. Caddy's licence (Apache-2.0) was read at tag v2.11.9.
+    decision: >-
+      deploy/team/compose.tls.yaml, an override of compose.yaml, adds Caddy 2.11.9 pinned by image index digest
+      and derives every address from MLOPS_DOMAIN: the surface at https://<domain>, MLflow at :8443, sign-in at
+      :9443. MLOPS_TLS is Caddy's tls argument, an email address for public certificates or internal. Without the
+      override the stack stays loopback and plain HTTP.
+    consequences: >-
+      One DNS name and no path rewriting. Ports 8443 and 9443 must be open to people as well as 443. With internal
+      certificates every client, including both proxies and the team server, must trust Caddy's root. Written
+      without a container runtime: the merged compose config was checked, the stack was not started.
+    reason_recorded: true
+    alternatives_considered:
+      - A subdomain per service - three DNS names or a wildcard certificate, for the same result.
+      - Paths on one domain - Keycloak's relative path, MLflow's static prefix and oauth2-proxy's prefix all
+        change together, and the issuer moves with them.
+      - nginx (BSD-2-Clause) - no automatic certificates; Traefik (MIT) - configuration through labels or a
+        provider file, more to set up for three fixed routes.
+  - id: 60
+    title: Jobs - one interface, and a local backend that runs each job as a supervised process on this machine, one at a time
+    status: accepted
+    date: "2026-11-30"
+    supersedes: 51  # in part: the local backend is a host process, not a podman container; the rest stands
+    context: >-
+      Phase 3 of decision 51. The plan put the local backend on the host's podman, "the way decision 20 already
+      runs MCP servers". Built that way, a job's container cannot reach what the commands need on this host: eval
+      starts its MCP tool servers with `podman run`, which has no podman inside a container; quantise runs a
+      llama.cpp converter environment built on the host; and the Hugging Face cache and the record's absolute paths
+      are the host's. The usual single-machine runner (Slurm's spool, MLflow Projects' local mode, Prefect's process
+      worker) runs the job as a host process in the project's environment.
+    decision: >-
+      `mlops.jobs` defines a job as `mlops <kind> <args>` with resources, the states queued, running, succeeded,
+      failed and cancelled, and a backend interface (submit, list, get, logs, cancel). The local backend starts a
+      detached supervisor per job, through a launcher that exits at once so the supervisor is reaped by init, under
+      runs/jobs/<id>/. The supervisor waits for one run slot (an flock), runs the command with this environment's
+      interpreter, and writes how it ended; cancel leaves a marker and sends SIGTERM. A run context provider
+      registered with MLflow tags each run a job starts with mlops.job=<id>. `mlops job submit|list|status|logs|cancel`.
+    consequences: >-
+      No new dependency. Jobs on one machine run in turn, never at once. Job state is files the backend owns, as
+      podman's storage would have been; the surface and CLI only read them. No isolation or resource limits locally:
+      cpus and memory are refused by the local backend and belong to the cloud one. Linux only as written (flock,
+      /proc for telling a reused pid from the supervisor; without /proc a live pid is trusted). Tested with real
+      supervisor processes running stand-in commands, and with `train --help` and a failing `eval` through the CLI.
+    reason_recorded: true
+    alternatives_considered:
+      - podman containers, as planned - eval, quantise and the HF cache would each need host access wired back in.
+      - systemd-run --user units - state and logs in systemd, but not inside a Flatpak terminal and not portable.
+      - A job queue service (Redis with RQ, Celery) - another service to run for one machine's jobs.

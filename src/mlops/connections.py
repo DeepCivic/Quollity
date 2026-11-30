@@ -24,6 +24,7 @@ import os
 import re
 import shlex
 import sys
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -48,6 +49,11 @@ OPTIONS: dict[str, dict[str, tuple[str, str | None]]] = {
 }
 _NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 _ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+# An env entry is a variable's *name*, written to a committed file and shown on the surface, so
+# a value that looks like an identifier is refused (R4): an AWS access key ID matches the name
+# pattern above, and a 12-digit run is an AWS account ID.
+_LOOKS_LIKE_KEY_ID = re.compile(r"^(AKIA|ASIA)[A-Z0-9]{16}$")
+_ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
 
 
 class ConnectionsError(ValueError):
@@ -67,21 +73,36 @@ class Connection:
         return KINDS[urlsplit(self.url).scheme]
 
     def location(self, sub: str = "") -> str:
-        """The full URL (or absolute local path) for *sub* inside this connection."""
+        """The full URL (or absolute local path) for *sub* inside this connection.
+
+        *sub* comes from a user (`<connection>:<path>`), so it may only name something inside
+        the connection: an absolute path or a `..` that climbs out is refused (R2), never
+        joined. The check is lexical on purpose; resolving symlinks would refuse a store that
+        links to data kept elsewhere, and anyone who can plant a symlink in it can already write there.
+        """
         if self.kind == "local":
             p = Path(self.url.removeprefix("file://"))
             base = p if p.is_absolute() else (self.root / p).resolve()
-            return str(base / sub) if sub else str(base)
-        return f"{self.url.rstrip('/')}/{sub.lstrip('/')}" if sub else self.url
+            if not sub:
+                return str(base)
+            target = Path(os.path.normpath(base / sub.lstrip("/")))
+            if not target.is_relative_to(base):
+                raise ConnectionsError(f"{self.name}: {sub!r} is outside the connection's folder")
+            return str(target)
+        if not sub:
+            return self.url
+        if ".." in sub.split("/"):
+            raise ConnectionsError(f"{self.name}: {sub!r} climbs out of the connection with '..'")
+        return f"{self.url.rstrip('/')}/{sub.lstrip('/')}"
 
     def missing_env(self) -> list[str]:
         return [v for v in self.env if not os.environ.get(v)]
 
-    def filesystem(self, sub: str = ""):
+    def filesystem(self, sub: str = "", **extra):
         """(fsspec filesystem, path within it) for *sub*. Imports the backend only when asked."""
         import fsspec
 
-        return fsspec.core.url_to_fs(self.location(sub), **self.options)
+        return fsspec.core.url_to_fs(self.location(sub), **self.options, **extra)
 
     def public(self) -> dict:
         """What the surface may show: no option is secret (allowlist), env values are never read out."""
@@ -123,6 +144,9 @@ def _validate(name: str, raw: object, root: Path) -> Connection:
     env = raw.get("env") or []
     if not isinstance(env, list) or not all(isinstance(v, str) and _ENV_NAME.match(v) for v in env):
         raise ConnectionsError(f"{where}: env is a list of environment variable names (e.g. AWS_ACCESS_KEY_ID)")
+    for v in env:
+        if _LOOKS_LIKE_KEY_ID.match(v) or _ACCOUNT_ID.search(v):
+            raise ConnectionsError(f"{where}: an env entry looks like an access key or account ID; list the variable's name, not its value")
     return Connection(name=name, url=raw["url"], root=root, options={k: str(v) for k, v in options.items()}, env=tuple(env))
 
 
@@ -208,13 +232,43 @@ def _container_exists(fs, root: str) -> bool:
         return True    # that is not evidence it is missing, so keep the earlier "reachable" answer
 
 
+def _redact(conn: Connection, detail: str) -> str:
+    """Hide the profile name and any account ID a library error quotes (R4).
+
+    An SSO profile name commonly embeds the account ID, and botocore's ProfileNotFound echoes it;
+    the detail is printed by the CLI and shown on the Connections page.
+    """
+    for name in {os.environ.get("AWS_PROFILE"), conn.options.get("profile")} - {None, ""}:
+        detail = detail.replace(name, "<profile>")
+    return _ACCOUNT_ID.sub("<account>", detail)
+
+
+# Test answers a button on the surface and a CLI command, so it gives up rather than hold a worker
+# for botocore's ~30 s default connect timeout against an unroutable endpoint (R3).
+TEST_TIMEOUT_S = 10.0
+# Fail fast inside the limit too, so an S3 probe that times out is not left retrying in the background.
+_S3_FAST = {"config_kwargs": {"connect_timeout": 5, "read_timeout": 5, "retries": {"max_attempts": 1}}}
+
+
 def test(conn: Connection, sub: str = "") -> dict:
     """Can this machine reach the store with what is in its environment? Never raises."""
     missing = conn.missing_env()
     if missing:
         return {"reachable": False, "detail": f"environment variable(s) not set: {', '.join(missing)}"}
+    result: dict = {}
+    # A daemon thread, not an executor: an executor's threads are joined at interpreter exit, so
+    # `mlops connect test` would still sit out the full connect timeout before returning.
+    probe = threading.Thread(target=lambda: result.update(_probe(conn, sub)), daemon=True)
+    probe.start()
+    probe.join(TEST_TIMEOUT_S)
+    if probe.is_alive():
+        return {"reachable": False, "detail": f"no answer within {TEST_TIMEOUT_S:g} s"}
+    return result or {"reachable": False, "detail": "the check stopped without an answer"}
+
+
+def _probe(conn: Connection, sub: str) -> dict:
     try:
-        fs, root = conn.filesystem(sub)
+        fs, root = conn.filesystem(sub, **(_S3_FAST if conn.kind == "s3" else {}))
         info = fs.info(root)
         return {"reachable": True, "detail": f"{info.get('type', 'found')} at {conn.location(sub)}"}
     except FileNotFoundError:
@@ -227,7 +281,7 @@ def test(conn: Connection, sub: str = "") -> dict:
     except ImportError as e:
         return {"reachable": False, "detail": f"{e} (install the matching extra: uv sync --extra {conn.kind})"}
     except Exception as e:  # noqa: BLE001 - every failure is an answer here, reported by type
-        return {"reachable": False, "detail": f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}"}
+        return {"reachable": False, "detail": _redact(conn, f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}")}
 
 
 # --- DVC and MLflow wiring --------------------------------------------------------------

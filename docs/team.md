@@ -54,14 +54,54 @@ container's environment or a log.
 
 ### Known limits
 
-- Everything binds to loopback over plain HTTP, and oauth2-proxy's cookie is not marked
-  secure. To serve other machines, put a TLS reverse proxy in front and set
-  `--cookie-secure=true`.
+- Without `compose.tls.yaml`, everything binds to loopback over plain HTTP and oauth2-proxy's
+  cookie is not marked secure. See "Serving other machines" below.
 - No health checks. On this host, rootless podman refuses every `exec` into a container that
   compose created (`crun: write to /proc/self/oom_score_adj: Permission denied`), and a
   health check is an exec. Containers are started in order and restarted until what they need
   answers. To run `psql`, use a throwaway container on the host network instead of
   `podman exec`.
+
+### Serving other machines
+
+`deploy/team/compose.tls.yaml` puts Caddy (Apache-2.0) in front over HTTPS. Two settings:
+
+| Variable | What it is |
+| :--- | :--- |
+| `MLOPS_DOMAIN` | The name people use, such as `mlops.example.org`. It must resolve to this host, for people and for this host itself |
+| `MLOPS_TLS` | An email address to get certificates from a public CA (port 443 must then be reachable from the internet), or `internal` for Caddy's own CA |
+
+```sh
+podman compose -f deploy/team/compose.yaml -f deploy/team/compose.tls.yaml up -d
+MLOPS_DOMAIN=mlops.example.org mlops team server --teams demo
+```
+
+| Address | Service |
+| :--- | :--- |
+| `https://<domain>` | the surface |
+| `https://<domain>:8443` | MLflow |
+| `https://<domain>:9443` | sign-in (Keycloak) |
+
+One domain with a port per service needs one DNS name and no path rewriting. Everything
+follows `MLOPS_DOMAIN`: Keycloak's hostname (the issuer in every token), both proxies' issuer and
+redirect URLs, the realm's redirect URIs, and `mlops team server`'s default `--issuer`. Cookies
+are marked secure. Behind Caddy, Keycloak, both proxies and MLflow still bind to 127.0.0.1.
+
+Things to know:
+
+- Rootless podman cannot bind port 443 unless `net.ipv4.ip_unprivileged_port_start` is 443 or
+  lower on the host.
+- The realm is imported on Keycloak's first start only. An existing realm keeps its
+  `localhost` redirect URIs: add the https ones to the `mlops` client in Keycloak's admin
+  console.
+- With `MLOPS_TLS=internal`, browsers, both proxies and `mlops team server` all fetch from
+  `https://<domain>:9443` and must trust Caddy's root certificate, which is in the
+  `caddy-data` volume under `caddy/pki/authorities/local/root.crt`. Nothing here installs it
+  for them.
+- **Not run yet.** Written on a machine with no container runtime, and without Caddy, so the
+  stack has not been started this way and the Caddyfile has not been validated by Caddy.
+  `docker compose config` was used to check that the two files merge into the addresses
+  above.
 
 ## Tracking database
 
@@ -74,11 +114,12 @@ postgresql+pg8000://mlflow:<MLOPS_PG_MLFLOW_PASSWORD>@127.0.0.1:5433/mlflow
 ## The MLflow server
 
 ```sh
-mlops team server            # MLflow on 127.0.0.1:5050; people use http://localhost:4180
+mlops team server --teams demo   # MLflow on 127.0.0.1:5050; people use http://localhost:4180
 ```
 
 It needs `MLOPS_PG_MLFLOW_PASSWORD`, `MLOPS_MLFLOW_ADMIN_PASSWORD` and `MLOPS_MLFLOW_SECRET_KEY`
-in its environment. It runs `mlflow server --app-name basic-auth` on PostgreSQL. The tracking
+in its environment, and the team names in `--teams` (or `MLOPS_TEAMS`), comma-separated; it
+will not start without them. It runs `mlflow server --app-name basic-auth` on PostgreSQL. The tracking
 address goes in through `MLFLOW_BACKEND_STORE_URI`, so the password is not on the command
 line. MLflow's auth settings must be an ini file, and MLflow does not expand environment
 variables in it, so the launcher writes that file with mode 600 to
@@ -135,8 +176,12 @@ not carry over. Choose the claim before the team starts.
 
 `mlops team server` starts MLflow with `--enable-workspaces`. The workspace store is the
 tracking database. Requests choose a workspace with the `X-MLFLOW-WORKSPACE` header, and
-MLflow's own pages do this for you. To make a team, create the two groups in Keycloak and add
-people to them:
+MLflow's own pages do this for you. To make a team, add its name to `--teams` (or
+`MLOPS_TEAMS`) and restart the server, then create the two groups in Keycloak and add people to
+them. A `team-<name>` group whose name is not declared is ignored, and the server log says so,
+so a misspelt group (`team-dmeo`) creates no workspace and gives nobody anything (backlog R11).
+Taking a name off the list removes its members' grants on their next request; the workspace
+itself stays.
 
 | Keycloak group | In workspace `<name>` |
 | :--- | :--- |
@@ -177,9 +222,11 @@ forwarded header, so every page would act as that one account.
 in more than one team picks which one, and the choice is remembered in their browser and sent
 with every call.
 
-Not covered by sign-in: the adjudication and annotation writes go to case sets on this
-machine's disk, and the reviewer's name is typed rather than taken from the sign-in. Behind
-the proxy only signed-in people reach them, but MLflow's permissions do not apply to them.
+Verdicts, finalising and annotations are recorded under the signed-in person's name, the one
+MLflow returns for the forwarded token; a name sent in the request is ignored, and the pages
+show "Reviewing as <name>" instead of a box to type in (backlog R9). Verdicts and finalising
+still write case sets on this machine's disk, so MLflow's permissions do not apply to them:
+any signed-in member can make them.
 
 ## What has been checked
 
@@ -227,10 +274,12 @@ oauth2-proxy, working in workspace `demo`, which was created by the first sign-i
 | `admin1` logs a run in and deletes `member1`'s project | 200, 200 |
 | `member1` searches the `default` workspace | 200, no projects |
 
-Not attributed by the server: a run's `user_id` is whatever the client sends, and MLflow does
-not overwrite it with the signed-in user. A run created over REST without one has an empty
-`user_id`. Projects are attributed, because MLflow records their creator as an ownership
-grant. See the backlog.
+That table was run before runs were attributed. Since 2026-11-30 (backlog R6) a run's
+`user_id` and its `mlflow.user` tag are set to the signed-in user, whatever the client sends,
+by `mlops.team_auth` before MLflow's handler reads the request. A run created over REST without
+a `user_id` gets one the same way. Checked against MLflow's own run-creation handler in
+`tests/test_team_auth.py`, not yet against the running stack. Projects are attributed because
+MLflow records their creator as an ownership grant.
 
 The surface, end to end on 2026-11-25, signing in through Keycloak at `http://localhost:4181`:
 

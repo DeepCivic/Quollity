@@ -158,7 +158,7 @@ function ReasonDialog({ asking, onClose, onSubmit }: { asking: Asking | null; on
 export function AdjudicationSet() {
   const { name = "" } = useParams();
   const state = useLoad(() => api.evalset(name), [name]);
-  const [reviewer, setReviewer] = useReviewer();
+  const [reviewer, setReviewer, signedIn] = useReviewer();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -200,7 +200,13 @@ export function AdjudicationSet() {
           <>
             <PageHeader title={set.name} crumbs={[{ to: "/adjudication", label: "Adjudication" }]} sub={<Tally st={set.status} />}>
               <AdjudicatedBadge value={set.status.meta_adjudicated} />
-              <Input aria-label="Reviewer" placeholder="Your name" value={reviewer} onChange={(e) => setReviewer(e.target.value)} className="w-40" />
+              {signedIn ? (
+                <span className="text-sm">
+                  Reviewing as <span className="font-medium">{reviewer}</span>
+                </span>
+              ) : (
+                <Input aria-label="Reviewer" placeholder="Your name" value={reviewer} onChange={(e) => setReviewer(e.target.value)} className="w-40" />
+              )}
               <Button
                 variant="outline"
                 disabled={busy || !who || !set.status.pending_ids.length}

@@ -216,6 +216,23 @@ export interface ConnectionTest {
   detail: string;
 }
 
+export type JobState = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface Job {
+  id: string;
+  backend: string;
+  kind: "train" | "eval" | "quantise" | "perf";
+  args: string[];
+  state: JobState;
+  submitted_by: string;
+  created: string | null;
+  started: string | null;
+  finished: string | null;
+  exit_code: number | null;
+  detail: string;
+  runs: string[];
+}
+
 export const api = {
   health: () => request<Health>("/api/health"),
   runs: (kind?: Kind) => request<RunSummary[]>(`/api/runs${kind ? `?kind=${kind}` : ""}`),
@@ -235,4 +252,8 @@ export const api = {
   createProject: (name: string) => post<{ experiment_id: string; name: string }>("/api/projects", { name }),
   connections: () => request<Connection[]>("/api/connections"),
   testConnection: (name: string) => request<ConnectionTest>(`/api/connections/${encodeURIComponent(name)}/test`),
+  jobs: () => request<Job[]>("/api/jobs"),
+  submitJob: (kind: string, args: string) => post<Job>("/api/jobs", { kind, args }),
+  cancelJob: (id: string) => post<Job>(`/api/jobs/${encodeURIComponent(id)}/cancel`, {}),
+  jobLog: (id: string, tail?: number) => request<{ id: string; log: string }>(`/api/jobs/${encodeURIComponent(id)}/log${tail ? `?tail=${tail}` : ""}`),
 };
