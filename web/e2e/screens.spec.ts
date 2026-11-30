@@ -204,3 +204,27 @@ test("team server: the reviewer is the signed-in person, with no name to type", 
   await expect(page.getByText("Reviewing as member1")).toBeVisible();
   await expect(page.getByRole("button", { name: "Scorer is wrong" })).toBeEnabled();
 });
+
+test("jobs: a command is submitted, runs on this machine, and its log is readable", async ({ page }) => {
+  await page.goto("/jobs");
+  await expect(page.getByText("No jobs yet")).toBeVisible();
+  await page.getByLabel("Arguments").fill("--config 'unclosed");
+  await page.getByRole("button", { name: "Submit" }).click();
+  await expect(page.getByText(/Not submitted: arguments/)).toBeVisible(); // nothing queued for a bad line
+
+  // A real job: `mlops train --help` starts the command and exits 0 without training anything.
+  await page.getByLabel("Arguments").fill("--help");
+  await page.getByRole("button", { name: "Submit" }).click();
+  await expect(page.getByText(/Submitted j-/)).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("mlops train --help");
+  await expect(rows(page).first().getByText("succeeded")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Log of j-/ }).click();
+  await expect(page.getByText("--max-steps")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Cancel j-/ })).toHaveCount(0); // nothing to cancel once it has ended
+  await shot(page, "jobs");
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, "/jobs at phone width").toBeLessThanOrEqual(0);
+});

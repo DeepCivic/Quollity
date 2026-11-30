@@ -40,8 +40,18 @@ turn, runs the command and records how it ended. That folder is the only job sta
 `--cpus` and `--memory` are not taken by this backend: it runs on the machine as it is. They are for
 the cloud backend.
 
+## The Jobs page
+
+`mlops surface` has a Jobs page: pick the command, type its arguments, submit. It lists every job
+with its state, who submitted it, when, and links to the runs it started; each row opens its log
+and can be cancelled while queued or running. The page looks again every five seconds while
+anything is queued or running.
+
+On the team server the submitter is the signed-in person. Any signed-in member can submit, and a
+job runs on the machine serving the surface with that machine's environment, including whatever
+API keys and cloud credentials are set there.
+
 ## Not yet
 
 - **The `cloud` backend** through SkyPilot (decision 51), which adds SkyPilot as a dependency.
-- **The Jobs page** on the surface.
 - Jobs are not shared between machines: the local backend lists the jobs started on this one.

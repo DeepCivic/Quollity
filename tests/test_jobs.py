@@ -165,3 +165,61 @@ def test_cli_submit_list_status_and_errors(backend, monkeypatch, capsys):
     assert cli.main(["job", "logs", job["id"]]) == 0 and capsys.readouterr().out == "hello\n"
     assert cli.main(["job", "status", "j-nothere"]) == 2
     assert "no job" in capsys.readouterr().err
+
+
+# The surface's Jobs endpoints, over the same local backend and a scratch record.
+
+@pytest.fixture
+def surface(backend, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mlops.surface.api import create_app
+
+    db = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", db)
+    monkeypatch.chdir(tmp_path)
+    return TestClient(create_app(evalsets_dir=tmp_path / "evalsets")), db
+
+
+def test_surface_submits_lists_and_links_a_job_to_its_run(surface, backend, monkeypatch):
+    client, db = surface
+    runs(monkeypatch, f"import mlflow; mlflow.set_tracking_uri({db!r}); mlflow.start_run(); mlflow.end_run(); print('ok')")
+    r = client.post("/api/jobs", json={"kind": "train", "args": "--config 'a b.yaml'"})
+    assert r.status_code == 201
+    job = r.json()
+    assert job["args"] == ["--config", "a b.yaml"] and job["state"] in ("queued", "running")
+    wait(backend, job["id"], "succeeded", "failed")
+    [listed] = client.get("/api/jobs").json()
+    assert listed["state"] == "succeeded", backend.logs(job["id"])
+    assert len(listed["runs"]) == 1, "the run the job started is linked to it"
+    assert client.get(f"/api/jobs/{job['id']}/log").json()["log"].endswith("ok\n")
+
+
+def test_surface_cancels_and_refuses_what_it_should(surface, backend, monkeypatch):
+    client, _ = surface
+    runs(monkeypatch, "import time; time.sleep(60)")
+    job = client.post("/api/jobs", json={"kind": "eval"}).json()
+    wait(backend, job["id"], "running")
+    assert client.post(f"/api/jobs/{job['id']}/cancel").status_code == 200
+    assert wait(backend, job["id"], "cancelled", "failed").state == "cancelled"
+    assert client.post(f"/api/jobs/{job['id']}/cancel").status_code == 400  # already ended
+    assert client.post("/api/jobs/j-nothere/cancel").status_code == 404
+    assert client.get("/api/jobs/j-nothere/log").status_code == 404
+    assert client.post("/api/jobs", json={"kind": "serve"}).status_code == 400
+    assert client.post("/api/jobs", json={"kind": "train", "args": "--config 'unclosed"}).status_code == 400
+
+
+def test_on_the_team_server_a_job_is_submitted_as_the_signed_in_person(backend, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mlops.surface import queries
+    from mlops.surface.api import create_app
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(queries, "team_identity", lambda uri: {"user": "member1", "is_admin": False, "workspaces": ["demo"]})
+    runs(monkeypatch, "pass")
+    client = TestClient(create_app(evalsets_dir=tmp_path / "evalsets", team=True))
+    job = client.post("/api/jobs", json={"kind": "train"}, headers={"Authorization": "Bearer t"}).json()
+    assert job["submitted_by"] == "member1"
+    wait(backend, job["id"], "succeeded")
