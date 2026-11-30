@@ -74,11 +74,12 @@ postgresql+pg8000://mlflow:<MLOPS_PG_MLFLOW_PASSWORD>@127.0.0.1:5433/mlflow
 ## The MLflow server
 
 ```sh
-mlops team server            # MLflow on 127.0.0.1:5050; people use http://localhost:4180
+mlops team server --teams demo   # MLflow on 127.0.0.1:5050; people use http://localhost:4180
 ```
 
 It needs `MLOPS_PG_MLFLOW_PASSWORD`, `MLOPS_MLFLOW_ADMIN_PASSWORD` and `MLOPS_MLFLOW_SECRET_KEY`
-in its environment. It runs `mlflow server --app-name basic-auth` on PostgreSQL. The tracking
+in its environment, and the team names in `--teams` (or `MLOPS_TEAMS`), comma-separated; it
+will not start without them. It runs `mlflow server --app-name basic-auth` on PostgreSQL. The tracking
 address goes in through `MLFLOW_BACKEND_STORE_URI`, so the password is not on the command
 line. MLflow's auth settings must be an ini file, and MLflow does not expand environment
 variables in it, so the launcher writes that file with mode 600 to
@@ -135,8 +136,12 @@ not carry over. Choose the claim before the team starts.
 
 `mlops team server` starts MLflow with `--enable-workspaces`. The workspace store is the
 tracking database. Requests choose a workspace with the `X-MLFLOW-WORKSPACE` header, and
-MLflow's own pages do this for you. To make a team, create the two groups in Keycloak and add
-people to them:
+MLflow's own pages do this for you. To make a team, add its name to `--teams` (or
+`MLOPS_TEAMS`) and restart the server, then create the two groups in Keycloak and add people to
+them. A `team-<name>` group whose name is not declared is ignored, and the server log says so,
+so a misspelt group (`team-dmeo`) creates no workspace and gives nobody anything (backlog R11).
+Taking a name off the list removes its members' grants on their next request; the workspace
+itself stays.
 
 | Keycloak group | In workspace `<name>` |
 | :--- | :--- |

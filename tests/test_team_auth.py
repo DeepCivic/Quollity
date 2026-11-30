@@ -102,6 +102,8 @@ def store(monkeypatch):
     monkeypatch.delenv(team_auth.AUDIENCE_ENV, raising=False)
     monkeypatch.setattr(team_auth, "_jwks_client", lambda issuer: _Keys())
     monkeypatch.setattr(team_auth, "_synced", {})
+    # Every team the tests below name; "api" is declared so MLflow's own name check is what refuses it.
+    monkeypatch.setenv(team_auth.TEAMS_ENV, "demo,ml,other,x,api")
     s = FakeStore()
     # Stand in for MLflow's auth module, which builds a real database at import.
     fake = types.ModuleType("mlflow.server.auth")
@@ -186,7 +188,7 @@ def test_grant_made_outside_keycloak_is_removed(store):
 def _args(**over):
     return argparse.Namespace(**({"port": 5050, "pg_host": "127.0.0.1", "pg_port": 5433, "issuer": ISSUER,
                                   "audience": "mlops", "artifacts_destination": None,
-                                  "username_claims": "preferred_username,email", "groups_claim": "groups"} | over))
+                                  "username_claims": "preferred_username,email", "groups_claim": "groups", "teams": "demo"} | over))
 
 
 def test_auth_ini_is_private_and_names_our_function(tmp_path):
@@ -372,3 +374,58 @@ def test_mlflows_own_create_run_handler_records_the_signed_in_user(store, monkey
     assert seen["user_id"] == "member1"
     assert {(t.key, t.value) for t in seen["tags"]} == {("mlflow.user", "member1")}
     assert _json.loads(resp.get_data())["run"]["info"]["user_id"] == "member1"
+
+
+# R11: a group is a team only if the team is declared, so a misspelling creates and grants nothing.
+
+def test_a_misspelt_team_group_creates_no_workspace_and_grants_nothing(store, workspaces, monkeypatch, caplog):
+    monkeypatch.setenv(team_auth.TEAMS_ENV, "demo")
+    a = call("Bearer " + token(groups=["team-dmeo", "team-dmeo-admins", "team-demo"]))
+    assert a.username == "member1"
+    assert workspaces.created == ["demo"]
+    assert store.perms == {("member1", "demo"): "USE"}
+    assert "team-dmeo ignored" in caplog.text and "check the group's spelling" in caplog.text
+
+
+def test_a_declared_team_still_works_for_members_and_admins(store, workspaces, monkeypatch):
+    monkeypatch.setenv(team_auth.TEAMS_ENV, " demo , research ")
+    call("Bearer " + token(groups=["team-research"]))
+    call("Bearer " + token(preferred_username="admin1", groups=["team-demo", "team-demo-admins"]))
+    assert sorted(workspaces.created) == ["demo", "research"]
+    assert store.perms == {("member1", "research"): "USE", ("admin1", "demo"): "MANAGE"}
+
+
+def test_undeclaring_a_team_removes_its_grants_on_the_next_request(store, workspaces, monkeypatch):
+    call("Bearer " + token(groups=["team-demo"]))
+    assert store.perms == {("member1", "demo"): "USE"}
+    monkeypatch.setenv(team_auth.TEAMS_ENV, "research")
+    call("Bearer " + token(groups=["team-demo"]))
+    assert store.perms == {}
+
+
+def test_with_no_teams_declared_nobody_gets_one(store, monkeypatch):
+    monkeypatch.delenv(team_auth.TEAMS_ENV)
+    assert call("Bearer " + token()).username == "member1"
+    assert store.perms == {}
+
+
+@pytest.mark.parametrize("teams,want", [("demo", 0), ("", 2), ("demo,Bad", 2), ("demo-admins", 2), ("team demo", 2)])
+def test_the_server_will_not_start_without_valid_declared_teams(monkeypatch, capsys, tmp_path, teams, want):
+    for v in (team.PG_PASSWORD_ENV, team.ADMIN_PASSWORD_ENV, team.SECRET_KEY_ENV):
+        monkeypatch.setenv(v, "made-up")
+    started = []
+
+    class Proc:
+        def __init__(self, cmd, env):
+            started.append(env)
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(team.subprocess, "Popen", Proc)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))  # the auth ini is written here, then removed
+    assert team._run(_args(teams=teams)) == want
+    if want:
+        assert "--teams" in capsys.readouterr().err and not started
+    else:
+        assert started[0]["MLOPS_TEAMS"] == "demo"

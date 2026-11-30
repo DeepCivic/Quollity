@@ -14,7 +14,9 @@ several providers at once, or one that is not OpenID Connect (GitHub), put a bro
    `team-<name>-admins` gives MANAGE. The identity provider is the one place membership
    is managed, so a direct workspace grant that no group backs is removed. A team's workspace is
    created on the first sign-in of anyone in its group (decided with the owner 2026-11-25:
-   teams are made at the provider only); workspaces are never deleted from here;
+   teams are made at the provider only); workspaces are never deleted from here. Only teams
+   named in MLOPS_TEAMS count, so a misspelt group (`team-dmeo`) creates nothing and grants
+   nothing (R11);
 4. credits a new run to the person who signed in: MLflow takes a run's `user_id` (and the client
    sets the `mlflow.user` tag) from the request, so a script could name anyone (R6). Both are
    rewritten to the signed-in username before MLflow's handler reads the body.
@@ -52,6 +54,9 @@ DEFAULT_USERNAME_CLAIMS = "preferred_username,email"
 GROUPS_CLAIM_ENV = "MLOPS_OIDC_GROUPS_CLAIM"
 DEFAULT_GROUPS_CLAIM = "groups"
 LEEWAY_SECONDS = 30  # clock skew between the provider's host and this one
+# Comma-separated team names. A group is only a team if its name is here: the provider is where
+# people join teams, and this list is where a team is spelt (R11).
+TEAMS_ENV = "MLOPS_TEAMS"
 
 # Group name -> (workspace, permission). Admin first: `team-x-admins` would otherwise read as
 # membership of a workspace called `x-admins`.
@@ -145,6 +150,19 @@ def workspace_roles(groups: list[str]) -> dict[str, str]:
         if _RANK[perm] > _RANK.get(roles.get(ws, ""), 0):
             roles[ws] = perm
     return roles
+
+
+def declared_teams() -> set[str]:
+    return {t.strip() for t in os.environ.get(TEAMS_ENV, "").split(",") if t.strip()}
+
+
+def only_declared(roles: dict[str, str]) -> dict[str, str]:
+    """*roles* without any team that is not declared, each one logged so a typo is visible."""
+    teams = declared_teams()
+    for ws in sorted(roles.keys() - teams):
+        _log.warning("team_auth: group team-%s ignored: %r is not in %s (%s); check the group's spelling",
+                     ws, ws, TEAMS_ENV, ", ".join(sorted(teams)) or "no teams declared")
+    return {ws: perm for ws, perm in roles.items() if ws in teams}
 
 
 def _ensure_workspaces(roles: dict[str, str]) -> dict[str, str]:
@@ -257,7 +275,7 @@ def authenticate() -> Authorization | Response:
     # not inherit that.
     if username == auth_config.admin_username:
         return _unauthorized(f"{username!r} is reserved for MLflow's bootstrap admin")
-    _sync(store, username, workspace_roles(groups_from(claims)))
+    _sync(store, username, only_declared(workspace_roles(groups_from(claims))))
     _credit_run(username)
     return Authorization("bearer", {"username": username})
 
