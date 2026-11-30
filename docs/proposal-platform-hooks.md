@@ -226,7 +226,8 @@ Each new dependency is ask-first under `AGENTS.md`.
    Built 2026-11-25 (decision 52); see `docs/connections.md`.
 2. Team: Keycloak, oauth2-proxy, shared MLflow server on PostgreSQL with workspaces, the
    `authorization_function`, Projects page.
-3. Jobs: `local` backend, then `cloud` through SkyPilot; Jobs page.
+3. Jobs: `local` backend, then `cloud` through SkyPilot; Jobs page. The local backend was built
+   2026-11-30 as a host process rather than podman (decision 60); see `docs/jobs.md`.
 4. Datasets and Leaderboard pages.
 5. JupyterHub with shared project mounts; `.mcp.json` with the §2 servers.
 6. The platform MCP server, in its own repository, against the functions phases 1–4 add.

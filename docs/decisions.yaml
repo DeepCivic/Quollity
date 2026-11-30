@@ -1662,7 +1662,7 @@ decisions:
 
   - id: 51
     title: A team platform - connections, two job backends, JupyterHub, Keycloak sign-in, PostgreSQL, and an MCP server built elsewhere
-    status: accepted
+    status: superseded  # in part by 60: the local job backend is a host process, not podman; the rest stands
     date: "2026-11-18"
     context: >-
       The owner named three gaps: hooks to connect storage and data, operability through MCP servers (building
@@ -1937,3 +1937,33 @@ decisions:
         change together, and the issuer moves with them.
       - nginx (BSD-2-Clause) - no automatic certificates; Traefik (MIT) - configuration through labels or a
         provider file, more to set up for three fixed routes.
+  - id: 60
+    title: Jobs - one interface, and a local backend that runs each job as a supervised process on this machine, one at a time
+    status: accepted
+    date: "2026-11-30"
+    supersedes: 51  # in part: the local backend is a host process, not a podman container; the rest stands
+    context: >-
+      Phase 3 of decision 51. The plan put the local backend on the host's podman, "the way decision 20 already
+      runs MCP servers". Built that way, a job's container cannot reach what the commands need on this host: eval
+      starts its MCP tool servers with `podman run`, which has no podman inside a container; quantise runs a
+      llama.cpp converter environment built on the host; and the Hugging Face cache and the record's absolute paths
+      are the host's. The usual single-machine runner (Slurm's spool, MLflow Projects' local mode, Prefect's process
+      worker) runs the job as a host process in the project's environment.
+    decision: >-
+      `mlops.jobs` defines a job as `mlops <kind> <args>` with resources, the states queued, running, succeeded,
+      failed and cancelled, and a backend interface (submit, list, get, logs, cancel). The local backend starts a
+      detached supervisor per job, through a launcher that exits at once so the supervisor is reaped by init, under
+      runs/jobs/<id>/. The supervisor waits for one run slot (an flock), runs the command with this environment's
+      interpreter, and writes how it ended; cancel leaves a marker and sends SIGTERM. A run context provider
+      registered with MLflow tags each run a job starts with mlops.job=<id>. `mlops job submit|list|status|logs|cancel`.
+    consequences: >-
+      No new dependency. Jobs on one machine run in turn, never at once. Job state is files the backend owns, as
+      podman's storage would have been; the surface and CLI only read them. No isolation or resource limits locally:
+      cpus and memory are refused by the local backend and belong to the cloud one. Linux only as written (flock,
+      /proc for telling a reused pid from the supervisor; without /proc a live pid is trusted). Tested with real
+      supervisor processes running stand-in commands, and with `train --help` and a failing `eval` through the CLI.
+    reason_recorded: true
+    alternatives_considered:
+      - podman containers, as planned - eval, quantise and the HF cache would each need host access wired back in.
+      - systemd-run --user units - state and logs in systemd, but not inside a Flatpak terminal and not portable.
+      - A job queue service (Redis with RQ, Celery) - another service to run for one machine's jobs.

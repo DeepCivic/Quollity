@@ -29,6 +29,7 @@ ROLES: dict[str, Role] = {
     "mlops.packs": "pack",
     "mlops.adapters": "adapter",
     "mlops.ingest": "core",
+    "mlops.jobs": "core",  # job spec, the local backend, the run tag
     "mlops.eval": "core",  # contract, cases, compare, annotate, report, adjudicate
     "mlops.eval.run": "adapter",  # evaluate: Inspect AI
     "mlops.eval.record": "adapter",  # Inspect log -> contract

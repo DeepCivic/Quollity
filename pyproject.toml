@@ -68,6 +68,11 @@ mlops = "mlops.cli:main"
 [project.entry-points."mlflow.request_header_provider"]
 mlops-forwarded-identity = "mlops.surface.forward:ForwardedIdentity"
 
+# Tags each run a job starts with mlops.job=<id>, so a job links to its runs (decision 60). In
+# context only inside a job (MLOPS_JOB_ID set), so every other run is untouched.
+[project.entry-points."mlflow.run_context_provider"]
+mlops-job = "mlops.jobs.context:JobContext"
+
 [dependency-groups]
 # httpx: Starlette's test client needs it for the surface tests, and nothing else in the base
 # install or this group brings it (R13). The version already locked through the eval extra.
