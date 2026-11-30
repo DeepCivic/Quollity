@@ -29,7 +29,8 @@ def _is_loopback(host: str) -> bool:
 _OWN_CREDENTIALS = ("MLFLOW_TRACKING_TOKEN", "MLFLOW_TRACKING_USERNAME", "MLFLOW_TRACKING_PASSWORD")
 
 
-def serve(*, host: str, port: int, evalsets_dir: str | None, allow_remote: bool, team_server: str | None = None) -> int:
+def serve(*, host: str, port: int, evalsets_dir: str | None, allow_remote: bool, team_server: str | None = None,
+          data_dir: str | None = None) -> int:
     # No authentication of its own, and two endpoints write: a non-loopback bind hands the case
     # sets to the network, so it has to be asked for by name. Team mode does not change this:
     # oauth2-proxy is in front, on loopback, and the surface stays behind it.
@@ -51,7 +52,8 @@ def serve(*, host: str, port: int, evalsets_dir: str | None, allow_remote: bool,
     from quollity.surface.api import create_app
 
     dist = static_dir()
-    app = create_app(evalsets_dir=Path(evalsets_dir) if evalsets_dir else None, static_dir=dist, team=bool(team_server))
+    app = create_app(evalsets_dir=Path(evalsets_dir) if evalsets_dir else None, static_dir=dist, team=bool(team_server),
+                     data_dir=Path(data_dir) if data_dir else None)
     if not (dist / "index.html").is_file():
         print(f"pages not built ({dist} missing): API only at /api. Build with: cd {UI_DIR} && npm ci && npm run build")
     print(f"quollity surface on http://{host}:{port}")
@@ -60,13 +62,14 @@ def serve(*, host: str, port: int, evalsets_dir: str | None, allow_remote: bool,
 
 
 def register(subparsers: argparse._SubParsersAction, name: str) -> None:
-    p = subparsers.add_parser(name, help="serve the engineering surface: runs, models, evaluation, quantisation, performance, adjudication")
+    p = subparsers.add_parser(name, help="serve the engineering surface: runs, models, evaluation, quantisation, performance, adjudication, datasets")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8600)
     p.add_argument("--evalsets-dir", default=None, help="directory of case sets (default data/evalsets)")
+    p.add_argument("--data-dir", default=None, help="where the datasets' .dvc sidecars live (default data/)")
     p.add_argument("--allow-remote", action="store_true", help="permit a non-loopback --host; there is no authentication")
     p.add_argument("--team-server", default=None, metavar="URL",
                    help="the team MLflow server (e.g. http://127.0.0.1:5050); run behind oauth2-proxy, which signs people in, "
                         "and pass each person's token on to MLflow (docs/team.md)")
     p.set_defaults(func=lambda a: serve(host=a.host, port=a.port, evalsets_dir=a.evalsets_dir, allow_remote=a.allow_remote,
-                                        team_server=a.team_server))
+                                        team_server=a.team_server, data_dir=a.data_dir))

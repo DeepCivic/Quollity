@@ -48,6 +48,20 @@ def write_evalsets(root: Path) -> Path:
     return d
 
 
+TRAIN_HASH = "a" * 32 + ".dir"
+
+
+def write_data(root: Path) -> Path:
+    """A `data/` with three sidecars: one the training run used, one never used, one unreadable."""
+    (root / "sft").mkdir(parents=True, exist_ok=True)
+    (root / "datasets").mkdir(parents=True, exist_ok=True)
+    (root / "sft" / "fixture-sft.dvc").write_text(f"outs:\n- md5: {TRAIN_HASH}\n  size: 2048\n  nfiles: 2\n  hash: md5\n  path: fixture-sft\n")
+    (root / "sft" / "fixture-sft").mkdir(exist_ok=True)
+    (root / "datasets" / "fixture-unused.dvc").write_text("outs:\n- md5: " + "b" * 32 + "\n  size: 10\n  hash: md5\n  path: fixture-unused\n")
+    (root / "datasets" / "fixture-broken.dvc").write_text("outs: []\n")
+    return root
+
+
 def _result(set_dir: Path, *, model: str, model_id: str, kind: str, p_ok: float, seed: int, joules: float | None):
     from quollity.eval import contract as K
 
@@ -135,7 +149,8 @@ def seed(tmp: Path) -> dict[str, Any]:
         if mlflow.get_experiment_by_name(name) is None:
             mlflow.create_experiment(name, artifact_location=(tmp / "artifacts" / name).as_uri())
     set_dir = write_evalsets(tmp / "evalsets")
-    ids: dict[str, Any] = {"evalsets_dir": str(tmp / "evalsets"), "tracking_uri": mlflow.get_tracking_uri()}
+    write_data(tmp / "data")
+    ids: dict[str, Any] = {"evalsets_dir": str(tmp / "evalsets"), "data_dir": str(tmp / "data"), "tracking_uri": mlflow.get_tracking_uri()}
 
     mlflow.set_experiment("fixture-train")
     with mlflow.start_run(run_name="fixture-sft") as run:
@@ -151,7 +166,8 @@ def seed(tmp: Path) -> dict[str, Any]:
             "quollity.hf.base_revision": "0" * 40, "quollity.dataset.hash": "md5:" + "a" * 32})
         mlflow.finalize_logged_model(adapter.model_id, LoggedModelStatus.READY)
         mlflow.set_tags({"quollity.model_id": adapter.model_id, "quollity.base_model_id": base.model_id,
-                         "quollity.energy_measured": "false", "quollity.energy_instrument": "none"})
+                         "quollity.energy_measured": "false", "quollity.energy_instrument": "none",
+                         "quollity.dataset.hash": TRAIN_HASH, "quollity.dataset.path": "data/sft/fixture-sft"})
         ids.update(train_run=run.info.run_id, base=base.model_id, adapter=adapter.model_id)
 
     mlflow.set_experiment("quantise")

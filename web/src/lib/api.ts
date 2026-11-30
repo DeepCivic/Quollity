@@ -233,6 +233,36 @@ export interface Job {
   runs: string[];
 }
 
+export interface DatasetRow {
+  name: string;
+  kind: "sft" | "evalsets" | "datasets" | "other";
+  path: string;
+  dvc_file: string;
+  hash: string | null;
+  size: number | null;
+  nfiles: number | null;
+  in_checkout: boolean;
+  error: string | null;
+  // null: not looked up in MLflow. []: looked up, none found.
+  runs: { run_id: string; name: string; experiment: string | null; start_time: number | null }[] | null;
+}
+
+export interface Listing {
+  data_dir: string;
+  datasets: DatasetRow[];
+  remote: { name: string | null; url: string | null; connection: boolean; error: string | null };
+  contracts: {
+    ref: string;
+    name?: string;
+    version?: number;
+    producer?: string;
+    producer_schema?: string | null;
+    keys?: string[];
+    columns?: Record<string, string>;
+    error: string | null;
+  }[];
+}
+
 export const api = {
   health: () => request<Health>("/api/health"),
   runs: (kind?: Kind) => request<RunSummary[]>(`/api/runs${kind ? `?kind=${kind}` : ""}`),
@@ -250,6 +280,7 @@ export const api = {
   team: () => request<Team>("/api/team"),
   projects: () => request<Project[]>("/api/projects"),
   createProject: (name: string) => post<{ experiment_id: string; name: string }>("/api/projects", { name }),
+  datasets: () => request<Listing>("/api/datasets"),
   connections: () => request<Connection[]>("/api/connections"),
   testConnection: (name: string) => request<ConnectionTest>(`/api/connections/${encodeURIComponent(name)}/test`),
   jobs: () => request<Job[]>("/api/jobs"),

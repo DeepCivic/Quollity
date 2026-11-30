@@ -36,6 +36,7 @@ _SUBCOMMANDS: tuple[tuple[str, str], ...] = (
     ("job", "quollity.jobs.cli"),
     ("register", "quollity.register.verify"),
     ("dataset", "quollity.dataset.cli"),
+    ("data", "quollity.datasets"),
     ("bundle", "quollity.bundle"),
 )
 
