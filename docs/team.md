@@ -54,14 +54,54 @@ container's environment or a log.
 
 ### Known limits
 
-- Everything binds to loopback over plain HTTP, and oauth2-proxy's cookie is not marked
-  secure. To serve other machines, put a TLS reverse proxy in front and set
-  `--cookie-secure=true`.
+- Without `compose.tls.yaml`, everything binds to loopback over plain HTTP and oauth2-proxy's
+  cookie is not marked secure. See "Serving other machines" below.
 - No health checks. On this host, rootless podman refuses every `exec` into a container that
   compose created (`crun: write to /proc/self/oom_score_adj: Permission denied`), and a
   health check is an exec. Containers are started in order and restarted until what they need
   answers. To run `psql`, use a throwaway container on the host network instead of
   `podman exec`.
+
+### Serving other machines
+
+`deploy/team/compose.tls.yaml` puts Caddy (Apache-2.0) in front over HTTPS. Two settings:
+
+| Variable | What it is |
+| :--- | :--- |
+| `MLOPS_DOMAIN` | The name people use, such as `mlops.example.org`. It must resolve to this host, for people and for this host itself |
+| `MLOPS_TLS` | An email address to get certificates from a public CA (port 443 must then be reachable from the internet), or `internal` for Caddy's own CA |
+
+```sh
+podman compose -f deploy/team/compose.yaml -f deploy/team/compose.tls.yaml up -d
+MLOPS_DOMAIN=mlops.example.org mlops team server --teams demo
+```
+
+| Address | Service |
+| :--- | :--- |
+| `https://<domain>` | the surface |
+| `https://<domain>:8443` | MLflow |
+| `https://<domain>:9443` | sign-in (Keycloak) |
+
+One domain with a port per service needs one DNS name and no path rewriting. Everything
+follows `MLOPS_DOMAIN`: Keycloak's hostname (the issuer in every token), both proxies' issuer and
+redirect URLs, the realm's redirect URIs, and `mlops team server`'s default `--issuer`. Cookies
+are marked secure. Behind Caddy, Keycloak, both proxies and MLflow still bind to 127.0.0.1.
+
+Things to know:
+
+- Rootless podman cannot bind port 443 unless `net.ipv4.ip_unprivileged_port_start` is 443 or
+  lower on the host.
+- The realm is imported on Keycloak's first start only. An existing realm keeps its
+  `localhost` redirect URIs: add the https ones to the `mlops` client in Keycloak's admin
+  console.
+- With `MLOPS_TLS=internal`, browsers, both proxies and `mlops team server` all fetch from
+  `https://<domain>:9443` and must trust Caddy's root certificate, which is in the
+  `caddy-data` volume under `caddy/pki/authorities/local/root.crt`. Nothing here installs it
+  for them.
+- **Not run yet.** Written on a machine with no container runtime, and without Caddy, so the
+  stack has not been started this way and the Caddyfile has not been validated by Caddy.
+  `docker compose config` was used to check that the two files merge into the addresses
+  above.
 
 ## Tracking database
 

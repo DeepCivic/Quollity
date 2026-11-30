@@ -10,7 +10,7 @@
 # All three use the host's network and bind to 127.0.0.1 only. One address for Keycloak
 # (http://localhost:8180) is then the same for the browser, oauth2-proxy and our token check, so
 # the issuer in every token matches without turning issuer verification off. Serving a team on
-# other machines puts a TLS reverse proxy in front; that is not this file.
+# other machines adds compose.tls.yaml, which puts Caddy in front on one configurable domain.
 #
 # Sign-in is any OpenID Connect provider (decision 56). The defaults are the bundled Keycloak realm;
 # to use another, set MLOPS_OIDC_ISSUER and MLOPS_OIDC_CLIENT_ID (and MLOPS_OIDC_CLIENT_SECRET to
@@ -69,6 +69,9 @@ services:
       MLOPS_OIDC_CLIENT_SECRET: ${MLOPS_OIDC_CLIENT_SECRET:?set MLOPS_OIDC_CLIENT_SECRET}
       MLOPS_TEST_MEMBER_PASSWORD: ${MLOPS_TEST_MEMBER_PASSWORD:?set MLOPS_TEST_MEMBER_PASSWORD}
       MLOPS_TEST_ADMIN_PASSWORD: ${MLOPS_TEST_ADMIN_PASSWORD:?set MLOPS_TEST_ADMIN_PASSWORD}
+      # Where the two proxies are reached, for the realm's redirect URIs; compose.tls.yaml sets the https ones.
+      MLOPS_MLFLOW_URL: http://localhost:4180
+      MLOPS_SURFACE_URL: http://localhost:4181
     volumes:
       - ./realm:/opt/keycloak/data/import:ro,z
 

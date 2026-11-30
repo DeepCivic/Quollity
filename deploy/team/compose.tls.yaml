@@ -1,0 +1,83 @@
+# Serve the team on other machines over HTTPS (backlog R10). An override of compose.yaml:
+#
+#   podman compose -f deploy/team/compose.yaml -f deploy/team/compose.tls.yaml up -d
+#
+# MLOPS_DOMAIN is the one setting: every address below, the cookies and the sign-in redirects
+# follow it. MLOPS_TLS is how Caddy gets certificates (Caddyfile). Without this file the stack is
+# unchanged: loopback only, plain HTTP. docs/team.md, "Serving other machines".
+#
+# Caddy 2.11.9, Apache-2.0 (LICENSE read at tag v2.11.9, 2026-11-30). Pinned by the digest of its
+# image index, resolved through mirror.gcr.io on 2026-11-30 because Docker Hub's anonymous rate
+# limit refused the lookup; an index digest is the same from any registry that serves it.
+#
+# Not run when written: the machine it was written on had no container runtime and could not
+# fetch the Caddy binary, so neither this file nor the Caddyfile has been started or validated.
+
+services:
+  caddy:
+    # Caddy 2.11.9, built 2026-11-05.
+    image: docker.io/library/caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    network_mode: host
+    restart: on-failure
+    environment:
+      MLOPS_DOMAIN: ${MLOPS_DOMAIN:?set MLOPS_DOMAIN, the name people will use, e.g. mlops.example.org}
+      MLOPS_TLS: ${MLOPS_TLS:?set MLOPS_TLS to an email address for public certificates, or to internal}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      # Certificates and keys; losing them means re-issuing, and public CAs rate-limit that.
+      - caddy-data:/data
+      - caddy-config:/config
+
+  keycloak:
+    environment:
+      # The issuer in every token, and the address browsers are sent to sign in.
+      KC_HOSTNAME: https://${MLOPS_DOMAIN:?set MLOPS_DOMAIN}:9443
+      KC_PROXY_HEADERS: xforwarded
+      # Substituted into the realm's redirect URIs at import (first start only; docs/team.md).
+      MLOPS_MLFLOW_URL: https://${MLOPS_DOMAIN:?set MLOPS_DOMAIN}:8443
+      MLOPS_SURFACE_URL: https://${MLOPS_DOMAIN:?set MLOPS_DOMAIN}
+
+  # compose replaces a command list rather than merging it, so each proxy's is given in full; only
+  # the issuer, redirect URL, reverse-proxy and cookie-secure lines differ from compose.yaml.
+  oauth2-proxy-mlflow:
+    command:
+      - --http-address=127.0.0.1:4180
+      - --provider=${MLOPS_OIDC_PROVIDER:-oidc}
+      - --oidc-issuer-url=${MLOPS_OIDC_ISSUER:-https://${MLOPS_DOMAIN:?set MLOPS_DOMAIN}:9443/realms/mlops}
+      - --client-id=${MLOPS_OIDC_CLIENT_ID:-mlops}
+      - --redirect-url=https://${MLOPS_DOMAIN:?set MLOPS_DOMAIN}:8443/oauth2/callback
+      - --upstream=http://127.0.0.1:5050
+      - --email-domain=*
+      - --scope=openid email profile
+      - --code-challenge-method=S256
+      - --pass-authorization-header=true
+      - --skip-jwt-bearer-tokens=true
+      - --skip-provider-button=true
+      - --cookie-name=_mlops_mlflow
+      - --cookie-refresh=4m
+      # Requests arrive from Caddy, which sets the X-Forwarded headers the redirects are built from.
+      - --reverse-proxy=true
+      - --cookie-secure=true
+
+  oauth2-proxy-surface:
+    command:
+      - --http-address=127.0.0.1:4181
+      - --provider=${MLOPS_OIDC_PROVIDER:-oidc}
+      - --oidc-issuer-url=${MLOPS_OIDC_ISSUER:-https://${MLOPS_DOMAIN:?set MLOPS_DOMAIN}:9443/realms/mlops}
+      - --client-id=${MLOPS_OIDC_CLIENT_ID:-mlops}
+      - --redirect-url=https://${MLOPS_DOMAIN:?set MLOPS_DOMAIN}/oauth2/callback
+      - --upstream=http://127.0.0.1:8600
+      - --email-domain=*
+      - --scope=openid email profile
+      - --code-challenge-method=S256
+      - --pass-authorization-header=true
+      - --skip-jwt-bearer-tokens=true
+      - --skip-provider-button=true
+      - --cookie-name=_mlops_surface
+      - --cookie-refresh=4m
+      - --reverse-proxy=true
+      - --cookie-secure=true
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -429,3 +429,14 @@ def test_the_server_will_not_start_without_valid_declared_teams(monkeypatch, cap
         assert "--teams" in capsys.readouterr().err and not started
     else:
         assert started[0]["MLOPS_TEAMS"] == "demo"
+
+
+# R10: one domain setting reaches the token check too.
+
+@pytest.mark.parametrize("environ,want", [
+    ({}, "http://localhost:8180/realms/mlops"),
+    ({"MLOPS_DOMAIN": "mlops.example.org"}, "https://mlops.example.org:9443/realms/mlops"),
+    ({"MLOPS_DOMAIN": "mlops.example.org", "MLOPS_OIDC_ISSUER": "https://idp.example.org"}, "https://idp.example.org"),
+])
+def test_the_default_issuer_follows_the_domain(environ, want):
+    assert team.default_issuer(environ) == want

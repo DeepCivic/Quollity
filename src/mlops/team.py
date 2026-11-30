@@ -38,6 +38,16 @@ grant_default_workspace_access = false
 """
 
 
+def default_issuer(environ: dict[str, str]) -> str:
+    """Which issuer to trust unless told: a set MLOPS_OIDC_ISSUER, else the bundled realm behind
+    deploy/team/compose.tls.yaml when MLOPS_DOMAIN is set (R10), else the bundled realm on loopback."""
+    if environ.get("MLOPS_OIDC_ISSUER"):
+        return environ["MLOPS_OIDC_ISSUER"]
+    if environ.get("MLOPS_DOMAIN"):
+        return f"https://{environ['MLOPS_DOMAIN']}:9443/realms/mlops"
+    return "http://localhost:8180/realms/mlops"
+
+
 def database_uri(db: str, host: str, port: int, password: str) -> str:
     return f"postgresql+pg8000://mlflow:{quote(password, safe='')}@{host}:{port}/{db}"
 
@@ -127,8 +137,9 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     s.add_argument("--pg-host", default="127.0.0.1")
     s.add_argument("--pg-port", type=int, default=5433)
     # Any OpenID Connect provider (decision 56); the defaults are the bundled Keycloak realm.
-    s.add_argument("--issuer", default="http://localhost:8180/realms/mlops",
-                   help="the OpenID Connect issuer whose ID tokens MLflow trusts (default: the bundled Keycloak realm)")
+    s.add_argument("--issuer", default=default_issuer(dict(os.environ)),
+                   help="the OpenID Connect issuer whose ID tokens MLflow trusts (default: $MLOPS_OIDC_ISSUER, else the "
+                        "bundled Keycloak realm, at https://$MLOPS_DOMAIN:9443 when that is set)")
     s.add_argument("--audience", default="mlops", help="the token audience: the client id registered at the provider")
     s.add_argument("--username-claims", default="preferred_username,email",
                    help="claims tried in order for the MLflow username")
