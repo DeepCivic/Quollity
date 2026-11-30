@@ -114,7 +114,10 @@ Status is `open`, `done` or `wontfix` (with a reason).
   wrapping MLflow's auth app with a before-request hook that rewrites `user_id` (and the
   `mlflow.user` tag) on run creation to the signed-in user. Owner decision first: it is the first
   use of step 2.
-- **Status:** open
+- **Fixed:** the owner chose "the user that triggered it" (2026-11-30). Done inside `mlops.team_auth`'s
+  `authorization_function`, not through step 2: see decision 57 for why. Tested through MLflow's own
+  `_create_run` handler; not yet against the running stack.
+- **Status:** done, e12fbd9
 
 ## R7 No health checks in the team compose file
 
@@ -149,7 +152,7 @@ Status is `open`, `done` or `wontfix` (with a reason).
   executable is available. So the choices are: the sandbox (needs Docker, or a `docker` command that
   podman answers, unchecked); admin-only Assistant routes, which needs step 2 (our own `mlflow.app`
   entry point); or leaving it while the host has one user. Owner decision.
-- **Status:** open
+- **Status:** open; the owner said to leave it for now (2026-11-30)
 
 ## R9 The surface's adjudication and annotation writes are not covered by MLflow permissions
 
@@ -160,7 +163,10 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Where:** [src/mlops/surface/api.py:128-140](../src/mlops/surface/api.py#L128-L140) (`verdicts`, `finalise`).
 - **Proposed fix:** in team mode, take the reviewer from `/api/team`'s user and refuse a body
   `reviewer` that differs; decide with the owner who may finalise a set.
-- **Status:** open
+- **Fixed:** in team mode verdicts, finalising and annotations record the signed-in name MLflow returns,
+  ignoring a sent one; the pages show "Reviewing as <name>". Who may finalise was left as any
+  signed-in member: the owner asked for no permission groups (2026-11-30).
+- **Status:** done, 5c7dc08
 
 ## R10 Plain HTTP on loopback only; oauth2-proxy cookies not marked secure
 
@@ -172,7 +178,9 @@ Status is `open`, `done` or `wontfix` (with a reason).
   [:98](../deploy/team/compose.yaml#L98) and [:129](../deploy/team/compose.yaml#L129) (`--cookie-secure=false`).
 - **Proposed fix:** a TLS reverse proxy in front, `KC_HOSTNAME` set to the real https address,
   `--cookie-secure=true`, and the redirect URIs in the realm export updated to match.
-- **Status:** open
+- **Fixed:** `deploy/team/compose.tls.yaml` with Caddy and one configurable domain, `MLOPS_DOMAIN` (decision
+  59). The merged compose config was checked; the stack has not been started this way.
+- **Status:** done, 1f68911
 
 ## R11 A misspelt Keycloak group creates a workspace
 
@@ -182,7 +190,9 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Where:** `_ensure_workspaces()`, [src/mlops/team_auth.py:112-140](../src/mlops/team_auth.py#L112-L140).
 - **Proposed fix:** optionally restrict team groups to a Keycloak parent group (for example
   `/teams/<name>`), and add a command that lists workspaces with no members for an admin to remove.
-- **Status:** open
+- **Fixed:** only teams declared with `mlops team server --teams` (or `MLOPS_TEAMS`) count; any other
+  `team-<name>` group is ignored and logged (decision 58).
+- **Status:** done, 00bb616
 
 ## R12 No real third-party sign-in provider has been tested
 
@@ -209,4 +219,23 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Reproduce:** a fresh `uv sync`, then `uv run pytest tests/test_surface.py`.
 - **Proposed fix:** declare `httpx==0.28.1` (the version already locked) in the `dev` group. That is
   a dependency change, so it waits for the owner.
+- **Fixed:** as proposed, agreed by the owner 2026-11-30. The surface tests still need the `eval` extra for
+  their fixtures; see R14.
+- **Status:** done, 1d79875
+
+## R14 `mlops` does not start on a base install
+
+- **From:** backlog work, 2026-11-30
+- **Gap:** `src/mlops/cli.py` says the base install must work without the `train` or `eval` extras,
+  but `_build_parser()` imports every subcommand's module to register it, and one of them imports
+  `inspect_ai` at the top (`src/mlops/eval/record.py:17`). So after a plain `uv sync`, every
+  `mlops` command fails, including `mlops connect list` and `mlops team server`. The surface tests'
+  fixtures (`tests/fixtures/record.py`) need `inspect_ai` for the same reason.
+- **Where:** `_build_parser()`, [src/mlops/cli.py](../src/mlops/cli.py); the top-level import in
+  [src/mlops/eval/record.py](../src/mlops/eval/record.py).
+- **Reproduce:** `uv sync` (no extras), then `uv run mlops connect list`: `ModuleNotFoundError: No
+  module named 'inspect_ai'` (run 2026-11-30).
+- **Proposed fix:** find which subcommand module imports `mlops.eval.record` at import time and move
+  that import into the function that needs it, then add a test that builds the parser with
+  `inspect_ai` hidden.
 - **Status:** open
