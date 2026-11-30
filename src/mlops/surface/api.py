@@ -35,13 +35,15 @@ class VerdictIn(BaseModel):
     input: str | None = None
 
 
+# A reviewer is typed only off the team server. On it, every write records the signed-in person
+# (backlog R9), so a sent name is ignored rather than trusted.
 class VerdictsIn(BaseModel):
-    reviewer: str = Field(min_length=1)
+    reviewer: str | None = None
     verdicts: list[VerdictIn] = Field(min_length=1)
 
 
 class ReviewerIn(BaseModel):
-    reviewer: str = Field(min_length=1)
+    reviewer: str | None = None
 
 
 class ProjectIn(BaseModel):
@@ -52,7 +54,7 @@ class AnnotationIn(BaseModel):
     sample_id: str
     epoch: int = 1
     judgement: Literal["agree", "scorer_wrong", "case_wrong"]
-    reviewer: str = Field(min_length=1)
+    reviewer: str | None = None
     note: str | None = None
     trace_id: str | None = None
 
@@ -84,6 +86,15 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
 
         forward.install(app)
 
+    def reviewer(sent: str | None) -> str:
+        """Who a write is recorded under: the signed-in person on the team server, else the typed name."""
+        if team:
+            # MLflow, which verified the forwarded token, says who this is; a refusal passes through (401).
+            return _not_found(queries.team_identity, uri)["user"]
+        if not sent or not sent.strip():
+            raise HTTPException(422, "name the reviewer")
+        return sent.strip()
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"versions": mlops.versions(), "upstream": mlops.UPSTREAM, "tracking_uri": uri, "evalsets_dir": str(sets_root),
@@ -113,7 +124,7 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
     def annotate(run_id: str, body: AnnotationIn) -> dict[str, Any]:
         from mlops.eval import annotate as A
 
-        return _not_found(A.annotate, run_id, body.sample_id, judgement=body.judgement, reviewer=body.reviewer,
+        return _not_found(A.annotate, run_id, body.sample_id, judgement=body.judgement, reviewer=reviewer(body.reviewer),
                           note=body.note, epoch=body.epoch, trace_id=body.trace_id)
 
     @app.get("/api/evalsets")
@@ -129,7 +140,7 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
         from mlops.eval import adjudicate
 
         path = _not_found(evalsets.resolve, sets_root, name)
-        st = _not_found(adjudicate.apply_verdicts, path, [v.model_dump(exclude_none=True) for v in body.verdicts], body.reviewer)
+        st = _not_found(adjudicate.apply_verdicts, path, [v.model_dump(exclude_none=True) for v in body.verdicts], reviewer(body.reviewer))
         return st.as_dict()
 
     @app.post("/api/evalsets/{name}/finalise")
@@ -138,7 +149,7 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
 
         path = _not_found(evalsets.resolve, sets_root, name)
         try:
-            return adjudicate.finalise(path, body.reviewer).as_dict()
+            return adjudicate.finalise(path, reviewer(body.reviewer)).as_dict()
         except ValueError as e:  # cases still pending: a conflict with the set's state, not bad input
             raise HTTPException(409, str(e)) from e
 

@@ -186,3 +186,21 @@ test("phone width: the page itself never scrolls sideways", async ({ page }) => 
   }
   await shot(page, "runs-phone");
 });
+
+// The surface here is not a team server, so the sign-in is stood in for at /api/team: this checks
+// the page, and tests/test_surface_team.py checks that the server records the sign-in (backlog R9).
+test("team server: the reviewer is the signed-in person, with no name to type", async ({ page }) => {
+  await page.route("**/api/team", (route) =>
+    route.fulfill({ json: { team: true, user: "member1", is_admin: false, workspaces: ["demo"] } }),
+  );
+  await page.goto("/adjudication");
+  await page.getByRole("link", { name: "fixture-set" }).click();
+  await expect(page.getByText("Reviewing as member1")).toBeVisible();
+  await expect(page.getByLabel("Reviewer")).toHaveCount(0);
+
+  await page.goto("/evaluation");
+  await page.locator("tbody tr", { hasText: "hf/fixture/model" }).getByRole("link").click();
+  await page.getByRole("button", { name: "Review" }).first().click();
+  await expect(page.getByText("Reviewing as member1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scorer is wrong" })).toBeEnabled();
+});

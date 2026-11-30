@@ -177,9 +177,11 @@ forwarded header, so every page would act as that one account.
 in more than one team picks which one, and the choice is remembered in their browser and sent
 with every call.
 
-Not covered by sign-in: the adjudication and annotation writes go to case sets on this
-machine's disk, and the reviewer's name is typed rather than taken from the sign-in. Behind
-the proxy only signed-in people reach them, but MLflow's permissions do not apply to them.
+Verdicts, finalising and annotations are recorded under the signed-in person's name, the one
+MLflow returns for the forwarded token; a name sent in the request is ignored, and the pages
+show "Reviewing as <name>" instead of a box to type in (backlog R9). Verdicts and finalising
+still write case sets on this machine's disk, so MLflow's permissions do not apply to them:
+any signed-in member can make them.
 
 ## What has been checked
 
