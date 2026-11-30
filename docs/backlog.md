@@ -19,6 +19,9 @@ Status is `open`, `done` or `wontfix` (with a reason).
   `quollity connect dvc team-s3 --default`, then `dvc push` and `dvc pull` with `AWS_PROFILE` unset.
 - **Proposed fix:** with the owner's go-ahead for the extra, run that round trip against SeaweedFS and
   record the result in connections.md. No code change expected.
+- **Tried 2026-11-30:** the owner said go ahead with the extra. Not run: the cloud session it was
+  tried in has no Docker daemon, and starting the SeaweedFS 4.55 release binary was refused by the
+  session's permissions. Still to run on a machine that can start SeaweedFS.
 - **Status:** open
 
 ## R2 A sub-path can escape a local connection's root folder
@@ -131,6 +134,15 @@ Status is `open`, `done` or `wontfix` (with a reason).
   `podman exec quollity-team-postgres-1 true`.
 - **Proposed fix:** find why API-created containers differ (compare their OCI `config.json` with
   a CLI-created one), or run the stack with `podman kube play`; then restore the health checks.
+- **Proposed 2026-11-30, a third option that needs no exec:** one-shot readiness services on the
+  host network whose own main process is the probe, so nothing ever execs into a running container.
+  `wait-postgres` runs the pinned postgres image with `pg_isready -h 127.0.0.1 -p 5433` in a retry
+  loop; `wait-keycloak` runs the pinned Keycloak image's bash against
+  `/dev/tcp/127.0.0.1/9180` for `GET /health/ready` (`KC_HEALTH_ENABLED` is already on). Dependents
+  use `depends_on: {wait-x: {condition: service_completed_successfully}}` instead of
+  `restart: on-failure`. No new image. Unverified: that docker-compose against podman's API honours
+  `service_completed_successfully`, and that a probe container is not refused the same way. Needs
+  the owner's host to test, since the fault is that host's.
 - **Status:** open
 
 ## R8 MLflow's Assistant runs tools on the host for direct loopback callers
@@ -238,4 +250,9 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Proposed fix:** find which subcommand module imports `quollity.eval.record` at import time and move
   that import into the function that needs it, then add a test that builds the parser with
   `inspect_ai` hidden.
-- **Status:** open
+- **Fixed:** as proposed. It was the only one: `quollity.eval.run` imported `record` at the top; the
+  import is now inside `evaluate()`. `tests/test_cli.py` builds the parser in a fresh interpreter
+  with every package of the `train` and `eval` extras blocked (read from `pyproject.toml`), and
+  fails on the old code. `uv run mlops connect list` worked after a plain `uv sync` (run 2026-11-30, before the rename); `quollity --help` did after a plain `uv sync` on 2026-12-01, once ported.
+  The surface tests' fixtures still need `inspect_ai`; that part is unchanged.
+- **Status:** done, 8f37a37 (ported from baffb8f)
