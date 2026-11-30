@@ -227,10 +227,12 @@ oauth2-proxy, working in workspace `demo`, which was created by the first sign-i
 | `admin1` logs a run in and deletes `member1`'s project | 200, 200 |
 | `member1` searches the `default` workspace | 200, no projects |
 
-Not attributed by the server: a run's `user_id` is whatever the client sends, and MLflow does
-not overwrite it with the signed-in user. A run created over REST without one has an empty
-`user_id`. Projects are attributed, because MLflow records their creator as an ownership
-grant. See the backlog.
+That table was run before runs were attributed. Since 2026-11-30 (backlog R6) a run's
+`user_id` and its `mlflow.user` tag are set to the signed-in user, whatever the client sends,
+by `mlops.team_auth` before MLflow's handler reads the request. A run created over REST without
+a `user_id` gets one the same way. Checked against MLflow's own run-creation handler in
+`tests/test_team_auth.py`, not yet against the running stack. Projects are attributed because
+MLflow records their creator as an ownership grant.
 
 The surface, end to end on 2026-11-25, signing in through Keycloak at `http://localhost:4181`:
 

@@ -14,7 +14,10 @@ several providers at once, or one that is not OpenID Connect (GitHub), put a bro
    `team-<name>-admins` gives MANAGE. The identity provider is the one place membership
    is managed, so a direct workspace grant that no group backs is removed. A team's workspace is
    created on the first sign-in of anyone in its group (decided with the owner 2026-11-25:
-   teams are made at the provider only); workspaces are never deleted from here.
+   teams are made at the provider only); workspaces are never deleted from here;
+4. credits a new run to the person who signed in: MLflow takes a run's `user_id` (and the client
+   sets the `mlflow.user` tag) from the request, so a script could name anyone (R6). Both are
+   rewritten to the signed-in username before MLflow's handler reads the body.
 
 Configured in the auth ini as `authorization_function = mlops.team_auth:authenticate`, with the
 issuer and audience in MLOPS_OIDC_ISSUER and MLOPS_OIDC_AUDIENCE, and the claims that carry the
@@ -55,6 +58,10 @@ LEEWAY_SECONDS = 30  # clock skew between the provider's host and this one
 _ADMIN = re.compile(r"^team-(?P<ws>[a-z0-9][a-z0-9-]*)-admins$")
 _MEMBER = re.compile(r"^team-(?P<ws>[a-z0-9][a-z0-9-]*)$")
 _RANK = {"USE": 1, "MANAGE": 2}
+
+# CreateRun, under /api/2.0 and /ajax-api/2.0, behind any --static-prefix.
+_CREATE_RUN_SUFFIX = "/2.0/mlflow/runs/create"
+_USER_TAG = "mlflow.user"
 
 # With workspaces on, MLflow gives a resource nobody has a grant on NO permission, not the ini's
 # default_permission (packages/mlflow/mlflow/server/auth/__init__.py, `_role_permission_for`;
@@ -251,4 +258,29 @@ def authenticate() -> Authorization | Response:
     if username == auth_config.admin_username:
         return _unauthorized(f"{username!r} is reserved for MLflow's bootstrap admin")
     _sync(store, username, workspace_roles(groups_from(claims)))
+    _credit_run(username)
     return Authorization("bearer", {"username": username})
+
+
+def _credit_run(username: str) -> None:
+    """On CreateRun, make the run's user_id and `mlflow.user` tag the signed-in user (R6).
+
+    Runs inside MLflow's before-request hook, ahead of its handler, and replaces the parsed body
+    the way MLflow's own request scopers do (`_set_request_field`, packages/mlflow/mlflow/server/
+    auth/__init__.py): the handler reads `request.get_json`, which returns the cached body. A body
+    that is not a JSON object is left for the handler to refuse.
+    """
+    if request.method != "POST" or not request.path.endswith(_CREATE_RUN_SUFFIX):
+        return
+    body = request.get_json(force=True, silent=True)
+    if isinstance(body, str):  # older clients double-encode; MLflow decodes it the same way
+        try:
+            body = json.loads(body)
+        except ValueError:
+            return
+    if not isinstance(body, dict):
+        return
+    tags = [t for t in body.get("tags") or [] if not (isinstance(t, dict) and t.get("key") == _USER_TAG)]
+    body["user_id"] = username
+    body["tags"] = [*tags, {"key": _USER_TAG, "value": username}]
+    request._cached_json = (body, body)

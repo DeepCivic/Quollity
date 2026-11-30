@@ -297,3 +297,78 @@ def test_username_and_groups_claims_are_configurable(store, monkeypatch):
     a = call("Bearer " + token(email="ana@example.org", groups=["team-other"], roles="team-demo team-demo-admins"))
     assert a.username == "ana@example.org", "preferred_username ignored when not configured"
     assert store.perms == {("ana@example.org", "demo"): "MANAGE"}, "groups read from `roles`, a space-separated string"
+
+
+# R6: a run is credited to the person who signed in, whatever the client sent.
+
+def _create_run(body, path="/api/2.0/mlflow/runs/create", method="POST", **over):
+    import json as _json
+
+    app = Flask(__name__)
+    data = body if isinstance(body, str) else _json.dumps(body)
+    with app.test_request_context(path, method=method, data=data, content_type="application/json",
+                                  headers={"Authorization": "Bearer " + token(**over)}):
+        from flask import request
+
+        a = team_auth.authenticate()
+        return a, request.get_json(force=True, silent=True)
+
+
+def test_create_run_is_credited_to_the_signed_in_user(store):
+    a, body = _create_run({"experiment_id": "1", "user_id": "someone-else", "run_name": "r",
+                           "tags": [{"key": "mlflow.user", "value": "someone-else"}, {"key": "team", "value": "demo"}]})
+    assert a.username == "member1"
+    assert body["user_id"] == "member1"
+    assert body["tags"] == [{"key": "team", "value": "demo"}, {"key": "mlflow.user", "value": "member1"}]
+    assert (body["experiment_id"], body["run_name"]) == ("1", "r")
+
+
+def test_a_run_created_without_a_user_still_gets_one(store):
+    _, body = _create_run({"experiment_id": "1"}, path="/mlops/ajax-api/2.0/mlflow/runs/create")
+    assert body["user_id"] == "member1" and body["tags"] == [{"key": "mlflow.user", "value": "member1"}]
+
+
+def test_a_double_encoded_body_is_credited_too(store):
+    import json as _json
+
+    _, body = _create_run(_json.dumps(_json.dumps({"experiment_id": "1", "user_id": "x"})))
+    assert body["user_id"] == "member1"
+
+
+@pytest.mark.parametrize("path,method", [("/api/2.0/mlflow/runs/update", "POST"), ("/api/2.0/mlflow/runs/create", "GET")])
+def test_other_requests_are_left_as_sent(store, path, method):
+    _, body = _create_run({"experiment_id": "1", "user_id": "someone-else"}, path=path, method=method)
+    assert body == {"experiment_id": "1", "user_id": "someone-else"}
+
+
+def test_a_refused_token_rewrites_nothing(store):
+    _, body = _create_run({"user_id": "someone-else"}, aud="someone-else")
+    assert body == {"user_id": "someone-else"}
+
+
+def test_mlflows_own_create_run_handler_records_the_signed_in_user(store, monkeypatch):
+    """The rewrite has to reach MLflow's handler, not just our view of the body."""
+    import json as _json
+
+    from mlflow.entities import Run, RunData, RunInfo
+    from mlflow.server import handlers
+
+    seen = {}
+
+    class Tracking:
+        def create_run(self, **kw):
+            seen.update(kw)
+            info = RunInfo(run_id="r1", experiment_id=kw["experiment_id"], user_id=kw["user_id"], status="RUNNING",
+                           start_time=0, end_time=None, lifecycle_stage="active", run_name="r")
+            return Run(info, RunData(tags=kw["tags"]))
+
+    monkeypatch.setattr(handlers, "_get_tracking_store", lambda *a, **k: Tracking())
+    app = Flask(__name__)
+    body = {"experiment_id": "1", "user_id": "someone-else", "tags": [{"key": "mlflow.user", "value": "someone-else"}]}
+    with app.test_request_context("/api/2.0/mlflow/runs/create", method="POST", data=_json.dumps(body),
+                                  content_type="application/json", headers={"Authorization": "Bearer " + token()}):
+        team_auth.authenticate()
+        resp = handlers._create_run()
+    assert seen["user_id"] == "member1"
+    assert {(t.key, t.value) for t in seen["tags"]} == {("mlflow.user", "member1")}
+    assert _json.loads(resp.get_data())["run"]["info"]["user_id"] == "member1"
