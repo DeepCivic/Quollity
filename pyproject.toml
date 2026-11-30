@@ -69,7 +69,9 @@ mlops = "mlops.cli:main"
 mlops-forwarded-identity = "mlops.surface.forward:ForwardedIdentity"
 
 [dependency-groups]
-dev = ["pytest==9.2.0"]
+# httpx: Starlette's test client needs it for the surface tests, and nothing else in the base
+# install or this group brings it (R13). The version already locked through the eval extra.
+dev = ["pytest==9.2.0", "httpx==0.28.1"]
 
 # Our tests only. Without this a bare `pytest` also walks packages/ (upstream suites with
 # their own fixtures and conftests) and the fetched checkouts under tools/mcp/vendor/, and
