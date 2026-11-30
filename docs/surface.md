@@ -12,7 +12,8 @@ uv run quollity surface                            # http://127.0.0.1:8600
 
 Without the build step the API still runs (`/api`, interactive docs at `/api/docs`) and the
 command says the pages are missing. `MLFLOW_TRACKING_URI` selects the record as it does for
-every other command; `--evalsets-dir` selects the case sets (default `data/evalsets`).
+every other command; `--evalsets-dir` selects the case sets (default `data/evalsets`) and `--data-dir`
+the datasets' sidecars (default `data/`).
 
 ## Pages
 
@@ -25,6 +26,7 @@ every other command; `--evalsets-dir` selects the case sets (default `data/evals
 | Quantisation | Each quantised model against its parent: GGUF size, task completion of each, the change, throughput and joules per token | `/api/models` |
 | Performance | GenAI-Perf runs: TTFT, inter-token latency, p95 latency, throughput, peak server memory, energy | `/api/runs?kind=performance` |
 | Adjudication | Case sets, their checks and verdicts; accept, flag, reject, finalise | `/api/evalsets`, `/api/evalsets/{name}` |
+| Datasets | Each `.dvc` sidecar under `data/`: hash, size, whether its files are in this checkout (present, not whether they match), and the runs that recorded its hash; DVC's default remote; the ingest contracts. The same listing as `quollity data list` (decision 63) | `/api/datasets` |
 | Connections | Each store in `connections.yaml`: kind, location, which credential variables are set (never their values), and a reachability test on request | `/api/connections`, `/api/connections/{name}/test` |
 
 ## What the pages write
@@ -79,6 +81,7 @@ MLFLOW_TRACKING_URI=sqlite:////tmp/quollity-demo/mlflow.db uv run quollity surfa
 
 | Command | Proves |
 | :--- | :--- |
+| `uv run pytest tests/test_datasets.py` | The dataset listing: sidecars, unreadable ones listed, contracts, runs joined on hash, the CLI and `/api/datasets` giving the same thing |
 | `uv run pytest tests/test_surface.py tests/test_annotate.py` | Every endpoint over a seeded record: shapes, the two writes, 404/400/409/422, path traversal refused, public bind refused |
 | `cd web && npm run e2e` | The built pages in Chromium against the real server over a seeded record: each page, compare, annotate, the adjudicate-finalise-reopen cycle, phone-width overflow, and the keyboard check below |
 

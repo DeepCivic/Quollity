@@ -43,6 +43,7 @@ uv run quollity perf --port 8080                                # GenAI-Perf + e
 uv run quollity annotate add <eval run> <sample> --judgement scorer_wrong --reviewer <you>
 uv run quollity report <eval run> --baseline <eval run> --attach # evidence as Markdown
 uv run quollity bundle export <eval run> --out bundles/<name>   # evidence as checksummed files
+uv run quollity data list                                       # datasets, their DVC remote, contracts, runs that used them
 uv run quollity surface                                         # the pages, http://127.0.0.1:8600
 ```
 

@@ -1,7 +1,7 @@
 """The BFF: JSON over the record for the pages, and the two writes a reviewer makes.
 
 Reads come from MLflow and the case sets through `queries` and `evalsets`. Connections are read
-from connections.yaml and tested on request. The only writes
+from connections.yaml and tested on request; datasets from the `.dvc` sidecars under data/. The only writes
 are adjudication verdicts into a case set (decision 12) and reviewer annotations onto an
 evaluation run (decision 17), both through the same functions the CLI uses, and creating a
 project (an MLflow experiment).
@@ -87,7 +87,8 @@ def _not_found(fn, *args, **kwargs):
         raise HTTPException(status, e.message) from e
 
 
-def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = None, team: bool = False) -> FastAPI:
+def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = None, team: bool = False,
+               data_dir: Path | None = None) -> FastAPI:
     uri = tracking.configure()
     sets_root = Path(evalsets_dir) if evalsets_dir else evalsets.default_root()
     app = FastAPI(title="quollity surface", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
@@ -224,6 +225,14 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
     @app.post("/api/projects", status_code=201)
     def create_project(body: ProjectIn) -> dict[str, Any]:
         return _not_found(queries.create_project, body.name.strip())
+
+    # Datasets (decision 63): the sidecars under data/, DVC's remote, ingest contracts and the runs that
+    # used each dataset, through the same function as `quollity data list`. Nothing is written.
+    @app.get("/api/datasets")
+    def datasets() -> dict[str, Any]:
+        from quollity import datasets as D
+
+        return _not_found(D.listing, data_dir)
 
     # Connections (decision 52): what each is and whether it answers. Option values are an
     # allowlist of non-secret settings, and credentials appear as "set or not", never read out.

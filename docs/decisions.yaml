@@ -2024,3 +2024,33 @@ decisions:
       - Rename the name and the package and CLI, keeping tags, variables and the realm so existing runs and
         deployments still match - not chosen by the owner.
       - Leave past decision records as written and record the rename here only - not chosen by the owner.
+  - id: 63
+    title: Phase 4 is the Datasets page only; the Leaderboard is descoped
+    status: accepted
+    date: "2026-11-30"
+    supersedes: 51  # in part: phase 4 drops the Leaderboard page; the rest of the plan stands
+    context: >-
+      Phase 4 of decision 51 planned two read-only pages, Datasets and Leaderboard. Asked how the leaderboard should
+      rank entries and compare them, the owner descoped it (2026-11-30), and said that when it returns the ranking
+      measure is set by whoever designs the task, as when setting up a competition, and the page should be a simple
+      report. The owner asked for the dataset listing to be a CLI command as well as a page, so the platform MCP
+      server (phase 6) can call the same function.
+    decision: >-
+      quollity.datasets.listing reads the .dvc sidecars under data/, DVC's default remote from .dvc/config, the
+      ingest contracts, and the MLflow runs whose quollity.dataset.hash tag equals each sidecar's hash. `quollity
+      data list` prints it as JSON; the surface serves it at GET /api/datasets and shows it on a Datasets page.
+      Nothing is written. A dataset's files are reported as present in the checkout or not pulled, never as
+      matching the sidecar, which would need DVC to hash them. An unreadable sidecar or contract is listed with
+      why rather than hidden.
+    consequences: >-
+      No new dependency. Runs recorded before decision 62 carry mlops.* tags and are not matched to their dataset.
+      A run that used a file inside a tracked directory records the directory's hash, so it is listed against the
+      directory. The leaderboard rows in the platform proposal (the page and the MCP server's leaderboard.get) are
+      not built. Tested over the synthetic record, not against real training or evaluation runs.
+    reason_recorded: true
+    alternatives_considered:
+      - Build the Leaderboard as planned, ranked on contract v2 aggregates with compare's interval and p-value -
+        descoped by the owner.
+      - Check each dataset against its sidecar with `dvc status` - slow on large data, and a page load should not
+        hash gigabytes.
+      - Page only, no CLI command - not chosen by the owner.

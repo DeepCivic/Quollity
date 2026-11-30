@@ -163,6 +163,23 @@ test("connections: each is listed with its credentials as set or not, and tested
   await shot(page, "connections");
 });
 
+test("datasets: each sidecar with its hash, whether it is pulled, and the runs that used it", async ({ page }) => {
+  await page.goto("/datasets");
+  await expect(page.getByRole("heading", { name: "Datasets", level: 1 })).toBeVisible();
+  const ds = page.locator("section", { has: page.getByRole("heading", { name: "Datasets", level: 2 }) }).locator("tbody tr");
+  await expect(ds).toHaveCount(3);
+  const sft = ds.filter({ hasText: "fixture-sft" });
+  await expect(sft.getByText("present")).toBeVisible();
+  await expect(sft.getByRole("link", { name: "fixture-sft" })).toBeVisible(); // the training run that recorded this hash
+  await expect(ds.filter({ hasText: "fixture-unused" }).getByText("not pulled")).toBeVisible();
+  await expect(ds.filter({ hasText: "fixture-unused" }).getByText("no runs")).toBeVisible();
+  await expect(ds.filter({ hasText: "fixture-broken" }).getByText(/unreadable sidecar/)).toBeVisible();
+  await expect(page.getByText("womblex.stat_spans@1")).toBeVisible();
+  await shot(page, "datasets");
+  await sft.getByRole("link", { name: "fixture-sft" }).click();
+  await expect(page.getByRole("heading", { name: "fixture-sft" })).toBeVisible();
+});
+
 test("an unknown run says so instead of showing an empty page", async ({ page }) => {
   await page.goto("/runs/does-not-exist");
   await expect(page.getByRole("alert")).toContainText("Could not load");
@@ -170,7 +187,7 @@ test("an unknown run says so instead of showing an empty page", async ({ page })
 
 test("phone width: the page itself never scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const path of ["/", "/models", "/evaluation", "/quantisation", "/performance", "/adjudication/fixture-set", "/connections"]) {
+  for (const path of ["/", "/models", "/evaluation", "/quantisation", "/performance", "/adjudication/fixture-set", "/datasets", "/connections"]) {
     await page.goto(path);
     await expect(page.locator("tbody tr").first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
