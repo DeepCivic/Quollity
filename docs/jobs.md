@@ -37,8 +37,8 @@ Each job has a folder under `runs/jobs/<id>/` (gitignored): `job.json` (what was
 turn, runs the command and records how it ended. That folder is the only job state there is;
 `MLOPS_JOBS_DIR` points somewhere else.
 
-`--cpus` and `--memory` are not taken by this backend: it runs on the machine as it is. They are for
-the cloud backend.
+There are no CPU or memory limits: a local job uses the machine as it is. Resources belong to the
+cloud backend, and the local one refuses a job that asks for them.
 
 ## The Jobs page
 
