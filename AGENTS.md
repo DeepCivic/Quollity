@@ -16,6 +16,7 @@ adds nothing of its own. **There is no `make test` and no `make lint`** — don'
 | `make smoke` | `dvc --version`, `mlflow --version`, `mlops.versions()` | No |
 | `make provenance` | Check the upstream commit SHAs agree across `PROVENANCE.md`, `NOTICE` and `src/mlops/__init__.py` | No |
 | `make setup-tools` | Install pinned pre-commit, semgrep and detect-secrets into `.tools/`, one isolated env each, never `.venv/` | Yes |
+| `make setup-cloud` | Install SkyPilot for cloud jobs into `.tools/`, its own env (`CLOUD_PROVIDERS=runpod,vast` by default) | Yes |
 | `make hook` | Install the commit hook (bypassable with `--no-verify`) | No |
 | `make check` | Run every hook over the whole tree (secret scan, deserialisation scan of `src/`) | No |
 | `make verify` | Prove each semgrep rule fires on its vulnerable fixtures and stays silent on the safe ones | No |

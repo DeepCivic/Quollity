@@ -1967,3 +1967,37 @@ decisions:
       - podman containers, as planned - eval, quantise and the HF cache would each need host access wired back in.
       - systemd-run --user units - state and logs in systemd, but not inside a Flatpak terminal and not portable.
       - A job queue service (Redis with RQ, Celery) - another service to run for one machine's jobs.
+  - id: 61
+    title: Cloud jobs are SkyPilot managed jobs, driven from SkyPilot's own environment, signing in to the team server as a service account
+    status: accepted
+    date: "2026-11-30"
+    context: >-
+      Phase 3 of decision 51, its cloud half. The owner approved SkyPilot on 2026-11-30. SkyPilot 0.14.2 (Apache-2.0,
+      LICENSE read at tag v0.14.2; 0.14.3 was under two weeks old) pins click below 8.2, while transformers needs
+      huggingface-hub, which needs click 8.4.2 or later, so the two cannot be locked into one environment; no release
+      or nightly relaxes it. A cloud machine reaches nothing on this one, uv.lock takes torch from the CPU index
+      (decision 8), and a person's ID token expires in five minutes.
+    decision: >-
+      `make setup-cloud` installs SkyPilot with the chosen providers' extras as a uv tool under .tools/, like the
+      check tooling (decision 11). mlops.jobs.cloud runs mlops/jobs/sky_bridge.py with that interpreter (isolated,
+      JSON in and out, SDK calls only) to launch, list, read logs of and cancel SkyPilot managed jobs named by our job
+      id. A task syncs the checkout, installs pinned uv, runs uv sync --frozen with train, eval and the DVC store's
+      extra, swaps in the CUDA 13.2 torch build when GPUs are asked for, runs dvc pull and then the command.
+      Submission is refused unless MLflow is an http(s) server and DVC's default remote is not local. Credentials
+      travel as SkyPilot secrets; job.json keeps their names. On a team server a job signs in with a Keycloak client's
+      credentials through an MLflow request header provider (mlops.jobs.signin), and the submitter is tagged
+      mlops.submitted_by.
+    consequences: >-
+      No change to uv.lock or the base install. A team server needs a one-time service-account client in Keycloak.
+      Runs from cloud jobs are recorded as the service account's, with the person in a tag. eval jobs stay local
+      (no podman on a cloud machine). Azure is not offered (a pre-release dependency). Nothing has been provisioned
+      yet: the tests fake SkyPilot at the bridge, and the real SkyPilot only validated task shapes and answered an
+      empty queue.
+    reason_recorded: true
+    alternatives_considered:
+      - SkyPilot as a project extra - unlockable beside the train extra (click).
+      - Parsing the sky CLI's printed tables - text meant for people; the SDK returns records.
+      - Unmanaged `sky launch --down` clusters - no recovery when a spot machine is taken back, and each job's
+        teardown is ours to get right.
+      - Forwarding the person's ID token to the job - it expires in five minutes.
+      - Syncing results back into a local SQLite record - MLflow has no run import, and a second copy of the record.

@@ -28,7 +28,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from mlops.jobs import JOB_ENV, Job, JobError, JobSpec, new_id
+from mlops.jobs import JOB_ENV, SUBMITTED_BY_ENV, Job, JobError, JobSpec, new_id
 from mlops.provenance import repo_root
 
 DIR_ENV = "MLOPS_JOBS_DIR"  # another spool directory (tests, a second checkout)
@@ -107,8 +107,8 @@ class LocalBackend:
         return d
 
     def submit(self, spec: JobSpec) -> Job:
-        if spec.resources.cpus is not None or spec.resources.memory is not None:
-            raise JobError("the local backend runs on this machine as it is; cpus and memory apply to a cloud backend")
+        if spec.resources.any():
+            raise JobError("the local backend runs on this machine as it is; resources apply to the cloud backend")
         job_id = new_id()
         d = self.root / job_id
         d.mkdir(parents=True)
@@ -198,7 +198,8 @@ def _supervise(d: Path) -> int:
             return 0
         _write(d / "started.json", {"started": _now()})
         with open(d / "log", "ab") as log:
-            env = dict(os.environ, **{JOB_ENV: doc["id"]}, PYTHONUNBUFFERED="1")
+            env = dict(os.environ, **{JOB_ENV: doc["id"], SUBMITTED_BY_ENV: doc["submitted_by"]},
+                       PYTHONUNBUFFERED="1")
             child.append(subprocess.Popen(doc["argv"], stdin=subprocess.DEVNULL, stdout=log,
                                           stderr=subprocess.STDOUT, cwd=doc["cwd"], env=env))
             code = child[0].wait()

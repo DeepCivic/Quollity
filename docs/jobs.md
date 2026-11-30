@@ -51,7 +51,79 @@ On the team server the submitter is the signed-in person. Any signed-in member c
 job runs on the machine serving the surface with that machine's environment, including whatever
 API keys and cloud credentials are set there.
 
+## The `cloud` backend
+
+A job on a machine SkyPilot provisions on your provider (RunPod, Vast.ai, AWS, GCP, Kubernetes and
+others), removed when the job ends (decision 61). It is a SkyPilot managed job, so if a spot machine
+is taken back it is restarted on another, and the state shows `running` with "restarting on another".
+
+```sh
+mlops job submit --backend cloud --gpus A100:1 --infra runpod --spot train -- --config <config>
+```
+
+`--gpus` takes SkyPilot's form (`A100:1`, `H100:8`, `L4`); `--infra` names the provider, optionally
+with a region (`aws/us-east-1`); leave it out for the cheapest that fits. `--cpus` and `--memory`
+(`32g`) also apply here.
+
+### Once per machine
+
+1. `make setup-cloud` installs SkyPilot 0.14.2 in its own environment under `.tools/` (it cannot
+   share `.venv`: it needs an older `click` than transformers allows). The default providers are
+   RunPod and Vast.ai; `make setup-cloud CLOUD_PROVIDERS=runpod,aws` chooses others. Azure is not
+   offered: SkyPilot's Azure support needs a pre-release package.
+2. Give SkyPilot the provider's credentials and check them: `.tools/bin/sky check`. Set
+   `jobs: {controller: {consolidation_mode: true}}` in `~/.sky/config.yaml` (a setting in SkyPilot
+   0.14.2's config schema) so the job controller runs in SkyPilot's API server on this machine rather
+   than on a small cloud machine of its own. SkyPilot also
+   starts a local API server in the background the first time it is used.
+
+### What a cloud job needs, and is refused without
+
+| Needs | Why |
+| :--- | :--- |
+| `MLFLOW_TRACKING_URI` set to an `http(s)` MLflow server the cloud machine can reach | That is where its runs go; it cannot reach a SQLite file on this machine |
+| DVC's default remote is a cloud store (`mlops connect dvc <name> --default`, then `dvc push`) | The job runs `dvc pull` there; it cannot reach `.dvcstore` on this machine |
+| The connection's credential variables set here | They are passed to the job as SkyPilot secrets |
+
+The machine syncs this checkout (without what `.gitignore` leaves out), installs uv 0.13.8, runs
+`uv sync --frozen` with the `train` and `eval` extras (and the store's extra, such as `s3`), pulls the
+data, and runs the command. With `--gpus`, torch is swapped for the CUDA 13.2 build of the same
+version after `uv sync`, because `uv.lock` takes torch from the CPU index (decision 8).
+
+Credentials go as SkyPilot secrets, never in the task's text or in `runs/jobs/cloud/<id>/job.json`
+(which keeps their names only): the connection's variables, and any of `MLFLOW_TRACKING_TOKEN`,
+`MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD`, `MLOPS_JOB_CLIENT_ID`,
+`MLOPS_JOB_CLIENT_SECRET`, `MLOPS_OIDC_ISSUER` and `HF_TOKEN` that are set here.
+
+### Signing a cloud job in to the team server
+
+A person's sign-in token lasts five minutes and a training job runs for hours, so a job signs in as
+a service account with the OAuth client credentials grant, fetching a fresh token before the last
+expires (`mlops.jobs.signin`). Once, in Keycloak's admin console, realm `mlops`:
+
+1. Create a client `mlops-jobs`: client authentication on, service accounts on, standard flow off.
+   Copy its secret.
+2. On that client, add two mappers: an **Audience** mapper with included client audience `mlops`
+   (the team server checks it), and a **Group Membership** mapper with token claim name `groups`,
+   full group path off.
+3. Under the client's service account roles, open the service account user and add it to each
+   team's group (`team-<name>`) whose projects jobs should write to.
+
+Then set `MLOPS_JOB_CLIENT_ID=mlops-jobs`, `MLOPS_JOB_CLIENT_SECRET` and `MLOPS_OIDC_ISSUER` where you
+submit. MLflow records the service account (`service-account-mlops-jobs`) as each run's user; the
+person who submitted the job is in the run's `mlops.submitted_by` tag, and every run a job starts
+also carries `mlops.job`.
+
+### Known limits
+
+- **Never launched from here.** Written on a machine with no cloud account: SkyPilot itself built
+  and read every task shape in the tests, and its queue, logs and cancel calls ran against a local
+  SkyPilot with no jobs, but no machine has been provisioned. The first real job is the test.
+- `eval` jobs start their MCP tool servers in podman, which a cloud machine does not have by
+  default, so eval is for the local backend for now.
+- The CUDA build assumes a driver recent enough for CUDA 13.2. On an older one, torch falls back
+  to the CPU and the job runs slowly rather than failing.
+
 ## Not yet
 
-- **The `cloud` backend** through SkyPilot (decision 51), which adds SkyPilot as a dependency.
-- Jobs are not shared between machines: the local backend lists the jobs started on this one.
+- Jobs are not shared between machines: each lists the jobs submitted from it.
