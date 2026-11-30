@@ -13,7 +13,6 @@ from typing import Any
 
 from quollity import data, provenance, roles, tracking
 from quollity.eval import cases as C
-from quollity.eval import record
 
 DEFAULT_EXPERIMENT = "mcp-eval"
 DEFAULT_LOG_DIR = "runs/inspect-logs"
@@ -55,6 +54,10 @@ def evaluate(
     envs = hooks.environments(options)
 
     from inspect_ai import eval as inspect_eval
+
+    # Imported here, not at the top: record needs inspect_ai, and `quollity` imports this module just to
+    # register the subcommand, so a top-level import broke every command on a base install (R14).
+    from quollity.eval import record
 
     task = hooks.inspect_task(dataset, options)
     # Energy and resource use of the whole evaluation (model, harness and any local tool or
