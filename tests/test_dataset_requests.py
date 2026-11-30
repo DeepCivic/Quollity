@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from mlops.dataset import assemble as AS
-from mlops.dataset import requests as R
-from mlops.register import calls as C
+from quollity.dataset import assemble as AS
+from quollity.dataset import requests as R
+from quollity.register import calls as C
 
 ABN = "41000000000"
 

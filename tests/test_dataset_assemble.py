@@ -6,9 +6,9 @@ It says nothing about the real registers.
 import re
 from datetime import UTC, datetime
 
-from mlops.dataset import assemble as AS
-from mlops.dataset import build as B
-from mlops.register import calls as C
+from quollity.dataset import assemble as AS
+from quollity.dataset import build as B
+from quollity.register import calls as C
 from tests.fixtures.dataset.world import env, sample_row, tool_error
 
 ABN, OTHER = "41000000000", "41000000001"

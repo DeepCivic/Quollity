@@ -1,4 +1,4 @@
-# Test contract only. The real contracts are step 2 and live in src/mlops/ingest/contracts/.
+# Test contract only. The real contracts are step 2 and live in src/quollity/ingest/contracts/.
 name: test.people
 version: 1
 producer: tests

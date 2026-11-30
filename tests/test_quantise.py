@@ -8,7 +8,7 @@ from pathlib import Path
 import mlflow
 import pytest
 
-from mlops.quant import llamacpp, quantise, serve
+from quollity.quant import llamacpp, quantise, serve
 
 SMOKE_MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct"  # pragma: allowlist secret -- a public HF model id
 
@@ -69,19 +69,19 @@ def test_extract_flat_refuses_escapes(tmp_path: Path):
 
 def test_quantised_model_has_lineage_and_digest(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
-    from mlops import tracking
+    from quollity import tracking
 
     tracking.configure()
     mlflow.set_experiment("fixture-quant")
     gguf = tmp_path / "model-Q8_0.gguf"
     gguf.write_bytes(b"GGUF" + b"\0" * 100)
     with mlflow.start_run():
-        parent = mlflow.create_external_model(name="base-fixture", tags={"mlops.lineage.kind": "base", "mlops.hf.id": "org/fixture"})
+        parent = mlflow.create_external_model(name="base-fixture", tags={"quollity.lineage.kind": "base", "quollity.hf.id": "org/fixture"})
         mid = quantise.log_quantised_model(gguf=gguf, method="Q8_0", parent=parent.model_id, source_dir=tmp_path, build={"runtime": "llama.cpp", "tag": "bTEST", "commit": "c" * 40})
     lm = mlflow.get_logged_model(mid)
     t = lm.tags
-    assert t["mlops.lineage.kind"] == "quantised" and t["mlops.lineage.parent"] == parent.model_id
-    assert t["mlops.quant.method"] == "Q8_0" and t["mlops.hf.id"] == "org/fixture" and len(t["mlops.gguf.sha256"]) == 64
+    assert t["quollity.lineage.kind"] == "quantised" and t["quollity.lineage.parent"] == parent.model_id
+    assert t["quollity.quant.method"] == "Q8_0" and t["quollity.hf.id"] == "org/fixture" and len(t["quollity.gguf.sha256"]) == 64
     names = [a.path for a in mlflow.MlflowClient().list_logged_model_artifacts(mid)]
     assert names == ["model-Q8_0.gguf"]
     # serve resolves the local file by its recorded digest without downloading
@@ -117,7 +117,7 @@ def test_converter_view_rewrites_v5_tokenizer_config_only(tmp_path: Path):
     assert (again / "tokenizer_config.json").is_symlink()
 
 
-@pytest.mark.skipif(os.environ.get("MLOPS_RUN_SLOW") != "1", reason="set MLOPS_RUN_SLOW=1; downloads llama.cpp and a 135M model")
+@pytest.mark.skipif(os.environ.get("QUOLLITY_RUN_SLOW") != "1", reason="set QUOLLITY_RUN_SLOW=1; downloads llama.cpp and a 135M model")
 def test_quantise_end_to_end(tmp_path: Path, monkeypatch):
     """Fetch the pinned build, convert and quantise SmolLM2-135M-Instruct, check the record."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -128,4 +128,4 @@ def test_quantise_end_to_end(tmp_path: Path, monkeypatch):
     AutoTokenizer.from_pretrained(SMOKE_MODEL).save_pretrained(hf_dir)
     mid = quantise.quantise(model_path=str(hf_dir), method="Q8_0", out=str(tmp_path / "q"), experiment="fixture-quant", upload=False)
     lm = mlflow.get_logged_model(mid)
-    assert lm.tags["mlops.lineage.kind"] == "quantised" and (tmp_path / "q" / "model-Q8_0.gguf").stat().st_size > 1e6
+    assert lm.tags["quollity.lineage.kind"] == "quantised" and (tmp_path / "q" / "model-Q8_0.gguf").stat().st_size > 1e6

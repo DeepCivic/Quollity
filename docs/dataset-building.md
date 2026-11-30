@@ -1,7 +1,7 @@
 # Building the gleif, abr and ausecon datasets
 
-**Status: design, revised 2026-11-14 (decisions 22 and 23). Built on 2026-11-14: MLOps
-step 1, the Parquet ingestion layer (`src/mlops/ingest/`); MLOps step 2, the contracts and
+**Status: design, revised 2026-11-14 (decisions 22 and 23). Built on 2026-11-14: Quollity
+step 1, the Parquet ingestion layer (`src/quollity/ingest/`); Quollity step 2, the contracts and
 the fixture corpus; and the entity register, steps 1 to 5, with its sample sets (decisions
 28 and 29). Nothing else is.**
 Every other command below is a proposal. Counts marked *measured* were taken on 2026-11-14 with
@@ -16,19 +16,19 @@ untouched.
 
 The data is built as **two maintained assets**. Eval sets, SFT sets and preference pairs
 are views derived from them by a recorded recipe. The work is split by concern across
-projects (decision 23). **MLOps reads Parquet in general terms**: whatever another project
-produces reaches MLOps as Parquet, and MLOps never parses documents itself.
+projects (decision 23). **Quollity reads Parquet in general terms**: whatever another project
+produces reaches Quollity as Parquet, and Quollity never parses documents itself.
 
-| Part | Concern | Lives in | MLOps reads it as |
+| Part | Concern | Lives in | Quollity reads it as |
 | :--- | :--- | :--- | :--- |
 | **Entity register**: every organisation we have a reason to ask about, with identifiers, names, facts and links, each with its source and date | Reference data | A git and DVC repo at `/run/media/toothy/DeepCivic_1/datasets/entity_register/` holding both the build code and the data | Parquet snapshot tables |
 | **Geography and ABS reference**: ASGS 2021 names, codes and hierarchy; Census DataPacks; the ABS dataflow list and Census table descriptors | Reference data | A sibling git and DVC repo, `/run/media/toothy/DeepCivic_1/datasets/geography/` | Parquet tables |
 | **Statistical feature spans**: measures, places, periods, money and stated figures found in documents | Document processing | Womblex, as a new `stats` stage beside `money`. If that is late, a throwaway interim extractor fills in (see "Interim extractor") | `*.stat_spans.parquet`, plus `money` and `entity_links` sidecars |
-| **Question bank**: statistical questions from our own projects, with answers from source files and a stability class | Evaluation | MLOps, `data/questions/` (DVC) | Its own Parquet |
-| Frames, resolution against the server, expansion, case derivation, splits, adjudication, `verify` | Evaluation | MLOps | — |
+| **Question bank**: statistical questions from our own projects, with answers from source files and a stability class | Evaluation | Quollity, `data/questions/` (DVC) | Its own Parquet |
+| Frames, resolution against the server, expansion, case derivation, splits, adjudication, `verify` | Evaluation | Quollity | — |
 | Gold for the `stats` stage (correct spans) | Womblex ground truth | Numbatch's reference-set loop, extended to span labels | — |
 | Entity network resolution: deciding which record is "really" which entity, link review, linking documents or graph nodes to the register | — | **Out of scope for now** (decision 26) | — |
-| Fuzzy search testing: what the servers' fuzzy searches return, pinned as observed | Evaluation | MLOps (`verify` pins the results; cases test them) | — |
+| Fuzzy search testing: what the servers' fuzzy searches return, pinned as observed | Evaluation | Quollity (`verify` pins the results; cases test them) | — |
 
 Four properties make the register and the question bank assets rather than by-products:
 
@@ -38,7 +38,7 @@ Four properties make the register and the question bank assets rather than by-pr
 2. **They are refreshed, not regenerated.** Each source has a refresh route. Two
    snapshots can be diffed, and an entity whose status changed is itself a useful case:
    it tests whether a model trusts the tool or its memory.
-3. **The servers maintain them.** `mlops register verify` (built, not yet run live) calls the abr and
+3. **The servers maintain them.** `quollity register verify` (built, not yet run live) calls the abr and
    gleif tools directly, with no model involved, through the same podman launch the
    harness uses. Each answer is written back to the register as a dated observation, in
    a new snapshot. Where the tool and the register disagree, the entity is flagged in that
@@ -46,16 +46,16 @@ Four properties make the register and the question bank assets rather than by-pr
 4. **They outlive any one experiment.** A new brief, a new split or a new server version
    gives a new derived set from the same snapshot, not a new collection effort.
 
-Everything stays on this machine. The entity register sits on this disk, and MLOps's DVC
+Everything stays on this machine. The entity register sits on this disk, and Quollity's DVC
 remote is `../.dvcstore`. That matches the Probe repo's rule 0. Only `.dvc` pointer files go
 to git.
 
-## Foundation: Parquet ingestion in MLOps
+## Foundation: Parquet ingestion in Quollity
 
 Every input to this design arrives as Parquet produced elsewhere: register snapshots,
-Womblex sidecars, and later Numbatch exports. MLOps today reads only
+Womblex sidecars, and later Numbatch exports. Quollity today reads only
 JSONL, and `data.py` identifies a dataset only by a `.dvc` sidecar inside this repo. The
-first piece of work is a general Parquet reader, `src/mlops/ingest/`, that every later step
+first piece of work is a general Parquet reader, `src/quollity/ingest/`, that every later step
 uses. **Built 2026-11-14**; see "What step 1 built, and what it did not check" below.
 
 **What it does:**
@@ -78,9 +78,9 @@ uses. **Built 2026-11-14**; see "What step 1 built, and what it did not check" b
   exactly as `data.py` does for training data today. An eval set built from a register
   snapshot names that snapshot's hash in `meta.yaml`.
 - **Commands:**
-  - `mlops ingest inspect <path>`: schema, row count, identity, and which contract it
+  - `quollity ingest inspect <path>`: schema, row count, identity, and which contract it
     matches.
-  - `mlops ingest check <path> --contract <name>`: exits non-zero on a mismatch.
+  - `quollity ingest check <path> --contract <name>`: exits non-zero on a mismatch.
 
 ### What step 1 built, and what it did not check
 
@@ -89,13 +89,13 @@ Built, and proved on the fixtures under `tests/fixtures/ingest/` by `tests/test_
 - `reader.py` resolves the file list itself (file, directory, glob, Hive tree), opens it
   with `pyarrow.dataset`, and streams batches with column projection and filter pushdown.
   Manifests, hidden entries and `_`-prefixed entries beside the data are not read as data.
-- `contracts.py` loads `<name>@<version>.yaml` from `src/mlops/ingest/contracts/` (empty
+- `contracts.py` loads `<name>@<version>.yaml` from `src/quollity/ingest/contracts/` (empty
   until step 2) or from `--contracts-dir`. Types are Arrow type strings compared exactly.
 - `identity.py` reuses `data.resolve` for the sidecar, then looks for `manifest.json`,
   `manifest.yaml`, `manifest.yml` or `manifest.parquet` beside the data or one level up,
-  then hashes the files. `log_identity` logs an MLflow dataset input and `mlops.<role>.*`
+  then hashes the files. `log_identity` logs an MLflow dataset input and `quollity.<role>.*`
   tags.
-- `mlops ingest check` exits 0 when the input conforms, 1 on a mismatch, and 2 when the
+- `quollity ingest check` exits 0 when the input conforms, 1 on a mismatch, and 2 when the
   contract or the input cannot be found.
 
 Not checked, or deliberately not done:
@@ -119,9 +119,9 @@ Not checked, or deliberately not done:
 
 ### What step 2 built, and what it did not check
 
-Fourteen contracts in `src/mlops/ingest/contracts/`, each `<name>@1.yaml`. They are the
+Fourteen contracts in `src/quollity/ingest/contracts/`, each `<name>@1.yaml`. They are the
 agreement the producers build against (decision 27). Check an output with
-`mlops ingest check <path> --contract <name>@1`.
+`quollity ingest check <path> --contract <name>@1`.
 
 | Producer | Contracts |
 | :--- | :--- |
@@ -160,18 +160,18 @@ Not checked, or deliberately not done:
   it, and no extractor has been run against the corpus. Only the hand-built gold table has.
 - **The expected frames in `expected.yaml` are not judged by anything** until step 4 exists.
 - **Contracts cannot forbid a column.** `exclusions` holds counts per rule and source; the
-  contract only shows that MLOps relies on no name column there.
+  contract only shows that Quollity relies on no name column there.
 
-**Contracts live with their consumer, in MLOps.** They describe what MLOps relies on, not
+**Contracts live with their consumer, in Quollity.** They describe what Quollity relies on, not
 what the producer promises. When a producer changes its output, the contract check fails
 loudly rather than a derivation step misreading columns. The producer's own schema version
 is recorded beside the contract.
 
 **Dependencies.** `pyarrow` 26.0.1 is already installed: it comes in through `mlflow` and
-`datasets`, but nothing in `pyproject.toml` names it. Since MLOps would now call it
+`datasets`, but nothing in `pyproject.toml` names it. Since Quollity would now call it
 directly, it is declared and pinned (agreed 2026-11-14). Nothing else is needed for
-reading. DuckDB is not needed in MLOps: joins over the large tables happen in the register's
-build, and MLOps reads the results.
+reading. DuckDB is not needed in Quollity: joins over the large tables happen in the register's
+build, and Quollity reads the results.
 
 **Formats that stay as they are.** Case sets stay `cases.jsonl` plus `meta.yaml`: they are
 small, reviewed by hand and diffed in git review. Bulk inputs and the question bank are
@@ -182,19 +182,19 @@ Parquet. A derived SFT set can be either, since TRL reads both through `datasets
 **Built 2026-11-14** (decisions 30 and 31). The order of use:
 
 ```sh
-uv run mlops dataset derive --snapshot $REG/snapshots/2026-11-14 --sample $REG/samples/2026-11-14/sample-n500-f30-s1.parquet \
+uv run quollity dataset derive --snapshot $REG/snapshots/2026-11-14 --sample $REG/samples/2026-11-14/sample-n500-f30-s1.parquet \
     --out data/datasets/abr-gleif-v1 --per-task 25 --seed 1     # frames.jsonl, calls.jsonl; offline
-uv run mlops register verify --calls data/datasets/abr-gleif-v1/calls.jsonl --dry-run   # the plan; starts nothing
-uv run mlops register verify --calls data/datasets/abr-gleif-v1/calls.jsonl --intake $REG/intake/observations
-uv run mlops dataset split --out data/datasets/abr-gleif-v1 --observations $REG/intake/observations   # cases.jsonl, train.jsonl, held_back.jsonl
-uv run mlops dataset audit --out data/datasets/abr-gleif-v1                                  # exit 1 on any leak
+uv run quollity register verify --calls data/datasets/abr-gleif-v1/calls.jsonl --dry-run   # the plan; starts nothing
+uv run quollity register verify --calls data/datasets/abr-gleif-v1/calls.jsonl --intake $REG/intake/observations
+uv run quollity dataset split --out data/datasets/abr-gleif-v1 --observations $REG/intake/observations   # cases.jsonl, train.jsonl, held_back.jsonl
+uv run quollity dataset audit --out data/datasets/abr-gleif-v1                                  # exit 1 on any leak
 ```
 
 `$REG` is `/run/media/toothy/DeepCivic_1/datasets/entity_register`. `verify --sample FILE` also works
 on a `register sample` set directly (its own plan, used to confirm the never-issued rows); for a derived
 set use `--calls`, because the questions decide which arguments a call carries.
 
-**`register verify`** (`src/mlops/register/`). Launches each server through the harness's own spec
+**`register verify`** (`src/quollity/register/`). Launches each server through the harness's own spec
 (`tools/mcp/<key>.yaml`, a per-session `podman run -i --rm`), refuses to start if a planned call names an
 argument the server does not advertise, asks each distinct call once, and writes one new Parquet file to
 the intake that passes `entity_register.observations@1`. `result` is `{"is_error", "text"}` with the
@@ -204,7 +204,7 @@ false, or null where the answer could not be read. The summary reports the three
 gives a never-issued line (the lookups, not the validators, because only a lookup says a registry holds a
 number). A call that could not be made (start-up, timeout) is reported and not recorded; exit status 1.
 
-**Task types** (`src/mlops/dataset/`), from the plan's table, limited to abr and gleif:
+**Task types** (`src/quollity/dataset/`), from the plan's table, limited to abr and gleif:
 
 | Task | Question (examples) | Expected calls | Answer comes from |
 | :--- | :--- | :--- | :--- |
@@ -225,7 +225,7 @@ says. A frame is **held back, with the reason, when the tool and the register di
 a parent the tool does not return); neither side is picked. `split` also holds back a training conversation that
 contains an evaluation entity's identifier, for example a search hit.
 
-**Cases** are `mlops eval` case files with `adjudicated: false`; `mlops eval` refuses them until a person has
+**Cases** are `quollity eval` case files with `adjudicated: false`; `quollity eval` refuses them until a person has
 read them (decision 8). They need a confirming observation unless `--allow-unconfirmed`, which marks them
 `confirmed_by_tool: false` and is not for a reported evaluation.
 
@@ -294,12 +294,12 @@ Every fact and every case carries a `label_source`:
 `/run/media/toothy/DeepCivic_1/datasets/entity_register/docs/design.md`, and is kept
 current there: sources, entity ids, classes, the name rule, synthetic identifiers, sample
 sets and measurements. That repo's `AGENTS.md` holds the person classes
-and the commands. MLOps's only parts are consuming snapshots through the Parquet
+and the commands. Quollity's only parts are consuming snapshots through the Parquet
 ingestion above, and running `verify`.
 
-What MLOps can now read: snapshot `2026-11-14`, seven tables, every one passing
-`mlops ingest check` against its `entity_register.*@1` contract on the real output.
-`mlops ingest inspect` on the snapshot directory records its DVC hash from
+What Quollity can now read: snapshot `2026-11-14`, seven tables, every one passing
+`quollity ingest check` against its `entity_register.*@1` contract on the real output.
+`quollity ingest inspect` on the snapshot directory records its DVC hash from
 `snapshots/2026-11-14.dvc`.
 
 **The register keeps people (decision 29).** It is internal and not for publishing, so
@@ -396,13 +396,13 @@ feature extraction step that finds these questions in the documents and multipli
 ### Question mining: feature extraction that generates questions
 
 The pipeline has six stages. **Stages 1 and 2 are document processing and belong in
-Womblex**, as a new deterministic `stats` stage. Its output reaches MLOps as
+Womblex**, as a new deterministic `stats` stage. Its output reaches Quollity as
 `*.stat_spans.parquet`, read through the Parquet ingestion against a
-`womblex.stat_spans@1` contract. **Stages 3 to 6 are MLOps:** `mlops questions frame`,
+`womblex.stat_spans@1` contract. **Stages 3 to 6 are Quollity:** `quollity questions frame`,
 then `resolve`, then `expand` (proposed). Each writes Parquet into the question bank,
 keeping the span reference back to the source document.
 
-The handoff runs in both directions, and only through files. MLOps writes the
+The handoff runs in both directions, and only through files. Quollity writes the
 **vocabulary snapshot** (the ausecon catalogue for a pinned server version, plus Census
 descriptors and ABS dataflow names) as a file. Womblex takes that file as config, in the
 same way `link` takes a reference register. Womblex therefore never knows about ausecon.
@@ -476,12 +476,12 @@ themselves survive server upgrades; only their resolutions change.
 
 #### Interim extractor (throwaway, if Womblex's `stats` stage is late)
 
-MLOps stages 3 to 6 must not wait on Womblex. If Womblex's `stats` stage has not passed
-the `womblex.stat_spans@1` contract check when MLOps step 4 (frames and resolution) is
+Quollity stages 3 to 6 must not wait on Womblex. If Womblex's `stats` stage has not passed
+the `womblex.stat_spans@1` contract check when Quollity step 4 (frames and resolution) is
 ready to run, a throwaway extractor fills in. It is built to be deleted:
 
 - **It writes the same contract.** Its output is `*.stat_spans.parquet` under
-  `womblex.stat_spans@1`, with `producer: mlops-interim@<git sha>`. Nothing downstream
+  `womblex.stat_spans@1`, with `producer: quollity-interim@<git sha>`. Nothing downstream
   changes when it is swapped for Womblex. Only the recorded identity says which producer
   made the spans. **The contract is the lasting deliverable; the extractor is not.**
 - **It is the prototype, made reproducible.** It applies the pass-2 rules (specific terms,
@@ -489,8 +489,8 @@ ready to run, a throwaway extractor fills in. It is built to be deleted:
   uses Womblex `find_money` for amounts. There is no spaCy and no NER, so one-word
   ambiguous places are flagged and left unresolved, not guessed.
 - **It is outside the product.** It lives at `tools/interim/stat_spans/`, outside
-  `src/mlops`. It is not a CLI command, and nothing in `src/` imports it. It runs in the
-  Womblex environment, as the prototype did, so `womblex` never becomes an MLOps
+  `src/quollity`. It is not a CLI command, and nothing in `src/` imports it. It runs in the
+  Womblex environment, as the prototype did, so `womblex` never becomes an Quollity
   dependency. Because it is outside `src/`, `make scan` does not cover it. Like the
   prototype, it reads documents but never loads serialised artefacts.
 - **Sets built on its spans are marked.** Their `meta.yaml` records the features
@@ -498,7 +498,7 @@ ready to run, a throwaway extractor fills in. It is built to be deleted:
   that appear or disappear are reported as the difference. Each set is rebuilt before
   being used for a reported result.
 - **It has a removal trigger.** Once Womblex's stage passes the contract check and recovers
-  the same frames on the three-document fixture corpus (MLOps step 2), the interim
+  the same frames on the three-document fixture corpus (Quollity step 2), the interim
   extractor is deleted in a commit of its own. The deletion is recorded as a new decision
   that marks this one superseded.
 - **It is not a second implementation to maintain.** Improvements to extraction go into
@@ -543,7 +543,7 @@ be a new dependency decision.
 | Package | Latest | Licence | Verdict |
 | :--- | :--- | :--- | :--- |
 | spaCy | 3.8.18 (2026-10-26) | MIT | **Adopt, in Womblex's `stats` stage**, as the extraction substrate: matchers, NER, span context |
-| sentence-transformers | 6.3.0 (2026-11-11) | Apache-2.0 | **Adopt, in MLOps resolution (stage 4)**, with a local model only. The Probe already uses all-MiniLM-L6-v2 offline. `torch` and `transformers` are already MLOps dependencies |
+| sentence-transformers | 6.3.0 (2026-11-11) | Apache-2.0 | **Adopt, in Quollity resolution (stage 4)**, with a local model only. The Probe already uses all-MiniLM-L6-v2 offline. `torch` and `transformers` are already Quollity dependencies |
 | Splink | 5.0.0 (2026-09-28) | MIT | **Not now.** It resolves entity networks, which is out of scope (decision 26). The first choice if that work starts |
 | quantulum3 | 0.10.0 (2026-03-09) | MIT | Maybe, for quantities with units. Womblex covers money |
 | dateparser | 1.5.0 (2026-11-04) | BSD-3 | No: it doesn't cover FY, quarter or half-year forms |
@@ -594,7 +594,7 @@ any set can be rebuilt exactly.
 The first such view exists: the register's `register sample` writes a seeded set of
 entities, labelled `pass` (real records) or `fail` (built to fail, with the reason), at a
 chosen fail share. On its own it is a set of entity inputs: no task template, no expected
-tool call. `mlops dataset derive` (see "What steps 6 and 7 built") turns it into frames with both. Classes for people (`individual`, `smsf`, `dfat_individual` ...) are in
+tool call. `quollity dataset derive` (see "What steps 6 and 7 built") turns it into frames with both. Classes for people (`individual`, `smsf`, `dfat_individual` ...) are in
 every snapshot, so a derivation that should hold organisations only filters on them.
 
 ### Task types per server
@@ -644,12 +644,12 @@ linked 875 of 1,444 childcare documents to services, and 569 remained orphans.
 
 Each step ends with a fixture proof on tiny inputs. None of it is run against your data
 on your behalf. Work in other repos follows those repos' own rules. This list says what
-MLOps needs from each, not how they build it.
+Quollity needs from each, not how they build it.
 
-### MLOps
+### Quollity
 
-1. **Built 2026-11-14.** **Parquet ingestion** (`src/mlops/ingest/`): reader, contracts, identity, and
-   `mlops ingest inspect | check`. Declares and pins `pyarrow`. The fixture proof: three
+1. **Built 2026-11-14.** **Parquet ingestion** (`src/quollity/ingest/`): reader, contracts, identity, and
+   `quollity ingest inspect | check`. Declares and pins `pyarrow`. The fixture proof: three
    tiny Parquet inputs that test contract failure on a missing column and on a retyped
    column, and identity from a sidecar, from a manifest and from a hash, including a DVC
    repo outside this one.
@@ -661,20 +661,20 @@ MLOps needs from each, not how they build it.
    isn't a place. Both Womblex's stage and the interim extractor are judged against it.
 3. **Vocabulary snapshot** from the pinned ausecon checkout, combined with the dataflow
    list and Census descriptors from `datasets/geography/`, and written as a file for
-   Womblex: `mlops questions vocab`.
+   Womblex: `quollity questions vocab`.
 4. **Frames and resolution** over `stat_spans`, with stability classes and answers from
-   the geography repo's DataPacks: `mlops questions frame | resolve`. Adds
+   the geography repo's DataPacks: `quollity questions frame | resolve`. Adds
    `sentence-transformers`, with a local model only. **Cut-over point:** if Womblex's
    `stats` stage has not passed the contract check by now, build the interim extractor
    (step 4a).
    - 4a. *(Only if needed)* **Interim extractor** at `tools/interim/stat_spans/`, as
      described under "Interim extractor". It is deleted at its removal trigger.
-5. **Expansion and claim checks:** `mlops questions expand`.
-6. **Built 2026-11-14, not run live.** **`mlops register verify`**: direct abr and gleif calls
+5. **Expansion and claim checks:** `quollity questions expand`.
+6. **Built 2026-11-14, not run live.** **`quollity register verify`**: direct abr and gleif calls
    written to the register as observations.
 7. **Built 2026-11-14 for abr and gleif; ausecon not started.** **Derivation, split and audit** over register snapshots and the question bank:
-   `mlops dataset derive`, then `split`, then `audit`. Frames and claim checks go to the
-   existing Adjudication page and `mlops adjudicate` (cases are written `adjudicated: false`; the
+   `quollity dataset derive`, then `split`, then `audit`. Frames and claim checks go to the
+   existing Adjudication page and `quollity adjudicate` (cases are written `adjudicated: false`; the
    Adjudication page itself was not exercised on them). The trainer's tool-use check is decision 31.
    See "What steps 6 and 7 built".
 
@@ -716,7 +716,7 @@ A git and DVC repo, a sibling of the register, built the same way.
 3. The ABS dataflow list (1,228 dataflows) and Census table descriptors, snapshotted with
    a date.
 
-Consumers: Womblex (gazetteer and vocabulary, in the `stats` stage), MLOps (answers,
+Consumers: Womblex (gazetteer and vocabulary, in the `stats` stage), Quollity (answers,
 expansion, vocabulary) and the register (postcode and state checks).
 
 ### Womblex
@@ -747,18 +747,18 @@ the register is out of scope with the rest of linking.
 
 **Resequenced 2026-11-15 (decision 33).** The first milestone (M1) is one tuned and quantised model for
 abr-au and sanctions-au that turns a partial identifier into a verified entity view. It comes before the
-ausecon work: MLOps steps 3 to 5, the ausecon half of step 7, Womblex `stats` and the geography repo move
+ausecon work: Quollity steps 3 to 5, the ausecon half of step 7, Womblex `stats` and the geography repo move
 to a later milestone. Steps 6 and 7 for abr and gleif stay on the path; step 7 gains an "assemble" case
 type. The list below is the earlier order and is kept as it was.
 
-- **In parallel from the start:** MLOps step 1, register steps 1 and 2, geography steps 1
+- **In parallel from the start:** Quollity step 1, register steps 1 and 2, geography steps 1
   to 3, and Womblex `stats`.
-- **Once the contracts are agreed (MLOps step 2):** MLOps steps 3 and 4. Step 4 uses
+- **Once the contracts are agreed (Quollity step 2):** Quollity steps 3 and 4. Step 4 uses
   Womblex's spans if they pass the contract check, and otherwise the interim extractor.
 - **Register steps 3 and 4** unblock gleif cases.
-- **MLOps step 7** needs register step 2 for abr, register step 3 for gleif, and step 5
+- **Quollity step 7** needs register step 2 for abr, register step 3 for gleif, and step 5
   for ausecon.
-- **Done on 2026-11-14:** MLOps steps 1 and 2, and register steps 1 to 5. MLOps steps 6 and 7
+- **Done on 2026-11-14:** Quollity steps 1 and 2, and register steps 1 to 5. Quollity steps 6 and 7
   (abr and gleif) were built the same day. What remains for abr and gleif is running `verify` live,
   then `split`, then reading a sample of the cases and conversations.
 
@@ -777,7 +777,7 @@ release at least two weeks old, in the repo that uses it.
 - (Resolved 2026-11-14: the ABF register was fetched in full, 1,850 records; Australian
   LEIs with an ABN versus an ACN were counted, 13,829 and 34,380 valid; the ACECQA rate is
   now measured under the name rule, in the register's `docs/design.md`.)
-- The limits of MLOps steps 1 and 2, listed under "What step 1 built" and "What step 2
+- The limits of Quollity steps 1 and 2, listed under "What step 1 built" and "What step 2
   built".
   (`data.py`'s sidecar lookup for a DVC repo outside this one is now tested, with a
   `--no-scm` repo.)
@@ -806,7 +806,7 @@ on 2026-11-14 by decision 29: nothing is excluded for looking like a person.)
   for now. The register's identity data is the identifiers its sources state, plus the
   deterministic name rule.
 - `data/seeds/abf-sanctioned-sponsors-sample.jsonl` moves into the register's raw area
-  (done: it is `raw/abf_seed/2026-11-14/` there, and gone from MLOps).
+  (done: it is `raw/abf_seed/2026-11-14/` there, and gone from Quollity).
 - The demand corpus is the local data on this machine, broadly.
 - Model rewrites are parked.
 - Numbatch's review surface stays in Numbatch.

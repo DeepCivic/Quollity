@@ -54,7 +54,7 @@ export function App() {
       </a>
       {/* Fixed beside the content on a wide screen: the tables are long, and the sections should not scroll away. */}
       <header className="shrink-0 border-b border-border p-3 md:sticky md:top-0 md:h-screen md:w-52 md:self-start md:overflow-y-auto md:border-r md:border-b-0">
-        <div className="mb-3 px-2 text-sm font-semibold">mlops surface</div>
+        <div className="mb-3 px-2 text-sm font-semibold">quollity surface</div>
         <nav aria-label="Sections" className="flex flex-wrap gap-1 md:flex-col">
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink

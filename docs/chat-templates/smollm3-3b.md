@@ -1,6 +1,6 @@
 # SmolLM3-3B: tool-use chat template
 
-Template in the repo: `src/mlops/train/templates/smollm3-3b-tools.jinja` (the diff below, plus the 2026-11-16 changes in the README).
+Template in the repo: `src/quollity/train/templates/smollm3-3b-tools.jinja` (the diff below, plus the 2026-11-16 changes in the README).
 
 Model: `runs/models/SmolLM3-3B`, using the folder's own `chat_template.jinja`. Summary and method:
 [README.md](README.md).

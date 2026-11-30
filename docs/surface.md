@@ -1,13 +1,13 @@
 # The surface
 
-`mlops surface` is the engineering interface the architecture review places at phase 7
+`quollity surface` is the engineering interface the architecture review places at phase 7
 (decision 15): a FastAPI BFF over the MLflow record and the case sets, and a React app
 that shows them. It stores nothing. Every page is a read of MLflow or of a case set at
 the moment you load it, so it cannot disagree with `mlflow ui` for longer than a reload.
 
 ```sh
 cd web && npm ci && npm run build && cd ..     # once, and after changing web/src
-uv run mlops surface                            # http://127.0.0.1:8600
+uv run quollity surface                            # http://127.0.0.1:8600
 ```
 
 Without the build step the API still runs (`/api`, interactive docs at `/api/docs`) and the
@@ -21,7 +21,7 @@ every other command; `--evalsets-dir` selects the case sets (default `data/evals
 | Runs | Every run, newest first, filterable by kind; a run opens to its params, metrics, tags and artefact paths | `/api/runs`, `/api/runs/{id}` |
 | Models | LoggedModels indented as the lineage tree (base, fine-tuned, quantised), with each model's latest evaluation rates | `/api/models` |
 | Evaluation | Runs that carry the result contract; tick two to compare. A run opens to model and case-set identity, cost per successful task, scorer rates and the samples | `/api/runs?kind=evaluation`, `/api/evaluations/{id}` |
-| Compare | `mlops compare` for two runs: per-scorer rates, difference, bootstrap interval, McNemar p | `/api/compare?a=&b=` |
+| Compare | `quollity compare` for two runs: per-scorer rates, difference, bootstrap interval, McNemar p | `/api/compare?a=&b=` |
 | Quantisation | Each quantised model against its parent: GGUF size, task completion of each, the change, throughput and joules per token | `/api/models` |
 | Performance | GenAI-Perf runs: TTFT, inter-token latency, p95 latency, throughput, peak server memory, energy | `/api/runs?kind=performance` |
 | Adjudication | Case sets, their checks and verdicts; accept, flag, reject, finalise | `/api/evalsets`, `/api/evalsets/{name}` |
@@ -32,20 +32,20 @@ every other command; `--evalsets-dir` selects the case sets (default `data/evals
 Two things, both through the functions the CLI uses:
 
 - **Verdicts** on the Adjudication page: `POST /api/evalsets/{name}/verdicts` and
-  `/finalise` call `mlops.eval.adjudicate` (docs/adjudication.md). Reviewing ends, as on
+  `/finalise` call `quollity.eval.adjudicate` (docs/adjudication.md). Reviewing ends, as on
   the command line, with `uv run dvc add data/evalsets/<name>` and a commit; the page says
   so when a set is adjudicated but not tracked.
 - **Annotations** on an evaluation's samples: `POST /api/evaluations/{id}/annotations`
-  calls `mlops.eval.annotate` (decision 17). "Case is wrong" flags the case and reopens
+  calls `quollity.eval.annotate` (decision 17). "Case is wrong" flags the case and reopens
   its set.
 
-Editing a case (`edit` verdicts) is not on the page; use `mlops adjudicate apply`.
+Editing a case (`edit` verdicts) is not on the page; use `quollity adjudicate apply`.
 Nothing on the surface starts a training, evaluation, quantisation or perf job.
 
 ## What it will not tell you
 
 - **Run kind is inferred.** Earlier phases wrote no kind tag, so a run is called an
-  evaluation because it carries `mlops.schema_version`, a perf run because it has `perf.*`
+  evaluation because it carries `quollity.schema_version`, a perf run because it has `perf.*`
   metrics, and so on (`queries.run_kind`). A run from outside these commands shows as `other`.
 - **Energy is three-valued.** Measured (with the instrument), not measured, or not
   recorded by that run. A joule figure is never shown for the last two.
@@ -63,7 +63,7 @@ an SSH tunnel to reach it from another machine.
 ## Developing the pages
 
 ```sh
-uv run mlops surface                 # the API on :8600
+uv run quollity surface                 # the API on :8600
 cd web && npm run dev                # Vite on :5173, /api proxied to :8600
 ```
 
@@ -71,8 +71,8 @@ To look at the pages without real runs, seed a synthetic record (every number in
 model names carry "fixture"):
 
 ```sh
-uv run python -m tests.fixtures.record /tmp/mlops-demo
-MLFLOW_TRACKING_URI=sqlite:////tmp/mlops-demo/mlflow.db uv run mlops surface --evalsets-dir /tmp/mlops-demo/evalsets
+uv run python -m tests.fixtures.record /tmp/quollity-demo
+MLFLOW_TRACKING_URI=sqlite:////tmp/quollity-demo/mlflow.db uv run quollity surface --evalsets-dir /tmp/quollity-demo/evalsets
 ```
 
 ## Tests
@@ -128,9 +128,9 @@ remove a step the owner currently does by reading JSON or running a command to s
 | 1 | A failed sample cannot be read: no tool calls, arguments, results or final answer | The result contract carries `tool_calls` as a count and a `trace_ref` only (`docs/schemas/eval-result-v1.json`), so there is nothing to show without opening the Inspect log |
 | 2 | No view of an assembled entity: the model's record against the gold record, field by field, with unsourced fields marked | The assemble case type and its scorers do not exist yet (decision 33) |
 | 3 | No page answers the M1 question: which model and quantisation is the smallest one above the thresholds | Quantisation compares a model to its parent only; the thresholds are not set; no page ranks variants on accuracy, calls, seconds and joules together |
-| 4 | A case cannot be edited, and the 20 assemble cases cannot be read with their `metadata.record` and check note | Only accept, flag, reject and finalise are on the page; `edit` is `mlops adjudicate apply` |
+| 4 | A case cannot be edited, and the 20 assemble cases cannot be read with their `metadata.record` and check note | Only accept, flag, reject and finalise are on the page; `edit` is `quollity adjudicate apply` |
 | 5 | The data side is invisible: which frames the live `verify` confirmed or held back, per server, the split, the audit, the snapshot age of the screening data | These live in files under the register, `data/` and `calls.jsonl`; no endpoint reads them |
-| 6 | Nothing says which tool servers are pinned, at what schema digest, and whether the image and snapshots are present | `mlops tools discover` prints it; the surface does not |
+| 6 | Nothing says which tool servers are pinned, at what schema digest, and whether the image and snapshots are present | `quollity tools discover` prints it; the surface does not |
 | 7 | No job can be started or watched: train, quantise, evaluate, benchmark | Deliberate in decision 15 ("stores nothing"), not an oversight |
 
 ### Order
@@ -138,7 +138,7 @@ remove a step the owner currently does by reading JSON or running a command to s
 1. **Sample transcript (gap 1).** Needs the first choice below. A sample opens to: the input,
    the expected block, each tool call with its arguments and result, the final answer, the
    scores, the failure class. Everything else on the Evaluation page already points at samples.
-2. **Case page that can edit and show `metadata` (gap 4).** Reuse `mlops.eval.adjudicate`;
+2. **Case page that can edit and show `metadata` (gap 4).** Reuse `quollity.eval.adjudicate`;
    add the `edit` verdict, and show `metadata.record` and `metadata.check` beside each case.
    This is what the owner needs to review `assemble-v1`.
 3. **Assemble view (gap 2)**, once the field-level scorer exists: gold field, model field, and

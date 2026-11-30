@@ -1,18 +1,18 @@
 # Performance and energy
 
-`mlops perf` runs GenAI-Perf against a served model and records the review's minimum
+`quollity perf` runs GenAI-Perf against a served model and records the review's minimum
 measures on one MLflow run, with energy and server memory sampled alongside (decision 14).
-`mlops energy` says which energy instruments this machine exposes and how to open them.
+`quollity energy` says which energy instruments this machine exposes and how to open them.
 
 ```sh
-uv run mlops energy                                          # what can be measured here
-uv run mlops serve --model-id <quantised model id> --alias <name>-q8     # foreground
+uv run quollity energy                                          # what can be measured here
+uv run quollity serve --model-id <quantised model id> --alias <name>-q8     # foreground
 # in another shell:
-uv run mlops perf --port 8080 --concurrency 1 --requests 20
-uv run mlops perf --port 8080 --concurrency 4 --requests 40
+uv run quollity perf --port 8080 --concurrency 1 --requests 20
+uv run quollity perf --port 8080 --concurrency 4 --requests 40
 ```
 
-With a `mlops serve` instance on the port, the model alias, LoggedModel id, server pid and
+With a `quollity serve` instance on the port, the model alias, LoggedModel id, server pid and
 tokenizer (the quantised model's source directory) are read from `runs/serve/<port>.json`.
 Against any other OpenAI-compatible endpoint pass `--url`, `--model` and `--tokenizer`.
 
@@ -30,11 +30,11 @@ Against any other OpenAI-compatible endpoint pass `--url`, `--model` and `--toke
 | Joules per successful task | evaluation run | `eval.joules_per_successful_task` |
 
 The perf run (experiment `perf`) also carries the execution conditions, the GenAI-Perf
-pin and arguments as params, `mlops.model_id` when the server was started from a
+pin and arguments as params, `quollity.model_id` when the server was started from a
 LoggedModel, and GenAI-Perf's own export plus `energy_samples.json` under `perf/`.
 
 Joules per successful task lives on the evaluation run because success is defined there:
-`mlops eval` samples energy across the whole evaluation and divides by the samples no
+`quollity eval` samples energy across the whole evaluation and divides by the samples no
 scorer failed. Tokens, tool calls and seconds per successful task are recorded the same
 way and need no instrument.
 
@@ -46,13 +46,13 @@ and anything else the machine was doing. Run on a quiet machine, and compare run
 same machine only. NVML GPU energy is read when `pynvml` happens to be importable; it is
 not a dependency while the milestone is CPU-only.
 
-When no instrument is readable the run is tagged `mlops.energy_measured=false` and no
+When no instrument is readable the run is tagged `quollity.energy_measured=false` and no
 joule metric is written. It is never recorded as zero (decision 5). RAPL is root-only on
-most distributions; `mlops energy` prints the `chmod` and the udev rule that open it.
+most distributions; `quollity energy` prints the `chmod` and the udev rule that open it.
 
 ## The pin
 
-`genai-perf==0.0.16` is installed by `mlops perf` on first use as an isolated uv tool
+`genai-perf==0.0.16` is installed by `quollity perf` on first use as an isolated uv tool
 under `.tools/` (decision 11 pattern). It never enters `.venv/`. The wheel bundles
 `perf_analyzer` for Linux x86_64 only.
 
@@ -60,5 +60,5 @@ under `.tools/` (decision 11 pattern). It never enters `.venv/`. The wheel bundl
 
 `tests/test_perf.py` proves the sampler arithmetic against a fake sysfs, the export parser
 against a recorded GenAI-Perf export, and the MLflow record. The run of the real
-GenAI-Perf binary against a stub endpoint is opt-in (`MLOPS_RUN_SLOW=1`), and no run
+GenAI-Perf binary against a stub endpoint is opt-in (`QUOLLITY_RUN_SLOW=1`), and no run
 against a real `llama-server` is recorded in this repository yet.

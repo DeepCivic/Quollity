@@ -2,7 +2,7 @@
 #
 # Derived from DeepCivic/runwAI controls/rules/deserialisation.yaml at commit
 # d73d92294492607443892cd41351b97ef5832581 (Apache-2.0). Changes: Python rules only, rule
-# ids renamed to mlops-*, control/ISM metadata removed. See PROVENANCE.md.
+# ids renamed to quollity-*, control/ISM metadata removed. See PROVENANCE.md.
 #
 # Why this exists here: DVC and MLflow both load serialised artefacts, and a model file in
 # these formats is executable code. This ruleset scans src/ only. It is NOT pointed at
@@ -15,7 +15,7 @@
 #     Same. Suppress with a reason, or move to a non-executable format.
 # Suppress individually with a reason after `--`; a bare `# nosemgrep` should fail review.
 rules:
-  - id: mlops-python-unsafe-pickle
+  - id: quollity-python-unsafe-pickle
     languages: [python]
     severity: ERROR
     message: >-
@@ -31,7 +31,7 @@ rules:
           - pattern: marshal.loads(...)
           - pattern: shelve.open(...)
 
-  - id: mlops-python-unsafe-yaml
+  - id: quollity-python-unsafe-yaml
     languages: [python]
     severity: ERROR
     message: >-
@@ -45,7 +45,7 @@ rules:
           - pattern: yaml.load($D, Loader=yaml.FullLoader)
           - pattern: yaml.unsafe_load(...)
 
-  - id: mlops-python-model-pickle-load
+  - id: quollity-python-model-pickle-load
     languages: [python]
     severity: ERROR
     message: >-

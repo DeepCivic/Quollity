@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Screenshots for a person to look at go here when MLOPS_SHOTS is set; otherwise none are taken.
-const SHOTS = process.env.MLOPS_SHOTS;
+// Screenshots for a person to look at go here when QUOLLITY_SHOTS is set; otherwise none are taken.
+const SHOTS = process.env.QUOLLITY_SHOTS;
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 };
@@ -151,7 +151,7 @@ test("adjudication: verdicts, finalise, and a wrong case reopening the set", asy
 test("connections: each is listed with its credentials as set or not, and tested on request", async ({ page }) => {
   await page.goto("/connections");
   await expect(rows(page)).toHaveCount(2);
-  await expect(page.getByText("MLOPS_E2E_UNSET not set")).toBeVisible();
+  await expect(page.getByText("QUOLLITY_E2E_UNSET not set")).toBeVisible();
   // Each Test button is named for its row, and focus stays on it while the check runs.
   const test = page.getByRole("button", { name: "Test store" });
   await test.focus();
@@ -159,7 +159,7 @@ test("connections: each is listed with its credentials as set or not, and tested
   await expect(page.getByRole("status").filter({ hasText: "reachable" }).first()).toBeVisible();
   await expect(test).toBeFocused();
   await page.getByRole("button", { name: "Test missing-creds" }).click();
-  await expect(page.getByText("not set: MLOPS_E2E_UNSET")).toBeVisible();
+  await expect(page.getByText("not set: QUOLLITY_E2E_UNSET")).toBeVisible();
   await shot(page, "connections");
 });
 
@@ -212,12 +212,12 @@ test("jobs: a command is submitted, runs on this machine, and its log is readabl
   await page.getByRole("button", { name: "Submit" }).click();
   await expect(page.getByText(/Not submitted: arguments/)).toBeVisible(); // nothing queued for a bad line
 
-  // A real job: `mlops train --help` starts the command and exits 0 without training anything.
+  // A real job: `quollity train --help` starts the command and exits 0 without training anything.
   await page.getByLabel("Arguments").fill("--help");
   await page.getByRole("button", { name: "Submit" }).click();
   await expect(page.getByText(/Submitted j-/)).toBeVisible();
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText("mlops train --help");
+  await expect(rows(page).first()).toContainText("quollity train --help");
   await expect(rows(page).first().getByText("succeeded")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: /^Log of j-/ }).click();
   await expect(page.getByText("--max-steps")).toBeVisible();

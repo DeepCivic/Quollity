@@ -4,7 +4,7 @@ This is the evidence for the chat templates that make the three target models tr
 records what each stock template does to an `assemble-v1` conversation, what we changed, and what the
 preflight said before and after.
 
-The three templates are in `src/mlops/train/templates/` (since 2026-11-16, decision 37). Each page gives the
+The three templates are in `src/quollity/train/templates/` (since 2026-11-16, decision 37). Each page gives the
 template as a diff against stock, or in full. The page's diff is what was measured on 2026-11-15; the file in
 the repo adds two changes made on 2026-11-16, listed under "Changes since this page was written" below.
 
@@ -19,7 +19,7 @@ the repo adds two changes made on 2026-11-16, listed under "Changes since this p
 | | |
 | :--- | :--- |
 | Data | `data/datasets/assemble-v1/train.jsonl`: 490 rows, 873 tool turns, sha256 `9ac82ec9921dd6a6954497fbec3412abe13432c83be00edff61d3dc7c734120c` |
-| Check | `src/mlops/train/tooltemplate.py` at `f908a9f` plus the working-tree change that compares renders with and without `tool_calls`. The check was not changed to get any result here |
+| Check | `src/quollity/train/tooltemplate.py` at `f908a9f` plus the working-tree change that compares renders with and without `tool_calls`. The check was not changed to get any result here |
 | Library | transformers 5.22.1 |
 | Models | Local copies in `runs/models/`. No commit SHA is on disk; where they came from is still open (handoff gap 3) |
 
@@ -83,7 +83,7 @@ Save a template from the model's page as `<file>.jinja`, then run this from the 
 ```python
 import json
 from transformers import AutoTokenizer
-from mlops.train.tooltemplate import preflight, problems, _clean, tools_of
+from quollity.train.tooltemplate import preflight, problems, _clean, tools_of
 
 tok = AutoTokenizer.from_pretrained("runs/models/<model>")
 tok.chat_template = open("<file>.jinja").read()   # leave this line out to test the stock template

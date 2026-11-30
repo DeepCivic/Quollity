@@ -27,9 +27,9 @@ export function Adjudication() {
     <>
       <PageHeader
         title="Adjudication"
-        sub="Case sets on disk. A generated case is a draft until someone has read it; `mlops eval` refuses a set that is not adjudicated."
+        sub="Case sets on disk. A generated case is a draft until someone has read it; `quollity eval` refuses a set that is not adjudicated."
       />
-      <Gate state={sets} empty={(d) => !d.length && "No case sets under the sets directory. `mlops generate` drafts one."}>
+      <Gate state={sets} empty={(d) => !d.length && "No case sets under the sets directory. `quollity generate` drafts one."}>
         {(rows) => (
           <Card>
             <Table>

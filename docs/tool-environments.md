@@ -6,20 +6,20 @@ specs are committed; the fetched bytes (`tools/mcp/bin/`, `tools/mcp/vendor/`) a
 built images are not.
 
 ```sh
-uv run mlops tools fetch              # fetch each pin, verify it, build its image on podman
-uv run mlops tools discover           # launch each server and list its tools
-uv run mlops tools register           # store the tool list in MLflow's MCP registry
+uv run quollity tools fetch              # fetch each pin, verify it, build its image on podman
+uv run quollity tools discover           # launch each server and list its tools
+uv run quollity tools register           # store the tool list in MLflow's MCP registry
 ```
 
 `discover --write-schemas tools/mcp/schemas` also writes each server's tool definitions to
-`<key>.json`. Those files are what a training conversation shows the model (`mlops dataset split
+`<key>.json`. Those files are what a training conversation shows the model (`quollity dataset split
 --tools-dir`). The committed `gleif.json` was written on 2026-11-15 from the real container launch
 (decision 32). `abr.json` was written on 2026-11-14 without the container (in-process from the pinned
 checkout); regenerate it from the real launch before a reported experiment.
 
 `register` is the step that makes "tool registry and schema revision" in the result
 contract real: the discovered tool definitions are stored under the spec's `name` and
-`version` with a `mlops.schema_digest` tag (sha256 over the definitions). Registering the
+`version` with a `quollity.schema_digest` tag (sha256 over the definitions). Registering the
 same version again is a no-op if the digest matches; if the live server now advertises
 different tools, the command refuses and asks for a version bump in the spec, so a schema
 change is always an explicit, recorded event.
@@ -31,7 +31,7 @@ one MCP session over stdio and removed when the session ends. So each evaluation
 starts from fresh server state, and nothing listens on a port.
 
 - **Images** are built by `fetch` from the pinned source, tagged
-  `localhost/mlops-mcp-<key>:<pin>-<recipe hash>`. The recipe hash covers the base image
+  `localhost/quollity-mcp-<key>:<pin>-<recipe hash>`. The recipe hash covers the base image
   digest, build arguments and our own Containerfile, so changing any of them builds a
   new image. Base images are pinned by digest (`podman build --from`).
 - **Python dependencies inside an image are not pinned**, except gleif's. The upstream
@@ -45,7 +45,7 @@ starts from fresh server state, and nothing listens on a port.
   with `--network none`.
 - **From VSCodium's terminal** (a Flatpak), the sandbox's own podman cannot start, so the
   host's is reached through `flatpak-spawn --host podman`. That is detected automatically.
-  `MLOPS_PODMAN` overrides the command, for example `MLOPS_PODMAN="podman --remote"`.
+  `QUOLLITY_PODMAN` overrides the command, for example `QUOLLITY_PODMAN="podman --remote"`.
 
 ## Servers
 
@@ -73,14 +73,14 @@ adds the `sanctions` server (screening only, no network) rather than turning it 
 
 `sanctions` screens against snapshots in `tools/mcp/vendor/sanctions-data` (gitignored), mounted
 read-only at `/data`. Build them once, offline, from the register's own raw files. Run from the repo root, with
-`MLOPS_IMG` the image `mlops tools fetch sanctions` printed:
+`QUOLLITY_IMG` the image `quollity tools fetch sanctions` printed:
 
 ```sh
 D=$PWD/tools/mcp/vendor/sanctions-data; R=/run/media/toothy/DeepCivic_1/datasets/entity_register/raw
 podman run --rm --pull=never --network none --security-opt label=disable --userns=keep-id \
   --user $(id -u):$(id -g) -e SANCTIONS_DATA_DIR=/data -v $D:/data \
   -v $R/dfat/2026-11-13/consolidated_list.xlsx:/in/dfat.xlsx:ro -v <abf.json>:/in/abf.json:ro \
-  $MLOPS_IMG refresh --dfat-file /in/dfat.xlsx --abf-file /in/abf.json
+  $QUOLLITY_IMG refresh --dfat-file /in/dfat.xlsx --abf-file /in/abf.json
 chmod -R a+rX $D     # the server writes owner-only files; the container user is a different uid
 ```
 
@@ -154,7 +154,7 @@ The ABS server (`sambit04126/abs-mcp-server`) was removed on 2026-11-14 in favou
    (MLflow's registry rules). Pin with a release asset checksum or a commit, never a
    branch. Add a `container` block: `context`, optionally `file`, `base` as a digest, and
    `network: true` only if the server calls out.
-2. `uv run mlops tools fetch <key>` and `discover <key>`; check the tool list is what you
+2. `uv run quollity tools fetch <key>` and `discover <key>`; check the tool list is what you
    expect, then call a few tools by hand before writing cases.
-3. `uv run mlops tools register <key>`, then add the key to the table above with its quirks.
+3. `uv run quollity tools register <key>`, then add the key to the table above with its quirks.
 4. Record the choice in `docs/decisions.yaml` if it was a choice between alternatives.

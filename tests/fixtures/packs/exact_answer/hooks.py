@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from mlops.eval import cases as C
-from mlops.eval.adjudicate import Finding
-from mlops.eval.contract import ScorerIdentity
+from quollity.eval import cases as C
+from quollity.eval.adjudicate import Finding
+from quollity.eval.contract import ScorerIdentity
 
 
 def environments(options: dict[str, Any]) -> list[Any]:

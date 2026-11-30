@@ -9,9 +9,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from mlops import cli, connections as C
-from mlops.ingest.identity import identify
-from mlops.ingest.reader import open_input
+from quollity import cli, connections as C
+from quollity.ingest.identity import identify
+from quollity.ingest.reader import open_input
 
 FIX = Path(__file__).parent / "fixtures" / "ingest"
 
@@ -83,11 +83,11 @@ def test_spec_only_matches_declared_names(conns):
 
 
 def test_test_reports_unset_credentials_without_connecting(conns, monkeypatch):
-    monkeypatch.delenv("MLOPS_TEST_UNSET", raising=False)
-    C.add("cloud", "s3://b", {}, ["MLOPS_TEST_UNSET"], conns)
+    monkeypatch.delenv("QUOLLITY_TEST_UNSET", raising=False)
+    C.add("cloud", "s3://b", {}, ["QUOLLITY_TEST_UNSET"], conns)
     r = C.test(C.get("cloud"))
-    assert not r["reachable"] and "MLOPS_TEST_UNSET" in r["detail"]
-    assert C.get("cloud").public()["env"] == [{"name": "MLOPS_TEST_UNSET", "set": False}]
+    assert not r["reachable"] and "QUOLLITY_TEST_UNSET" in r["detail"]
+    assert C.get("cloud").public()["env"] == [{"name": "QUOLLITY_TEST_UNSET", "set": False}]
 
 
 def test_test_answers_for_a_reachable_store(conns, tmp_path):
@@ -138,10 +138,10 @@ def test_a_remote_manifest_is_preferred_over_hashing(conns, memstore):
 
 
 def test_cli_list_url_and_failing_test_exit_codes(conns, capsys, monkeypatch):
-    monkeypatch.delenv("MLOPS_TEST_UNSET", raising=False)
+    monkeypatch.delenv("QUOLLITY_TEST_UNSET", raising=False)
     assert cli.main(["connect", "url", "local:x"]) == 0
     assert capsys.readouterr().out.strip().endswith("store/x")
-    assert cli.main(["connect", "add", "cloud", "s3://b", "--env", "MLOPS_TEST_UNSET"]) == 0
+    assert cli.main(["connect", "add", "cloud", "s3://b", "--env", "QUOLLITY_TEST_UNSET"]) == 0
     assert cli.main(["connect", "test", "cloud"]) == 1
     assert cli.main(["connect", "url", "unknown:x"]) == 2
     capsys.readouterr()
@@ -152,11 +152,11 @@ def test_cli_list_url_and_failing_test_exit_codes(conns, capsys, monkeypatch):
 def test_surface_lists_and_tests_without_leaking_values(conns, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from mlops.surface.api import create_app
+    from quollity.surface.api import create_app
 
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
-    monkeypatch.setenv("MLOPS_TEST_SECRET", "hunter2")
-    C.add("cloud", "s3://b", {}, ["MLOPS_TEST_SECRET"], conns)
+    monkeypatch.setenv("QUOLLITY_TEST_SECRET", "hunter2")
+    C.add("cloud", "s3://b", {}, ["QUOLLITY_TEST_SECRET"], conns)
     client = TestClient(create_app(evalsets_dir=tmp_path))
     body = client.get("/api/connections")
     assert body.status_code == 200 and "hunter2" not in body.text
@@ -197,7 +197,7 @@ def test_dvc_remote_keeps_keys_set_by_hand(tmp_path):
 def test_surface_answers_400_for_a_broken_file_and_404_only_for_an_unknown_name(conns, tmp_path, monkeypatch, text, status):
     from fastapi.testclient import TestClient
 
-    from mlops.surface.api import create_app
+    from quollity.surface.api import create_app
 
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     client = TestClient(create_app(evalsets_dir=tmp_path))

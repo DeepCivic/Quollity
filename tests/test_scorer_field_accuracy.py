@@ -6,11 +6,11 @@ from types import SimpleNamespace
 
 from inspect_ai.model import ChatMessageTool, ChatMessageUser, ModelOutput
 
-from mlops.eval import contract as K1
-from mlops.eval import contract_v2 as K2
-from mlops.eval import record
-from mlops.eval import scorers as S
-from mlops.packs.mcp_tool_use import hooks
+from quollity.eval import contract as K1
+from quollity.eval import contract_v2 as K2
+from quollity.eval import record
+from quollity.eval import scorers as S
+from quollity.packs.mcp_tool_use import hooks
 
 REC = {"registered": True, "abn": "77102661914", "name": "Bootcamp Pty Limited", "status": "Cancelled", "status_from": "2014-12-17",
        "entity_type": "Australian Private Company", "entity_type_code": "PRV", "acn": "102661914", "gst_registered": False,
@@ -131,7 +131,7 @@ def test_an_abn_argument_in_any_format_matches_on_digits():
     from inspect_ai.model import ChatMessageAssistant
     from inspect_ai.tool import ToolCall
 
-    from mlops.dataset import build as B
+    from quollity.dataset import build as B
 
     def run(arg):
         msgs = [ChatMessageAssistant(content="", tool_calls=[ToolCall(id="1", function="lookup_abn", arguments={"abn": arg})])]

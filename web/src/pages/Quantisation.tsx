@@ -18,9 +18,9 @@ export function Quantisation() {
     <>
       <PageHeader
         title="Quantisation"
-        sub="Each quantised model against the model it was made from: size, task completion on the most recent evaluation of each, and the cost side from `mlops perf`."
+        sub="Each quantised model against the model it was made from: size, task completion on the most recent evaluation of each, and the cost side from `quollity perf`."
       />
-      <Gate state={models} empty={(d) => !d.some((m) => m.kind === "quantised") && "No quantised models yet. `mlops quantise` records one."}>
+      <Gate state={models} empty={(d) => !d.some((m) => m.kind === "quantised") && "No quantised models yet. `quollity quantise` records one."}>
         {(all) => {
           const byId = new Map<string, Model>(all.map((m) => [m.model_id, m]));
           return (

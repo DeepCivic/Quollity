@@ -1,4 +1,4 @@
-# MLOps — command surface.
+# Quollity — command surface.
 #
 # Each target wraps one documented step (README.md, PROVENANCE.md) and adds nothing of its
 # own. There is deliberately no `test` or `lint` target: this repo has no test suite of its
@@ -53,37 +53,37 @@ verify: ## Prove each rule fires on its vulnerable fixtures and stays silent on 
 scan: ## Scan our own code (src/) for unsafe deserialisation. Never packages/.
 	semgrep scan --error --metrics=off --quiet --config controls/rules/deserialisation.yaml src/
 
-sync: ## Editable install of mlops, dvc and mlflow from packages/ (needs the network)
+sync: ## Editable install of quollity, dvc and mlflow from packages/ (needs the network)
 	$(UV) sync
 
 smoke: ## Prove the CLIs start and the package imports. Not a test suite.
 	dvc --version
 	mlflow --version
-	python -c "import mlops; print(mlops.versions())"
+	python -c "import quollity; print(quollity.versions())"
 
 # Compares the set of 40-hex SHAs for the *vendored* upstreams across the three places that
 # state them. Each file is narrowed to the lines that name vendored code, because
 # PROVENANCE.md and NOTICE also carry the SHA of content merely derived from runwAI, which
-# is a different kind of commit and legitimately absent from src/mlops/__init__.py.
+# is a different kind of commit and legitimately absent from src/quollity/__init__.py.
 # Comparing sets rather than per-project lines keeps this stable if a file is reformatted.
 provenance: ## Check vendored upstream SHAs agree across PROVENANCE.md, NOTICE and __init__.py
 	@set -eu; \
-	ref=$$(grep -E '"commit"' src/mlops/__init__.py | grep -Eo '\b[0-9a-f]{40}\b' | sort -u); \
-	[ -n "$$ref" ] || { echo "FAIL: no vendored SHAs found in src/mlops/__init__.py"; exit 1; }; \
+	ref=$$(grep -E '"commit"' src/quollity/__init__.py | grep -Eo '\b[0-9a-f]{40}\b' | sort -u); \
+	[ -n "$$ref" ] || { echo "FAIL: no vendored SHAs found in src/quollity/__init__.py"; exit 1; }; \
 	for spec in 'PROVENANCE.md|^\| `packages/' 'NOTICE|(forked|vendored) at'; do \
 	  f=$${spec%%|*}; pat=$${spec#*|}; \
 	  got=$$(grep -E "$$pat" "$$f" | grep -Eo '\b[0-9a-f]{40}\b' | sort -u); \
 	  if [ "$$got" != "$$ref" ]; then \
-	    echo "FAIL: $$f names different vendored commits than src/mlops/__init__.py"; \
+	    echo "FAIL: $$f names different vendored commits than src/quollity/__init__.py"; \
 	    diff <(printf '%s\n' "$$ref") <(printf '%s\n' "$$got") || true; exit 1; \
 	  fi; \
 	done; \
-	echo "OK: $$(printf '%s\n' "$$ref" | wc -l) vendored upstream SHAs agree across PROVENANCE.md, NOTICE, src/mlops/__init__.py"
+	echo "OK: $$(printf '%s\n' "$$ref" | wc -l) vendored upstream SHAs agree across PROVENANCE.md, NOTICE, src/quollity/__init__.py"
 
 # Recipe is PROVENANCE.md "Pulling in upstream changes". Clones at the *current* tip, so a
 # non-empty diff includes upstream drift since the pinned SHA, not just our own changes —
 # read it as "what differs from upstream today", and see PROVENANCE.md for what is ours.
-UP_TMP ?= $(or $(TMPDIR),/tmp)/mlops-upstream
+UP_TMP ?= $(or $(TMPDIR),/tmp)/quollity-upstream
 upstream-diff: ## Shallow-clone dvc and mlflow and diff against packages/ (needs the network)
 	@set -eu; rm -rf "$(UP_TMP)"; mkdir -p "$(UP_TMP)"; \
 	git clone --depth 1 https://github.com/iterative/dvc "$(UP_TMP)/dvc"; \

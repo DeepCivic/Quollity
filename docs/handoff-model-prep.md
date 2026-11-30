@@ -31,8 +31,8 @@ test epoch.
    against stock, and the evidence for it.
 4. `docs/chat-templates/phi-4-mini.md`, section "Measured 2026-11-15 (second pass)". It covers how Inspect's
    `hf/` provider renders and parses tool calls; both new templates need the same check.
-5. Worked examples: `src/mlops/train/configs/assemble-v1-phi-4-mini.yaml`, `tests/test_train_phi.py`,
-   `src/mlops/train/sft.py` (`weights_identity`, `quantization_config`, `--max-steps`).
+5. Worked examples: `src/quollity/train/configs/assemble-v1-phi-4-mini.yaml`, `tests/test_train_phi.py`,
+   `src/quollity/train/sft.py` (`weights_identity`, `quantization_config`, `--max-steps`).
 
 ## Already decided (don't reopen)
 
@@ -64,7 +64,7 @@ run killed the host.
 ## Work, in order
 
 1. **Templates into code.** Apply each diff from its page and save the results as
-   `src/mlops/train/templates/smollm3-3b-tools.jinja` and `llama-3.2-3b-tools.jinja`. Re-run the preflight on all
+   `src/quollity/train/templates/smollm3-3b-tools.jinja` and `llama-3.2-3b-tools.jinja`. Re-run the preflight on all
    490 rows; it must return `verified`. Make the rendered date fixed, not the clock's, so the same row renders
    the same way every day. Check the tokens per row against the table above and say why if they moved.
 2. **Eval compatibility.** For each template, repeat the Phi check: render a two-turn conversation in
@@ -80,23 +80,23 @@ run killed the host.
    verified, so there is no need to re-hash. Extend
    `tests/test_train_phi.py` (or parametrise it) so each model's template, eval shape and no-remote-code load
    are tested and skipped when the model is absent.
-4. **Merge path.** Check that `mlops merge` works on a QLoRA adapter: run it on the Phi 2-step adapter from
+4. **Merge path.** Check that `quollity merge` works on a QLoRA adapter: run it on the Phi 2-step adapter from
    run `5d58a13990274ef2928da663a0e85671`, and check that the merged folder loads through Inspect's `hf/`
    provider (`-M model_path=`) with the Phi template. Fix it if not. Don't run `make sync`: plain `uv sync`
    removes the train and eval extras. Use `uv sync --extra train --extra eval`.
-5. **Proof on this host.** A 2-step run per new model, through `mlops train --max-steps 2`, under `ulimit -v`
+5. **Proof on this host.** A 2-step run per new model, through `quollity train --max-steps 2`, under `ulimit -v`
    set from measured free memory (state what you chose). Report seconds per step, peak RSS and the
    extrapolated CPU epoch time, labelled as extrapolated. Confirm that TRL's masks equal the tokenizer's on 3
    rows, as was done for Phi (decision 36). Don't present the loss as a result.
 6. **Hand over** a short runbook, `docs/runbook-small-scale-tests.md`, written for the owner. For each of the
    three models it gives:
-   - **Baseline on a sample:** `mlops eval --dataset data/datasets/assemble-v1 --servers abr,sanctions
+   - **Baseline on a sample:** `quollity eval --dataset data/datasets/assemble-v1 --servers abr,sanctions
      --model hf/runs/models/<model> -M chat_template=@<template> -M dtype=bfloat16 -M do_sample=false
      --allow-unadjudicated --limit <N>`. Pick N so the sample covers the case kinds; if `--limit` takes the
      first N cases, check that they aren't all one kind, and fix the sampling if they are. State the
      expected run time. If the servers are running, time one case (`--limit 1`); otherwise say it is not
      measured. Say that the cases are not yet reviewed by a person, so the scores are provisional.
-   - **Short training run:** `mlops train --config <config> --max-steps <S>`. Choose S so each model's run
+   - **Short training run:** `quollity train --config <config> --max-steps <S>`. Choose S so each model's run
      fits about one night on this host, using the step 5 times, and give the extrapolated hours.
    - **Re-score:** merge the adapter, then the same eval with the same N cases on the merged model.
    - **How to read the result:** which numbers to compare (tool selection, argument construction, task
@@ -121,6 +121,6 @@ run killed the host.
 - SmolLM3 and Llama have tested templates in code, configs, and pinned identities (or a stated reason why not).
 - Each template renders Inspect's tool-call shape identically to training, and each model's calls parse back.
 - A 2-step proof per new model on this host, with numbers.
-- `mlops merge` is shown to work on a QLoRA adapter, and the merged model loads in the eval.
+- `quollity merge` is shown to work on a QLoRA adapter, and the merged model loads in the eval.
 - The owner has a runbook for small-scale tests on all three models, in plain words, with expected run times.
 - No GPU or packaging change.

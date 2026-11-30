@@ -5,7 +5,7 @@ checked and recorded without changing the core? It is not the project's second p
 task that is remains the owner's choice. Nothing under src/ knows this package exists.
 """
 
-from mlops.roles import Pack
+from quollity.roles import Pack
 
 PACK = Pack(name="exact-answer", version="1", summary="test only: the answer must contain the expected text",
             hooks_module="tests.fixtures.packs.exact_answer.hooks")

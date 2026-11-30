@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from mlops.eval import tools
+from quollity.eval import tools
 
 
 def test_specs_load_and_name_rule():
@@ -30,7 +30,7 @@ def test_environment_record_matches_contract():
 
 
 def test_container_launch_is_one_podman_run_per_session(monkeypatch):
-    monkeypatch.setenv("MLOPS_PODMAN", "podman")
+    monkeypatch.setenv("QUOLLITY_PODMAN", "podman")
     spec = tools.load_spec("privacy")
     cmd = [spec.resolved_command(), *spec.resolved_args()]
     assert cmd[:4] == ["podman", "run", "-i", "--rm"] and cmd[cmd.index("--network") + 1] == "none"
@@ -45,10 +45,10 @@ def test_image_tag_changes_with_the_build_recipe():
     spec = tools.load_spec("ausecon")
     before = spec.image
     spec.container = {**spec.container, "base": "example.org/base@sha256:" + "0" * 64}
-    assert spec.image != before and spec.image.startswith("localhost/mlops-mcp-ausecon:0b2d925b127a-")
+    assert spec.image != before and spec.image.startswith("localhost/quollity-mcp-ausecon:0b2d925b127a-")
 
 
 def test_launch_record_names_secrets_but_never_holds_them(monkeypatch):
-    monkeypatch.setenv("MLOPS_PODMAN", "false")  # image lookup fails, so image_id is None
+    monkeypatch.setenv("QUOLLITY_PODMAN", "false")  # image lookup fails, so image_id is None
     rec = tools.load_spec("abr").launch_record()
     assert rec["secrets"] == ["ABR_GUID"] and "secrets" not in rec["container"] and rec["image_id"] is None

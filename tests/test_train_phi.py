@@ -10,15 +10,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from mlops.train import sft
-from mlops.train import tooltemplate as T
+from quollity.train import sft
+from quollity.train import tooltemplate as T
 
 ROOT = Path(__file__).parents[1]
 DATA = ROOT / "data/datasets/assemble-v1/train.jsonl"
 CONFIGS = {
-    "phi": ROOT / "src/mlops/train/configs/assemble-v1-phi-4-mini.yaml",
-    "smollm3": ROOT / "src/mlops/train/configs/assemble-v1-smollm3-3b.yaml",
-    "llama": ROOT / "src/mlops/train/configs/assemble-v1-llama-3.2-3b.yaml",
+    "phi": ROOT / "src/quollity/train/configs/assemble-v1-phi-4-mini.yaml",
+    "smollm3": ROOT / "src/quollity/train/configs/assemble-v1-smollm3-3b.yaml",
+    "llama": ROOT / "src/quollity/train/configs/assemble-v1-llama-3.2-3b.yaml",
 }
 # What a trained assistant tool call looks like once rendered, and which transformers class must load the model.
 CALL = {
@@ -141,7 +141,7 @@ def test_the_model_loads_as_the_builtin_class_and_the_trainer_never_asks_for_rem
 
 def test_the_rendered_date_does_not_follow_the_clock():
     """strftime_now in a template makes the same row render differently on different days (SmolLM3 and Llama stock do)."""
-    for t in (ROOT / "src/mlops/train/templates").glob("*.jinja"):
+    for t in (ROOT / "src/quollity/train/templates").glob("*.jinja"):
         assert "strftime_now(" not in t.read_text(), t.name
 
 

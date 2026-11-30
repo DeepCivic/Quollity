@@ -1,16 +1,16 @@
 # Adjudication and case quality
 
-Generated cases are drafts until a person has read them (decision 8). `mlops adjudicate`
+Generated cases are drafts until a person has read them (decision 8). `quollity adjudicate`
 is how that reading is recorded, and the record lives in the case set itself (decision 12):
 no labeling service, nothing outside the DVC-tracked directory.
 
 ```sh
-uv run mlops adjudicate check data/evalsets/<name>          # structure, contradictions, tool names
-uv run mlops adjudicate status data/evalsets/<name>         # verdict counts, pending ids
-uv run mlops adjudicate accept data/evalsets/<name> --reviewer you gleif-001 gleif-002
-uv run mlops adjudicate reject data/evalsets/<name> --reviewer you gleif-003 --note "answer is stale"
-uv run mlops adjudicate apply  data/evalsets/<name> --reviewer you --verdicts verdicts.jsonl
-uv run mlops adjudicate finalise data/evalsets/<name> --reviewer you
+uv run quollity adjudicate check data/evalsets/<name>          # structure, contradictions, tool names
+uv run quollity adjudicate status data/evalsets/<name>         # verdict counts, pending ids
+uv run quollity adjudicate accept data/evalsets/<name> --reviewer you gleif-001 gleif-002
+uv run quollity adjudicate reject data/evalsets/<name> --reviewer you gleif-003 --note "answer is stale"
+uv run quollity adjudicate apply  data/evalsets/<name> --reviewer you --verdicts verdicts.jsonl
+uv run quollity adjudicate finalise data/evalsets/<name> --reviewer you
 uv run dvc add data/evalsets/<name> && git commit
 ```
 
@@ -25,12 +25,12 @@ uv run dvc add data/evalsets/<name> && git commit
 
 Each case carries `metadata.adjudication = {verdict, reviewer, date, note}`. `finalise`
 refuses while any case lacks `accept` or `edit`, and otherwise writes `adjudicated: true`
-plus a summary into `meta.yaml`. That is the flag `mlops eval` checks. Any later verdict
+plus a summary into `meta.yaml`. That is the flag `quollity eval` checks. Any later verdict
 sets it back to `false` until `finalise` runs again, so a set cannot be half-reviewed and
 still pass.
 
 `apply` takes one JSON object per line, `{"id": ..., "verdict": ..., "note": ...}`, with
-`expected` and `input` allowed on an `edit`. The surface (`mlops surface`, docs/surface.md)
+`expected` and `input` allowed on an `edit`. The surface (`quollity surface`, docs/surface.md)
 drives these same functions from a page.
 
 ## What `check` looks for
@@ -59,17 +59,17 @@ large enough that a file is no longer reviewable.
 ## Annotation: review after an evaluation
 
 Adjudication happens before a set is used. Reading the failures of an evaluation is the
-second look, and its findings are written back with `mlops annotate` (decision 17):
+second look, and its findings are written back with `quollity annotate` (decision 17):
 
 ```sh
-uv run mlops annotate add <eval run id> <sample id> --judgement agree --reviewer you
-uv run mlops annotate add <eval run id> <sample id> --judgement scorer_wrong --reviewer you --note "answer was right"
-uv run mlops annotate add <eval run id> <sample id> --judgement case_wrong --reviewer you --note "expected answer is stale"
-uv run mlops annotate list <eval run id>
+uv run quollity annotate add <eval run id> <sample id> --judgement agree --reviewer you
+uv run quollity annotate add <eval run id> <sample id> --judgement scorer_wrong --reviewer you --note "answer was right"
+uv run quollity annotate add <eval run id> <sample id> --judgement case_wrong --reviewer you --note "expected answer is stale"
+uv run quollity annotate list <eval run id>
 ```
 
 Each judgement is appended to `evaluation/annotations.json` on the run, with the failure
 class and scores as they were recorded. `result-v1.json` is never edited. `case_wrong`
-also flags the case in its set, so the set is no longer adjudicated and `mlops eval`
+also flags the case in its set, so the set is no longer adjudicated and `quollity eval`
 refuses it until the case is accepted, edited or rejected and the set finalised again.
 `--trace-id` additionally logs the judgement on that MLflow trace as human feedback.

@@ -1,4 +1,4 @@
-"""`mlops register verify` against a stand-in stdio server. Proves the plumbing and the judging; says
+"""`quollity register verify` against a stand-in stdio server. Proves the plumbing and the judging; says
 nothing about what the real registers hold (see docs/dataset-building.md, "What step 6 built")."""
 
 import asyncio
@@ -12,9 +12,9 @@ import pyarrow.parquet as pq
 import pytest
 from mcp import StdioServerParameters
 
-from mlops import cli
-from mlops.register import calls as C
-from mlops.register import verify as V
+from quollity import cli
+from quollity.register import calls as C
+from quollity.register import verify as V
 
 FAKE = Path(__file__).parent / "fixtures" / "register" / "fake_server.py"
 REAL_ABN, UNISSUED_ABN, BAD_ABN = "51824753556", "49004028077", "51824753557"
@@ -139,7 +139,7 @@ def test_verify_pins_real_answers_and_confirms_unissued_rows(tmp_path, fake_serv
     assert rc == 0
     files = sorted(intake.glob("*.parquet"))
     assert len(files) == 1 and files[0].with_suffix(".run.json").is_file()
-    # the file the register's build will read conforms to the contract MLOps ships for it
+    # the file the register's build will read conforms to the contract Quollity ships for it
     assert cli.main(["ingest", "check", str(files[0]), "--contract", "entity_register.observations@1"]) == 0
 
     obs = pq.read_table(files[0]).to_pylist()

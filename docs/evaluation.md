@@ -1,6 +1,6 @@
 # Evaluation
 
-`mlops eval` runs a case set against a model with the registered MCP tool environments
+`quollity eval` runs a case set against a model with the registered MCP tool environments
 as the model's tools, through Inspect AI, and leaves a result-contract record
 (decision 7) on an MLflow run: per-sample scores and failure classes, traces, aggregates
 with uncertainty, the dataset and tool-schema identities, and execution conditions.
@@ -9,8 +9,8 @@ with uncertainty, the dataset and tool-schema identities, and execution conditio
 
 ```sh
 uv sync --extra eval --extra train          # train is needed for hf/ models
-uv run mlops tools fetch && uv run mlops tools register   # once per server version
-uv run mlops eval --dataset data/evalsets/<name> --servers gleif,ausecon \
+uv run quollity tools fetch && uv run quollity tools register   # once per server version
+uv run quollity eval --dataset data/evalsets/<name> --servers gleif,ausecon \
     --model hf/HuggingFaceTB/SmolLM2-135M-Instruct
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
@@ -21,23 +21,23 @@ Any Inspect model string works: `hf/<id>` for a local Hugging Face model, `hf/lo
 the run to a registered model so lineage is in the record.
 
 The task, its tool environments and its scorers come from a task pack: `--pack <name>`,
-else `pack:` in the set's `meta.yaml`, else `mcp-tool-use`. `mlops --versions` lists the
+else `pack:` in the set's `meta.yaml`, else `mcp-tool-use`. `quollity --versions` lists the
 packs; `docs/boundary.md` says what a pack is asked.
 
 Equivalent direct invocation of the `mcp-tool-use` task, without the contract step:
 
 ```sh
-uv run inspect eval src/mlops/eval/tasks/mcp_tooluse.py -T dataset=data/evalsets/<name> \
+uv run inspect eval src/quollity/eval/tasks/mcp_tooluse.py -T dataset=data/evalsets/<name> \
     -T servers=gleif,ausecon --model hf/HuggingFaceTB/SmolLM2-135M-Instruct
 ```
 
-## What `mlops eval` refuses, and the flags that override it
+## What `quollity eval` refuses, and the flags that override it
 
 | Refusal | Why | Override |
 | :--- | :--- | :--- |
 | Case set `adjudicated: false` | Generated cases are drafts until read (decision 8) | `--allow-unadjudicated` |
 | Case set not DVC-tracked | The record must name a retrievable revision | `--allow-untracked` (run tagged `tracking=none`) |
-| Server not registered, or live tools differ from the registered digest | The record cites a registry version | none: `mlops tools register`, or bump the spec version |
+| Server not registered, or live tools differ from the registered digest | The record cites a registry version | none: `quollity tools register`, or bump the spec version |
 
 ## Case format
 
@@ -59,7 +59,7 @@ as a unit. One case per line:
 others may be), `forbidden_tools`, `arguments` (per tool, values a call must carry; a value
 may be `{"contains": "..."}`), `answer` + `answer_match` (`contains` | `exact` | `regex` |
 `any_of` with `answers`), `abstain` + `abstain_signals`. The full model is
-`src/mlops/eval/cases.py`.
+`src/quollity/eval/cases.py`.
 
 `meta.yaml` records how the set was made and whether it has been reviewed:
 
@@ -74,7 +74,7 @@ servers: [gleif]
 
 Four of the ten dimensions in the architecture review are scored now; the others are
 added when a case set exists that measures them. Each scorer has a version string in
-`src/mlops/eval/scorers.py`; bump it when its logic changes.
+`src/quollity/eval/scorers.py`; bump it when its logic changes.
 
 | Scorer | Correct when | Failure class on miss |
 | :--- | :--- | :--- |
@@ -95,7 +95,7 @@ token limit becomes `limit_exceeded`.
 | Artefact `evaluation/result-v1.json` | The contract (`docs/schemas/eval-result-v1.json`) |
 | Artefact `evaluation/samples.json` | One row per sample: scores, failure class, tool calls, tokens, duration |
 | Metrics `eval.<scorer>.<metric>` | `rate`, `rate_stderr`, `n_applicable` per scorer |
-| Tags `mlops.dataset.*`, `mlops.tools`, `mlops.eval.*`, `mlops.env.*` | Identities, failure counts, execution conditions |
+| Tags `quollity.dataset.*`, `quollity.tools`, `quollity.eval.*`, `quollity.env.*` | Identities, failure counts, execution conditions |
 | inspect-mlflow's own runs, artefacts and traces | Supplementary; tags `inspect.eval_id`, `inspect.task`, `inspect.model` |
 | `runs/inspect-logs/*.eval` | Inspect's log, viewable with `uv run inspect view` |
 
@@ -109,14 +109,14 @@ change when the upstream data does. The traces keep what the tools actually retu
 ## Reporting
 
 ```sh
-uv run mlops report <eval run id>                                  # print
-uv run mlops report <eval run id> --baseline <eval run id> --out report.md --attach
+uv run quollity report <eval run id>                                  # print
+uv run quollity report <eval run id> --baseline <eval run id> --out report.md --attach
 ```
 
 One evaluation's evidence as Markdown, derived from the record (decision 18): what limits
 the result first (unadjudicated or untracked case set, energy not measured, failures
 nobody reviewed, scores a reviewer disputes), then scorer rates, cost per successful
 task, model lineage back to the base, the comparison against a baseline, and each failed
-sample with its reviewer judgement. Rates are as recorded; `mlops annotate` judgements are
+sample with its reviewer judgement. Rates are as recorded; `quollity annotate` judgements are
 shown beside them and never change them. `--attach` logs it on the run as
 `evaluation/report.md`.

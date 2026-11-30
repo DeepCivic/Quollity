@@ -1,4 +1,4 @@
-"""mlops.team_auth and mlops.team: token checks, group mapping, user sync, launcher hygiene.
+"""quollity.team_auth and quollity.team: token checks, group mapping, user sync, launcher hygiene.
 
 Tokens are signed with a key generated here, and the key set is a stand-in, so nothing reaches
 Keycloak. The MLflow auth store is a fake that records calls.
@@ -16,9 +16,9 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from flask import Flask
 
-from mlops import team, team_auth
+from quollity import team, team_auth
 
-ISSUER = "http://kc.test/realms/mlops"
+ISSUER = "http://kc.test/realms/quollity"
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
@@ -114,7 +114,7 @@ def store(monkeypatch):
 
 def token(key=KEY, alg="RS256", **over):
     now = int(time.time())
-    claims = {"iss": ISSUER, "aud": "mlops", "iat": now, "exp": now + 300,
+    claims = {"iss": ISSUER, "aud": "quollity", "iat": now, "exp": now + 300,
               "preferred_username": "member1", "groups": ["team-demo"]} | over
     return jwt.encode({k: v for k, v in claims.items() if v is not None}, key, algorithm=alg)
 
@@ -137,10 +137,10 @@ def test_valid_token_is_the_user(store):
     "Basic bWVtYmVyMTpwdw==",
     "Bearer " + token(exp=int(time.time()) - 120),           # expired beyond the leeway
     "Bearer " + token(aud="someone-else"),
-    "Bearer " + token(iss="http://evil.test/realms/mlops"),
+    "Bearer " + token(iss="http://evil.test/realms/quollity"),
     "Bearer " + token(key=OTHER_KEY),                          # signed by a key Keycloak does not hold
     "Bearer " + token(exp=None),                               # no expiry at all
-    "Bearer " + jwt.encode({"preferred_username": "admin1", "iss": ISSUER, "aud": "mlops",
+    "Bearer " + jwt.encode({"preferred_username": "admin1", "iss": ISSUER, "aud": "quollity",
                             "iat": 0, "exp": 4102444800}, None, algorithm="none"),
     "Bearer " + token(preferred_username=None),
     "Bearer " + token(preferred_username="mlflow-admin"),     # MLflow's bootstrap admin name
@@ -159,7 +159,7 @@ def test_no_issuer_configured_fails_closed(store, monkeypatch):
 
 def test_group_mapping():
     assert team_auth.workspace_roles(["team-demo", "team-demo-admins", "team-ml", "/team-x", "offline_access",
-                                      "team-Bad", "default-roles-mlops"]) == {"demo": "MANAGE", "ml": "USE", "x": "USE"}
+                                      "team-Bad", "default-roles-quollity"]) == {"demo": "MANAGE", "ml": "USE", "x": "USE"}
     # The admin group alone still gives MANAGE, and never a workspace called "demo-admins".
     assert team_auth.workspace_roles(["team-demo-admins"]) == {"demo": "MANAGE"}
 
@@ -187,7 +187,7 @@ def test_grant_made_outside_keycloak_is_removed(store):
 
 def _args(**over):
     return argparse.Namespace(**({"port": 5050, "pg_host": "127.0.0.1", "pg_port": 5433, "issuer": ISSUER,
-                                  "audience": "mlops", "artifacts_destination": None,
+                                  "audience": "quollity", "artifacts_destination": None,
                                   "username_claims": "preferred_username,email", "groups_claim": "groups", "teams": "demo"} | over))
 
 
@@ -195,7 +195,7 @@ def test_auth_ini_is_private_and_names_our_function(tmp_path):
     ini = team.write_auth_ini(tmp_path / "run", team.database_uri("mlflow_auth", "127.0.0.1", 5433, "p@ss/w"))
     assert stat.S_IMODE(ini.stat().st_mode) == 0o600
     text = ini.read_text()
-    assert "authorization_function = mlops.team_auth:authenticate" in text
+    assert "authorization_function = quollity.team_auth:authenticate" in text
     assert "default_permission = EDIT" in text
     assert "p%40ss%2Fw@127.0.0.1:5433/mlflow_auth" in text, "password is URL-quoted"
 
@@ -207,8 +207,8 @@ def test_server_env_keeps_secrets_out_of_argv_and_drops_aws(tmp_path):
     cmd = team.server_command(_args())
     assert "AWS_PROFILE" not in env
     assert env["MLFLOW_BACKEND_STORE_URI"].startswith("postgresql+pg8000://mlflow:s3cret@")  # pragma: allowlist secret -- the made-up test password above
-    assert env["MLOPS_OIDC_ISSUER"] == ISSUER
-    assert env["MLOPS_OIDC_USERNAME_CLAIMS"] == "preferred_username,email" and env["MLOPS_OIDC_GROUPS_CLAIM"] == "groups"
+    assert env["QUOLLITY_OIDC_ISSUER"] == ISSUER
+    assert env["QUOLLITY_OIDC_USERNAME_CLAIMS"] == "preferred_username,email" and env["QUOLLITY_OIDC_GROUPS_CLAIM"] == "groups"
     assert not any("s3cret" in c for c in cmd)
     assert cmd[cmd.index("--host") + 1] == "127.0.0.1"
     assert cmd[cmd.index("--app-name") + 1] == "basic-auth"
@@ -326,7 +326,7 @@ def test_create_run_is_credited_to_the_signed_in_user(store):
 
 
 def test_a_run_created_without_a_user_still_gets_one(store):
-    _, body = _create_run({"experiment_id": "1"}, path="/mlops/ajax-api/2.0/mlflow/runs/create")
+    _, body = _create_run({"experiment_id": "1"}, path="/quollity/ajax-api/2.0/mlflow/runs/create")
     assert body["user_id"] == "member1" and body["tags"] == [{"key": "mlflow.user", "value": "member1"}]
 
 
@@ -428,15 +428,15 @@ def test_the_server_will_not_start_without_valid_declared_teams(monkeypatch, cap
     if want:
         assert "--teams" in capsys.readouterr().err and not started
     else:
-        assert started[0]["MLOPS_TEAMS"] == "demo"
+        assert started[0]["QUOLLITY_TEAMS"] == "demo"
 
 
 # R10: one domain setting reaches the token check too.
 
 @pytest.mark.parametrize("environ,want", [
-    ({}, "http://localhost:8180/realms/mlops"),
-    ({"MLOPS_DOMAIN": "mlops.example.org"}, "https://mlops.example.org:9443/realms/mlops"),
-    ({"MLOPS_DOMAIN": "mlops.example.org", "MLOPS_OIDC_ISSUER": "https://idp.example.org"}, "https://idp.example.org"),
+    ({}, "http://localhost:8180/realms/quollity"),
+    ({"QUOLLITY_DOMAIN": "quollity.example.org"}, "https://quollity.example.org:9443/realms/quollity"),
+    ({"QUOLLITY_DOMAIN": "quollity.example.org", "QUOLLITY_OIDC_ISSUER": "https://idp.example.org"}, "https://idp.example.org"),
 ])
 def test_the_default_issuer_follows_the_domain(environ, want):
     assert team.default_issuer(environ) == want

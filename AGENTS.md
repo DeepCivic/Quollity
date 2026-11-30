@@ -1,8 +1,8 @@
-# MLOps — guide for AI agents
+# Quollity — guide for AI agents
 
 A private combined distribution of [DVC](https://github.com/iterative/dvc) and
 [MLflow](https://github.com/mlflow/mlflow), vendored as plain source under `packages/`.
-Our own code is only `src/mlops/` (a thin package exposing versions and upstream commits)
+Our own code is only `src/quollity/` (a thin package exposing versions and upstream commits)
 plus the packaging and docs at the root. Everything else is someone else's code.
 
 ## Commands
@@ -12,9 +12,9 @@ adds nothing of its own. **There is no `make test` and no `make lint`** — don'
 
 | Target | What it does | Network? |
 | :--- | :--- | :--- |
-| `make sync` | `uv sync` — editable install of mlops, dvc and mlflow | Yes |
-| `make smoke` | `dvc --version`, `mlflow --version`, `mlops.versions()` | No |
-| `make provenance` | Check the upstream commit SHAs agree across `PROVENANCE.md`, `NOTICE` and `src/mlops/__init__.py` | No |
+| `make sync` | `uv sync` — editable install of quollity, dvc and mlflow | Yes |
+| `make smoke` | `dvc --version`, `mlflow --version`, `quollity.versions()` | No |
+| `make provenance` | Check the upstream commit SHAs agree across `PROVENANCE.md`, `NOTICE` and `src/quollity/__init__.py` | No |
 | `make setup-tools` | Install pinned pre-commit, semgrep and detect-secrets into `.tools/`, one isolated env each, never `.venv/` | Yes |
 | `make setup-cloud` | Install SkyPilot for cloud jobs into `.tools/`, its own env (`CLOUD_PROVIDERS=runpod,vast` by default) | Yes |
 | `make hook` | Install the commit hook (bypassable with `--no-verify`) | No |
@@ -42,7 +42,7 @@ saying "tests pass" on the strength of it is a claim you have not checked.
 - Resolve SHAs with `git ls-remote https://github.com/<owner>/<repo> HEAD`. Read the licence
   from the upstream tree, not from memory.
 - When upstream is re-vendored, update the SHA in **all three** places in one commit:
-  `PROVENANCE.md`, `NOTICE`, `src/mlops/__init__.py`. `make provenance` checks this.
+  `PROVENANCE.md`, `NOTICE`, `src/quollity/__init__.py`. `make provenance` checks this.
 - Every local modification to vendored code goes in the `PROVENANCE.md` change list.
   A modification that isn't listed is a defect.
 - Pin exactly. No `latest`, `*`, `^`, `~` or bare major versions for tools we add. If a

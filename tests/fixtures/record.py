@@ -2,7 +2,7 @@
 
 For tests of anything that reads the record (the surface, annotation, reporting) and for
 looking at the pages without real runs: `python -m tests.fixtures.record <dir>` then
-`MLFLOW_TRACKING_URI=sqlite:///<dir>/mlflow.db mlops surface --evalsets-dir <dir>/evalsets`.
+`MLFLOW_TRACKING_URI=sqlite:///<dir>/mlflow.db quollity surface --evalsets-dir <dir>/evalsets`.
 Every number in it is invented. Model names carry "fixture" so no page can pass it off as
 a result. Nothing here runs a model, a tool server or GenAI-Perf.
 """
@@ -49,7 +49,7 @@ def write_evalsets(root: Path) -> Path:
 
 
 def _result(set_dir: Path, *, model: str, model_id: str, kind: str, p_ok: float, seed: int, joules: float | None):
-    from mlops.eval import contract as K
+    from quollity.eval import contract as K
 
     rng = random.Random(seed)
     samples = []
@@ -89,9 +89,9 @@ def _result(set_dir: Path, *, model: str, model_id: str, kind: str, p_ok: float,
 
 
 def _perf(tmp: Path, *, model: str, model_id: str, concurrency: int, joules_uj: int | None, monkey: dict[str, Any]) -> str:
-    """`mlops perf` with GenAI-Perf replaced by its recorded export, and RAPL by a file."""
-    from mlops import provenance
-    from mlops.perf import bench, genai_perf
+    """`quollity perf` with GenAI-Perf replaced by its recorded export, and RAPL by a file."""
+    from quollity import provenance
+    from quollity.perf import bench, genai_perf
 
     rapl = tmp / "powercap" / "intel-rapl:0"
     if joules_uj is not None:
@@ -124,9 +124,9 @@ def seed(tmp: Path) -> dict[str, Any]:
     """Write the record under *tmp* and return the ids. Sets the tracking URI for the process."""
     from mlflow.entities import LoggedModelStatus
 
-    from mlops import provenance
-    from mlops.eval import record
-    from mlops.quant.quantise import log_quantised_model
+    from quollity import provenance
+    from quollity.eval import record
+    from quollity.quant.quantise import log_quantised_model
 
     tmp = Path(tmp).resolve()
     tmp.mkdir(parents=True, exist_ok=True)
@@ -142,16 +142,16 @@ def seed(tmp: Path) -> dict[str, Any]:
         provenance.log_execution_conditions()
         mlflow.log_params({"cfg.model.id": "fixture/model", "cfg.lora.r": 8, "cfg.train.max_steps": 20})
         base = mlflow.create_external_model(name="base-fixture-model", model_type="hf-causal-lm", tags={
-            "mlops.lineage.kind": "base", "mlops.lineage.parent": "", "mlops.hf.id": "fixture/model", "mlops.hf.revision": "0" * 40})
+            "quollity.lineage.kind": "base", "quollity.lineage.parent": "", "quollity.hf.id": "fixture/model", "quollity.hf.revision": "0" * 40})
         for step, loss in enumerate((2.9, 2.4, 2.0, 1.8)):
             mlflow.log_metric("train_loss", loss, step=step)
         mlflow.log_metrics({"resource.wall_seconds": 61.0, "resource.cpu_seconds": 230.0, "resource.peak_rss_bytes": 1.9e9})
         adapter = mlflow.initialize_logged_model(name="fixture-sft-adapter", model_type="peft-lora-adapter", tags={
-            "mlops.lineage.kind": "finetuned", "mlops.lineage.parent": base.model_id, "mlops.hf.base_id": "fixture/model",
-            "mlops.hf.base_revision": "0" * 40, "mlops.dataset.hash": "md5:" + "a" * 32})
+            "quollity.lineage.kind": "finetuned", "quollity.lineage.parent": base.model_id, "quollity.hf.base_id": "fixture/model",
+            "quollity.hf.base_revision": "0" * 40, "quollity.dataset.hash": "md5:" + "a" * 32})
         mlflow.finalize_logged_model(adapter.model_id, LoggedModelStatus.READY)
-        mlflow.set_tags({"mlops.model_id": adapter.model_id, "mlops.base_model_id": base.model_id,
-                         "mlops.energy_measured": "false", "mlops.energy_instrument": "none"})
+        mlflow.set_tags({"quollity.model_id": adapter.model_id, "quollity.base_model_id": base.model_id,
+                         "quollity.energy_measured": "false", "quollity.energy_instrument": "none"})
         ids.update(train_run=run.info.run_id, base=base.model_id, adapter=adapter.model_id)
 
     mlflow.set_experiment("quantise")
@@ -164,7 +164,7 @@ def seed(tmp: Path) -> dict[str, Any]:
             mlflow.log_metrics({"gguf.bytes": float(gguf.stat().st_size), "gguf.intermediate_bytes": 8192.0, "resource.wall_seconds": 4.2})
             mid = log_quantised_model(gguf=gguf, method=method, parent=adapter.model_id, source_dir=tmp / "merged", build=BUILD,
                                       upload=False, name=f"fixture-{method.lower()}")
-            mlflow.set_tags({"mlops.model_id": mid, "mlops.parent_model_id": adapter.model_id})
+            mlflow.set_tags({"quollity.model_id": mid, "quollity.parent_model_id": adapter.model_id})
             ids[f"quant_{method}"] = mid
             ids[f"quant_run_{method}"] = run.info.run_id
 

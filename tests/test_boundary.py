@@ -7,7 +7,7 @@ imports written inside functions, which is where most of the lazy ones are.
 import ast
 from pathlib import Path
 
-from mlops import boundary as B
+from quollity import boundary as B
 
 SRC = Path("src")
 
@@ -18,20 +18,20 @@ def _module(path: Path) -> str:
 
 
 def _imports(path: Path) -> set[str]:
-    """Every `mlops...` module *path* imports. `from mlops.eval import tools` names mlops.eval.tools when that is
+    """Every `quollity...` module *path* imports. `from quollity.eval import tools` names quollity.eval.tools when that is
     a module, so a crossing cannot hide behind the package it sits in."""
     out: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
-            out.update(a.name for a in node.names if a.name.split(".")[0] == "mlops")
+            out.update(a.name for a in node.names if a.name.split(".")[0] == "quollity")
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:
-                # `from . import tools` is the same import as `from mlops.eval import tools`; resolve it against
+                # `from . import tools` is the same import as `from quollity.eval import tools`; resolve it against
                 # the importing file's package so a crossing cannot hide behind a relative spelling.
                 package = list(path.relative_to(SRC).parts[:-1])
                 base = ".".join([*package[: len(package) - node.level + 1], *([base] if base else [])])
-            if base.split(".")[0] != "mlops":
+            if base.split(".")[0] != "quollity":
                 continue
             for a in node.names:
                 sub = f"{base}.{a.name}"
@@ -69,12 +69,12 @@ def test_every_role_prefix_names_something_that_exists():
 
 def test_the_checker_reports_a_crossing_and_accepts_an_allowed_import(tmp_path, monkeypatch):
     """Both directions: a rule only ever shown to pass has not been shown to work."""
-    (tmp_path / "mlops" / "eval").mkdir(parents=True)
-    (tmp_path / "mlops" / "eval" / "tools.py").write_text("from mlops.eval import cases\n")  # pack -> core
-    (tmp_path / "mlops" / "eval" / "cases.py").write_text("def f():\n    from mlops.eval import tools\n")  # core -> pack
+    (tmp_path / "quollity" / "eval").mkdir(parents=True)
+    (tmp_path / "quollity" / "eval" / "tools.py").write_text("from quollity.eval import cases\n")  # pack -> core
+    (tmp_path / "quollity" / "eval" / "cases.py").write_text("def f():\n    from quollity.eval import tools\n")  # core -> pack
     monkeypatch.setattr("tests.test_boundary.SRC", tmp_path)
-    assert crossings() == {("mlops.eval.cases", "mlops.eval.tools")}
+    assert crossings() == {("quollity.eval.cases", "quollity.eval.tools")}
     # The same two imports spelled relatively give the same answer.
-    (tmp_path / "mlops" / "eval" / "tools.py").write_text("from . import cases\nfrom .cases import f\n")
-    (tmp_path / "mlops" / "eval" / "cases.py").write_text("def f():\n    from .tools import x\n")
-    assert crossings() == {("mlops.eval.cases", "mlops.eval.tools")}
+    (tmp_path / "quollity" / "eval" / "tools.py").write_text("from . import cases\nfrom .cases import f\n")
+    (tmp_path / "quollity" / "eval" / "cases.py").write_text("def f():\n    from .tools import x\n")
+    assert crossings() == {("quollity.eval.cases", "quollity.eval.tools")}

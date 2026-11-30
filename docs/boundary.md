@@ -1,7 +1,7 @@
 # The boundary: core, adapters, packs, surface
 
 MCP tool use is the first thing this project trains and evaluates for, not the only thing.
-The code under `src/mlops/` is sorted into four roles so that a second kind of task can be
+The code under `src/quollity/` is sorted into four roles so that a second kind of task can be
 added without changing what a run, a model, a dataset revision or a result *is*
 (decision 38; the background is `docs/plugin-core-brief.md`).
 
@@ -17,9 +17,9 @@ distribution; there is no registry, no entry point and no second repository.
 
 ## Where each module sits
 
-The assignment is data, in [`src/mlops/boundary.py`](../src/mlops/boundary.py) (`ROLES`).
+The assignment is data, in [`src/quollity/boundary.py`](../src/quollity/boundary.py) (`ROLES`).
 That file is the source; this table is a reading of it, and
-`tests/test_boundary.py` fails if a module under `src/mlops/` has no role.
+`tests/test_boundary.py` fails if a module under `src/quollity/` has no role.
 
 | Role | Modules |
 | :--- | :--- |
@@ -32,27 +32,27 @@ That file is the source; this table is a reading of it, and
 
 ## Naming a pack or an adapter
 
-[`src/mlops/roles.py`](../src/mlops/roles.py) lists the packs and adapters and gives each an
-identity: a name and a version of ours. `mlops --versions` prints them, with the installed
+[`src/quollity/roles.py`](../src/quollity/roles.py) lists the packs and adapters and gives each an
+identity: a name and a version of ours. `quollity --versions` prints them, with the installed
 version of each adapter's engine.
 
 | Kind | Name | Package | Names the code in |
 | :--- | :--- | :--- | :--- |
-| Pack | `mcp-tool-use` | `mlops.packs.mcp_tool_use` | `eval/tools`, `eval/scorers`, `eval/generate`, `eval/tasks/mcp_tooluse`, `dataset/`, `register/` |
-| Adapter (evaluate) | `inspect-ai` | `mlops.adapters.inspect_ai` | `eval/run`, `eval/record` |
+| Pack | `mcp-tool-use` | `quollity.packs.mcp_tool_use` | `eval/tools`, `eval/scorers`, `eval/generate`, `eval/tasks/mcp_tooluse`, `dataset/`, `register/` |
+| Adapter (evaluate) | `inspect-ai` | `quollity.adapters.inspect_ai` | `eval/run`, `eval/record` |
 
-Both packages are façades: the code has not moved, and `mlops.packs.mcp_tool_use.scorers`
-*is* `mlops.eval.scorers`. New code imports by role; the old paths keep working. The
+Both packages are façades: the code has not moved, and `quollity.packs.mcp_tool_use.scorers`
+*is* `quollity.eval.scorers`. New code imports by role; the old paths keep working. The
 training, serving and measuring adapters (`train/`, `quant/`, `perf/`) have a role in the
 table above but no identity yet.
 
 A pack's or adapter's version is bumped when results recorded under the old value stop
 being comparable with results under the new one. An evaluation run carries both, as the
-tags `mlops.pack` (`mcp-tool-use@1`) and `mlops.adapter.evaluate` (`inspect-ai@1`).
+tags `quollity.pack` (`mcp-tool-use@1`) and `quollity.adapter.evaluate` (`inspect-ai@1`).
 
 ## What a pack is asked
 
-`mlops eval` and `mlops adjudicate check` choose a pack (`--pack`, else `pack:` in the case
+`quollity eval` and `quollity adjudicate check` choose a pack (`--pack`, else `pack:` in the case
 set's `meta.yaml`, else `mcp-tool-use`) and ask its hooks module five things
 (`roles.PackHooks`). They know nothing else about the task.
 
@@ -69,7 +69,7 @@ set's `meta.yaml`, else `mcp-tool-use`) and ask its hooks module five things
 
 ## What is enforced, and what is not
 
-`uv run pytest tests/test_boundary.py` reads every import in `src/mlops/` (including the
+`uv run pytest tests/test_boundary.py` reads every import in `src/quollity/` (including the
 ones written inside functions) and fails on one that goes against the table above, unless
 it is named in `boundary.EXCEPTIONS`. It also fails on a named exception that no longer
 crosses, so the list only shrinks.
@@ -114,7 +114,7 @@ result declares, because the declaration is where the facet's version is.
 
 Version 2 is derived from the version 1 record of the same run (`contract_v2.from_v1`),
 with no clock and no outside state. Nothing reads it yet: `compare`, `report`, `annotate`
-and the surface still read version 1, and the run's `mlops.schema_version` tag still says
+and the surface still read version 1, and the run's `quollity.schema_version` tag still says
 `1`. A pack's hooks module adds a facet by defining `facet(result)`; without it the record
 has none.
 
@@ -132,7 +132,7 @@ lives under `tests/fixtures/packs/` and asks a question with no tools. It is a t
 fixture, not the project's second pack; which task that is has not been chosen.
 
 **What held.** With no change under `src/`, the pack is chosen from its case set's
-`meta.yaml`, runs through `mlops eval`, is recorded under its own name with a version 2
+`meta.yaml`, runs through `quollity eval`, is recorded under its own name with a version 2
 record that has no facet and nothing of MCP in it, bundles and verifies, and has its own
 rule applied by `adjudicate check` with none of the tool-registry checks. A real pack adds
 one line outside its own package: its name in `roles._PACKS`.
@@ -144,7 +144,7 @@ so that fixing one fails an assertion that is then deleted:
 | :--- | :--- | :--- | :--- |
 | 1 | `contract` v1 | A plain wrong answer is recorded as failure class `unclassified` | Retiring v1 as the source of v2 |
 | 2 | `contract` v1 | Each scorer must name one of ten tool-use dimensions | The same |
-| 3 | `record.attach` | The run is tagged `mlops.tools: none` | Moving that tag to the pack |
+| 3 | `record.attach` | The run is tagged `quollity.tools: none` | Moving that tag to the pack |
 | 4 | `adjudicate.check` | Warns that "the abstention scorer will measure nothing" | Moving the coverage checks to the pack |
 | 5 | `cases` | `Expected` offers tools, allowed and forbidden tools, arguments; `Case` offers `servers` | A cases format with pack-owned expectations |
 | 6 | `eval/tasks/mcp_tooluse` | The refusal to run an unreviewed set (decision 8) is inside the first pack's task, so another pack's unreviewed set runs unrefused | Moving the refusal into `eval/run` |

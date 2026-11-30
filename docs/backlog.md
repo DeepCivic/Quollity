@@ -13,10 +13,10 @@ Status is `open`, `done` or `wontfix` (with a reason).
   (dvc-s3) comes only with `uv sync --extra s3` (`s3 = ["dvc[s3]"]` in `pyproject.toml`), which the
   owner put off. Until then a connection can test as reachable on the Connections page while
   `dvc push` stops with "requires 'dvc-s3' to be installed".
-- **Where:** `write_dvc_remote()` and `dvc_url()`, [src/mlops/connections.py:289-316](../src/mlops/connections.py#L289-L316);
-  CLI `mlops connect dvc NAME` ([connections.py:364-366](../src/mlops/connections.py#L364-L366)).
+- **Where:** `write_dvc_remote()` and `dvc_url()`, [src/quollity/connections.py:289-316](../src/quollity/connections.py#L289-L316);
+  CLI `quollity connect dvc NAME` ([connections.py:364-366](../src/quollity/connections.py#L364-L366)).
 - **Reproduce:** `uv sync --extra s3`, start SeaweedFS as in [connections.md](connections.md#what-has-been-checked),
-  `mlops connect dvc team-s3 --default`, then `dvc push` and `dvc pull` with `AWS_PROFILE` unset.
+  `quollity connect dvc team-s3 --default`, then `dvc push` and `dvc pull` with `AWS_PROFILE` unset.
 - **Proposed fix:** with the owner's go-ahead for the extra, run that round trip against SeaweedFS and
   record the result in connections.md. No code change expected.
 - **Status:** open
@@ -27,18 +27,18 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Risk:** `Connection.location()` joins the sub-path onto the root with `base / sub`. An absolute
   sub-path replaces the root, and `..` is not resolved, so `local:/etc/passwd` names `/etc/passwd`
   and `local:../../x` names a folder outside the store. Ingest reads whatever that names.
-- **Where:** `Connection.location()`, [src/mlops/connections.py:69-75](../src/mlops/connections.py#L69-L75);
-  reached through `split_spec()` ([connections.py:160-172](../src/mlops/connections.py#L160-L172)),
-  CLI `mlops connect url` ([connections.py:305-309](../src/mlops/connections.py#L305-L309)) and
-  `mlops ingest` ([src/mlops/ingest/reader.py:116-124](../src/mlops/ingest/reader.py#L116-L124)).
+- **Where:** `Connection.location()`, [src/quollity/connections.py:69-75](../src/quollity/connections.py#L69-L75);
+  reached through `split_spec()` ([connections.py:160-172](../src/quollity/connections.py#L160-L172)),
+  CLI `quollity connect url` ([connections.py:305-309](../src/quollity/connections.py#L305-L309)) and
+  `quollity ingest` ([src/quollity/ingest/reader.py:116-124](../src/quollity/ingest/reader.py#L116-L124)).
 - **Reproduce:** a `connections.yaml` with `local: {url: store}`, then
-  `mlops connect --file connections.yaml url local:/etc/passwd` prints `/etc/passwd` (run 2026-11-25).
+  `quollity connect --file connections.yaml url local:/etc/passwd` prints `/etc/passwd` (run 2026-11-25).
 - **Proposed fix:** in `location()`, resolve `base / sub.lstrip("/")` and refuse it with
   `ConnectionsError` unless it is `base` or inside it (`Path.is_relative_to`). For remote kinds,
   refuse `..` segments in the sub-path. Add tests for both.
 - **Fixed:** as proposed, except the local check is lexical (`os.path.normpath`) rather than
   `resolve()`, so a store that symlinks to data kept elsewhere still works. An absolute sub-path is
-  now taken as relative to the root. `mlops ingest` reports the refusal with exit 2. Tests in
+  now taken as relative to the root. `quollity ingest` reports the refusal with exit 2. Tests in
   `tests/test_connections.py` cover escapes refused and ordinary sub-paths still resolving.
 - **Status:** done, 6be3f32
 
@@ -48,11 +48,11 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Risk:** an unroutable S3 endpoint takes about 30 seconds to fail, on botocore's default connect
   timeout. The surface's Test button calls it synchronously, so the request (and a worker) is held
   for that long.
-- **Where:** `test()`, [src/mlops/connections.py:211-230](../src/mlops/connections.py#L211-L230);
-  CLI `mlops connect test` ([connections.py:300-304](../src/mlops/connections.py#L300-L304));
-  surface `GET /api/connections/{name}/test`, [src/mlops/surface/api.py:136-144](../src/mlops/surface/api.py#L136-L144).
+- **Where:** `test()`, [src/quollity/connections.py:211-230](../src/quollity/connections.py#L211-L230);
+  CLI `quollity connect test` ([connections.py:300-304](../src/quollity/connections.py#L300-L304));
+  surface `GET /api/connections/{name}/test`, [src/quollity/surface/api.py:136-144](../src/quollity/surface/api.py#L136-L144).
 - **Reproduce:** an S3 connection with `endpoint_url: http://10.255.255.1` (unroutable), then
-  `mlops connect test NAME` and time it.
+  `quollity connect test NAME` and time it.
 - **Proposed fix:** run the check in a worker thread and give up after a fixed limit (for example 10
   s) with `"reachable": false, "detail": "no answer within 10 s"`; for S3 also pass botocore
   `connect_timeout`/`retries` through `config_kwargs`. Test it with a fake filesystem that sleeps.
@@ -71,13 +71,13 @@ Status is `open`, `done` or `wontfix` (with a reason).
   the exception, and botocore's `ProfileNotFound` quotes the profile name. This host's
   `AWS_PROFILE` (an SSO profile) has the account ID in its name, so it would appear in CLI output and
   on the Connections page.
-- **Where:** (a) `_ENV_NAME`, [src/mlops/connections.py:50](../src/mlops/connections.py#L50), checked at
-  [connections.py:123-125](../src/mlops/connections.py#L123-L125); CLI `--env`,
-  [connections.py:333](../src/mlops/connections.py#L333). (b) the catch-all in `test()`,
-  [connections.py:229-230](../src/mlops/connections.py#L229-L230).
-- **Reproduce:** (a) a connection whose `env` lists a 20-character `AKIA...` key ID loads, and `mlops connect list`
+- **Where:** (a) `_ENV_NAME`, [src/quollity/connections.py:50](../src/quollity/connections.py#L50), checked at
+  [connections.py:123-125](../src/quollity/connections.py#L123-L125); CLI `--env`,
+  [connections.py:333](../src/quollity/connections.py#L333). (b) the catch-all in `test()`,
+  [connections.py:229-230](../src/quollity/connections.py#L229-L230).
+- **Reproduce:** (a) a connection whose `env` lists a 20-character `AKIA...` key ID loads, and `quollity connect list`
   shows it. (b) with a made-up profile,
-  `AWS_PROFILE=111122223333_FakeRole AWS_CONFIG_FILE=/dev/null mlops connect test k` printed
+  `AWS_PROFILE=111122223333_FakeRole AWS_CONFIG_FILE=/dev/null quollity connect test k` printed
   `ProfileNotFound: The config profile (111122223333_FakeRole) could not be found` (run 2026-11-25).
 - **Proposed fix:** (a) refuse env names that look like credentials (`^(AKIA|ASIA)[A-Z0-9]{16}$`,
   and any 12-digit run). (b) in `test()`, replace the values of `AWS_PROFILE` and of the
@@ -114,7 +114,7 @@ Status is `open`, `done` or `wontfix` (with a reason).
   wrapping MLflow's auth app with a before-request hook that rewrites `user_id` (and the
   `mlflow.user` tag) on run creation to the signed-in user. Owner decision first: it is the first
   use of step 2.
-- **Fixed:** the owner chose "the user that triggered it" (2026-11-30). Done inside `mlops.team_auth`'s
+- **Fixed:** the owner chose "the user that triggered it" (2026-11-30). Done inside `quollity.team_auth`'s
   `authorization_function`, not through step 2: see decision 57 for why. Tested through MLflow's own
   `_create_run` handler; not yet against the running stack.
 - **Status:** done, e12fbd9
@@ -128,7 +128,7 @@ Status is `open`, `done` or `wontfix` (with a reason).
   accept exec. `podman exec ... psql` does not work either.
 - **Where:** [deploy/team/compose.yaml:18](../deploy/team/compose.yaml#L18) (the comment); docs/team.md, "Known limits".
 - **Reproduce:** `podman compose -f deploy/team/compose.yaml up -d`, then
-  `podman exec mlops-team-postgres-1 true`.
+  `podman exec quollity-team-postgres-1 true`.
 - **Proposed fix:** find why API-created containers differ (compare their OCI `config.json` with
   a CLI-created one), or run the stack with `podman kube play`; then restore the health checks.
 - **Status:** open
@@ -141,7 +141,7 @@ Status is `open`, `done` or `wontfix` (with a reason).
   not local (403, checked 2026-11-25), but anyone on the server host holding a valid token who calls
   `127.0.0.1:5050` directly is. That matters on a shared host.
 - **Where:** `_is_localhost()`, [packages/mlflow/mlflow/server/assistant/api.py:134](../packages/mlflow/mlflow/server/assistant/api.py#L134).
-- **Proposed fix:** have `mlops team server` turn the Assistant off for non-admins, or require
+- **Proposed fix:** have `quollity team server` turn the Assistant off for non-admins, or require
   `MLFLOW_ENABLE_ASSISTANT_SANDBOX=true` (needs Docker), once the setting that does it is confirmed
   in the vendored MLflow. Not urgent on a single-user host.
 - **Found 2026-11-29:** the vendored MLflow has no setting that turns the Assistant off; its router is
@@ -160,7 +160,7 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Gap:** verdicts and finalising write case sets on the surface host's disk, and the reviewer's
   name is typed, not taken from the sign-in. Behind oauth2-proxy only signed-in people reach them,
   but any of them can write as any reviewer name. Annotations go to MLflow, so MLflow checks them.
-- **Where:** [src/mlops/surface/api.py:128-140](../src/mlops/surface/api.py#L128-L140) (`verdicts`, `finalise`).
+- **Where:** [src/quollity/surface/api.py:128-140](../src/quollity/surface/api.py#L128-L140) (`verdicts`, `finalise`).
 - **Proposed fix:** in team mode, take the reviewer from `/api/team`'s user and refuse a body
   `reviewer` that differs; decide with the owner who may finalise a set.
 - **Fixed:** in team mode verdicts, finalising and annotations record the signed-in name MLflow returns,
@@ -178,7 +178,7 @@ Status is `open`, `done` or `wontfix` (with a reason).
   [:98](../deploy/team/compose.yaml#L98) and [:129](../deploy/team/compose.yaml#L129) (`--cookie-secure=false`).
 - **Proposed fix:** a TLS reverse proxy in front, `KC_HOSTNAME` set to the real https address,
   `--cookie-secure=true`, and the redirect URIs in the realm export updated to match.
-- **Fixed:** `deploy/team/compose.tls.yaml` with Caddy and one configurable domain, `MLOPS_DOMAIN` (decision
+- **Fixed:** `deploy/team/compose.tls.yaml` with Caddy and one configurable domain, `QUOLLITY_DOMAIN` (decision
   59). The merged compose config was checked; the stack has not been started this way.
 - **Status:** done, 1f68911
 
@@ -187,10 +187,10 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **From:** phase 2, Team (decision 55)
 - **Risk:** any group named `team-<name>` makes a workspace on its first member's sign-in, so a
   typo (`team-dmeo`) creates a stray team, which is never deleted automatically.
-- **Where:** `_ensure_workspaces()`, [src/mlops/team_auth.py:112-140](../src/mlops/team_auth.py#L112-L140).
+- **Where:** `_ensure_workspaces()`, [src/quollity/team_auth.py:112-140](../src/quollity/team_auth.py#L112-L140).
 - **Proposed fix:** optionally restrict team groups to a Keycloak parent group (for example
   `/teams/<name>`), and add a command that lists workspaces with no members for an admin to remove.
-- **Fixed:** only teams declared with `mlops team server --teams` (or `MLOPS_TEAMS`) count; any other
+- **Fixed:** only teams declared with `quollity team server --teams` (or `QUOLLITY_TEAMS`) count; any other
   `team-<name>` group is ignored and logged (decision 58).
 - **Status:** done, 00bb616
 
@@ -200,10 +200,10 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Gap:** the provider-neutral path (generic `oidc` provider, configurable username and groups
   claims) was checked only against the bundled Keycloak realm. Google, Entra ID, GitLab, Dex, and
   GitHub brokered through Keycloak have not been tried; no accounts for them exist on this machine.
-- **Where:** `username_from()` and `groups_from()` in [src/mlops/team_auth.py](../src/mlops/team_auth.py);
+- **Where:** `username_from()` and `groups_from()` in [src/quollity/team_auth.py](../src/quollity/team_auth.py);
   the proxies' `--provider`, `--oidc-issuer-url` and `--client-id` in [deploy/team/compose.yaml](../deploy/team/compose.yaml).
 - **Proposed fix:** register a client at the provider the team will actually use, set the
-  `MLOPS_OIDC_*` variables, and rerun the docs/team.md checks. Before relying on Entra ID, check
+  `QUOLLITY_OIDC_*` variables, and rerun the docs/team.md checks. Before relying on Entra ID, check
   whether its ID tokens carry group names or only ids.
 - **Status:** open
 
@@ -223,19 +223,19 @@ Status is `open`, `done` or `wontfix` (with a reason).
   their fixtures; see R14.
 - **Status:** done, 1d79875
 
-## R14 `mlops` does not start on a base install
+## R14 `quollity` does not start on a base install
 
 - **From:** backlog work, 2026-11-30
-- **Gap:** `src/mlops/cli.py` says the base install must work without the `train` or `eval` extras,
+- **Gap:** `src/quollity/cli.py` says the base install must work without the `train` or `eval` extras,
   but `_build_parser()` imports every subcommand's module to register it, and one of them imports
-  `inspect_ai` at the top (`src/mlops/eval/record.py:17`). So after a plain `uv sync`, every
-  `mlops` command fails, including `mlops connect list` and `mlops team server`. The surface tests'
+  `inspect_ai` at the top (`src/quollity/eval/record.py:17`). So after a plain `uv sync`, every
+  `quollity` command fails, including `quollity connect list` and `quollity team server`. The surface tests'
   fixtures (`tests/fixtures/record.py`) need `inspect_ai` for the same reason.
-- **Where:** `_build_parser()`, [src/mlops/cli.py](../src/mlops/cli.py); the top-level import in
-  [src/mlops/eval/record.py](../src/mlops/eval/record.py).
-- **Reproduce:** `uv sync` (no extras), then `uv run mlops connect list`: `ModuleNotFoundError: No
+- **Where:** `_build_parser()`, [src/quollity/cli.py](../src/quollity/cli.py); the top-level import in
+  [src/quollity/eval/record.py](../src/quollity/eval/record.py).
+- **Reproduce:** `uv sync` (no extras), then `uv run quollity connect list`: `ModuleNotFoundError: No
   module named 'inspect_ai'` (run 2026-11-30).
-- **Proposed fix:** find which subcommand module imports `mlops.eval.record` at import time and move
+- **Proposed fix:** find which subcommand module imports `quollity.eval.record` at import time and move
   that import into the function that needs it, then add a test that builds the parser with
   `inspect_ai` hidden.
 - **Status:** open

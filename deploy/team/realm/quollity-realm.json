@@ -1,0 +1,87 @@
+{
+  "realm": "quollity",
+  "displayName": "Quollity",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "sslRequired": "external",
+  "groups": [
+    { "name": "team-demo" },
+    { "name": "team-demo-admins" }
+  ],
+  "clients": [
+    {
+      "clientId": "quollity",
+      "name": "Quollity surface and MLflow",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${QUOLLITY_OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "${QUOLLITY_MLFLOW_URL}/oauth2/callback",
+        "${QUOLLITY_SURFACE_URL}/oauth2/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${QUOLLITY_MLFLOW_URL}/*##${QUOLLITY_SURFACE_URL}/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-quollity",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "quollity",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "member1",
+      "enabled": true,
+      "email": "member1@example.invalid",
+      "emailVerified": true,
+      "firstName": "Test",
+      "lastName": "Member",
+      "groups": ["/team-demo"],
+      "credentials": [
+        { "type": "password", "value": "${QUOLLITY_TEST_MEMBER_PASSWORD}", "temporary": false }
+      ]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@example.invalid",
+      "emailVerified": true,
+      "firstName": "Test",
+      "lastName": "Admin",
+      "groups": ["/team-demo", "/team-demo-admins"],
+      "credentials": [
+        { "type": "password", "value": "${QUOLLITY_TEST_ADMIN_PASSWORD}", "temporary": false }
+      ]
+    }
+  ]
+}

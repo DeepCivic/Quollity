@@ -1,23 +1,23 @@
 # Evidence bundles
 
-`mlops bundle export` copies an evaluation run's evidence out of MLflow into plain files
-with a checksum each. `mlops bundle verify` checks such a directory and needs nothing but
+`quollity bundle export` copies an evaluation run's evidence out of MLflow into plain files
+with a checksum each. `quollity bundle verify` checks such a directory and needs nothing but
 the directory. The MLflow run stays the record (decision 5); a bundle is a copy that does
 not depend on MLflow's storage format (decision 42).
 
 ```sh
-uv run mlops bundle export <eval run id> --out bundles/<name>
-uv run mlops bundle verify bundles/<name>          # exit 1 on any problem
+uv run quollity bundle export <eval run id> --out bundles/<name>
+uv run quollity bundle verify bundles/<name>          # exit 1 on any problem
 ```
 
 ## What is in one
 
 | File | Holds | Comes from |
 | :--- | :--- | :--- |
-| `manifest.json` | Run id, status and times; which result versions are present; pack and adapter; the run's `mlops.*` and `inspect.*` tags; our versions and upstream commits | The run |
+| `manifest.json` | Run id, status and times; which result versions are present; pack and adapter; the run's `quollity.*` and `inspect.*` tags; our versions and upstream commits | The run |
 | `result-v1.json`, `result-v2.json` | The result contracts as recorded. A run from before version 2 has only the first | The run's `evaluation/` artefacts |
 | `samples.jsonl` | One sample per line, from the newest contract version present | That contract |
-| `lineage.json` | The dataset identity, and the model under test followed by each parent back to its base | The LoggedModels' `mlops.lineage.*` tags |
+| `lineage.json` | The dataset identity, and the model under test followed by each parent back to its base | The LoggedModels' `quollity.lineage.*` tags |
 | `artifacts/` | Every artefact of the run, as stored | The run |
 | `checksums.json` | sha256 of every other file | The files |
 

@@ -15,7 +15,7 @@ export interface Crumb {
 export function PageHeader({ title, sub, crumbs, children }: { title: string; sub?: ReactNode; crumbs?: Crumb[]; children?: ReactNode }) {
   // The tab, the history entry and a screen reader's page announcement all read the title (WCAG 2.4.2).
   useEffect(() => {
-    document.title = `${title} · mlops surface`;
+    document.title = `${title} · quollity surface`;
   }, [title]);
   return (
     <div className="mb-4">

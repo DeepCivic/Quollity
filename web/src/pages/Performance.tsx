@@ -23,7 +23,7 @@ export function Performance() {
         title="Performance"
         sub="GenAI-Perf runs against a served model. Energy is whole-package RAPL over the run, so compare runs from the same quiet machine only."
       />
-      <Gate state={runs} empty={(d) => !d.length && "No perf runs yet. `mlops serve` a model, then `mlops perf`."}>
+      <Gate state={runs} empty={(d) => !d.length && "No perf runs yet. `quollity serve` a model, then `quollity perf`."}>
         {(rows) => (
           <Card>
             <Table>

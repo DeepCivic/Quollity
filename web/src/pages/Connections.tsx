@@ -55,7 +55,7 @@ export function Connections() {
         title="Connections"
         sub="Named stores from connections.yaml, used by DVC, MLflow and ingest. Credentials are environment variables on the machine serving this page; only whether each is set is shown."
       />
-      <Gate state={conns} empty={(d) => !d.length && "No connections yet. Add one with `mlops connect add <name> <url>`."}>
+      <Gate state={conns} empty={(d) => !d.length && "No connections yet. Add one with `quollity connect add <name> <url>`."}>
         {(rows) => (
           <Card>
             <Table>

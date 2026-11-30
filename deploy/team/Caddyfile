@@ -1,11 +1,11 @@
 # TLS in front of the team services (backlog R10), used by compose.tls.yaml. One domain,
-# MLOPS_DOMAIN, with a port per service, so it needs one DNS name and no path rewriting:
+# QUOLLITY_DOMAIN, with a port per service, so it needs one DNS name and no path rewriting:
 #
 #   https://<domain>        the surface        -> oauth2-proxy 127.0.0.1:4181
 #   https://<domain>:8443   MLflow             -> oauth2-proxy 127.0.0.1:4180
 #   https://<domain>:9443   sign-in (Keycloak) -> 127.0.0.1:8180
 #
-# MLOPS_TLS is the argument to Caddy's tls directive: an email address gets certificates from a
+# QUOLLITY_TLS is the argument to Caddy's tls directive: an email address gets certificates from a
 # public ACME CA (the domain must resolve to this host and port 443 be reachable from the
 # internet), and `internal` uses Caddy's own CA, which every browser and service must then trust
 # (docs/team.md). Caddy substitutes {$VAR} before parsing, so either form works here.
@@ -14,17 +14,17 @@
 	admin off
 }
 
-{$MLOPS_DOMAIN} {
-	tls {$MLOPS_TLS}
+{$QUOLLITY_DOMAIN} {
+	tls {$QUOLLITY_TLS}
 	reverse_proxy 127.0.0.1:4181
 }
 
-{$MLOPS_DOMAIN}:8443 {
-	tls {$MLOPS_TLS}
+{$QUOLLITY_DOMAIN}:8443 {
+	tls {$QUOLLITY_TLS}
 	reverse_proxy 127.0.0.1:4180
 }
 
-{$MLOPS_DOMAIN}:9443 {
-	tls {$MLOPS_TLS}
+{$QUOLLITY_DOMAIN}:9443 {
+	tls {$QUOLLITY_TLS}
 	reverse_proxy 127.0.0.1:8180
 }

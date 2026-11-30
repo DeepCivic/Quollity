@@ -1,7 +1,7 @@
 # llama.cpp: HF -> GGUF conversion, weight quantisation and an OpenAI-compatible server for
 # the quantised model (decision 13). Pinned to one release build: the Linux x64 CPU archive
 # by checksum, and the source tree (for convert_hf_to_gguf.py) by the commit that build
-# was made from. `mlops quantise` fetches what is missing; the bytes land under
+# was made from. `quollity quantise` fetches what is missing; the bytes land under
 # tools/llama.cpp/{bin,src,env} (gitignored).
 key: llamacpp
 source: https://github.com/ggml-org/llama.cpp

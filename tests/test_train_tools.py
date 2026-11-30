@@ -1,7 +1,7 @@
 """Does the trainer keep tool use? (dataset plan, "Check the trainer handles tool calls".)
 
-The fast tests prove the preflight on toy templates. The slow ones (MLOPS_RUN_SLOW=1; they download two
-small models) run real tokenizers and a two-example TRL run on conversations made by `mlops dataset`.
+The fast tests prove the preflight on toy templates. The slow ones (QUOLLITY_RUN_SLOW=1; they download two
+small models) run real tokenizers and a two-example TRL run on conversations made by `quollity dataset`.
 """
 
 import json
@@ -12,12 +12,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from mlops import cli
-from mlops.train import tooltemplate as T
+from quollity import cli
+from quollity.train import tooltemplate as T
 from tests.fixtures.dataset import world as W
 
 TOOLS = Path(__file__).parents[1] / "tools" / "mcp" / "schemas"
-slow = pytest.mark.skipif(os.environ.get("MLOPS_RUN_SLOW") != "1", reason="set MLOPS_RUN_SLOW=1; downloads small models")
+slow = pytest.mark.skipif(os.environ.get("QUOLLITY_RUN_SLOW") != "1", reason="set QUOLLITY_RUN_SLOW=1; downloads small models")
 
 TINY_QWEN = "trl-internal-testing/tiny-Qwen2ForCausalLM-2.5"  # pragma: allowlist secret -- a Hugging Face model id, not a secret; random weights, Qwen2.5's template
 SMOLLM = "HuggingFaceTB/SmolLM2-135M-Instruct"  # pragma: allowlist secret -- a Hugging Face model id, not a secret; the smoke fixture's model, no tool support in its template
@@ -78,7 +78,7 @@ def test_arrow_filled_none_fields_do_not_confuse_the_check():
     for m in padded["messages"]:
         m.setdefault("name", None)
         m.setdefault("tool_calls", None)
-    padded["tools"] = json.dumps(padded["tools"])  # the form `mlops dataset` writes
+    padded["tools"] = json.dumps(padded["tools"])  # the form `quollity dataset` writes
     assert T.preflight(render_keeping_tools, [padded]) == "verified"
 
 
@@ -140,7 +140,7 @@ def test_two_example_tool_use_fixture_run(tmp_path, monkeypatch):
     import mlflow
     import yaml
 
-    from mlops.train import sft
+    from quollity.train import sft
 
     data = two_conversations(tmp_path)
     cfg = {"experiment": "fixture-sft-tools", "run_name": "fixture-tools", "model": {"id": TINY_QWEN, "revision": "main"},
@@ -152,7 +152,7 @@ def test_two_example_tool_use_fixture_run(tmp_path, monkeypatch):
     (tmp_path / "tools.yaml").write_text(yaml.safe_dump(cfg))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     run = mlflow.get_run(sft.run(tmp_path / "tools.yaml"))
-    assert run.data.tags["mlops.chat_template.tools"] == "verified" and run.data.tags["mlops.train.assistant_only_loss"] == "true"
+    assert run.data.tags["quollity.chat_template.tools"] == "verified" and run.data.tags["quollity.train.assistant_only_loss"] == "true"
     assert "train_loss" in run.data.metrics
 
     # too short for the tools list: refused before a model is loaded, not truncated silently
@@ -165,7 +165,7 @@ def test_two_example_tool_use_fixture_run(tmp_path, monkeypatch):
 def test_qlora_is_off_unless_the_config_asks_and_then_is_nf4():
     import torch
 
-    from mlops.train import sft
+    from quollity.train import sft
 
     assert sft.quantization_config({"model": {"id": "x"}}, torch.float32) is None
     q = sft.quantization_config({"model": {"id": "x", "load_in_4bit": True}}, torch.bfloat16)
@@ -179,7 +179,7 @@ def test_two_example_qlora_fixture_run(tmp_path, monkeypatch):
     import mlflow
     import yaml
 
-    from mlops.train import sft
+    from quollity.train import sft
 
     cfg = {"experiment": "fixture-sft-qlora", "run_name": "fixture-qlora", "model": {"id": TINY_QWEN, "revision": "main", "load_in_4bit": True},
            "dataset": {"path": str(two_conversations(tmp_path)), "allow_untracked": True},
@@ -190,5 +190,5 @@ def test_two_example_qlora_fixture_run(tmp_path, monkeypatch):
     (tmp_path / "qlora.yaml").write_text(yaml.safe_dump(cfg))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     run = mlflow.get_run(sft.run(tmp_path / "qlora.yaml"))
-    assert run.data.tags["mlops.train.method"] == "qlora-nf4" and "train_loss" in run.data.metrics
+    assert run.data.tags["quollity.train.method"] == "qlora-nf4" and "train_loss" in run.data.metrics
     assert (tmp_path / "run" / "adapter" / "adapter_model.safetensors").exists()

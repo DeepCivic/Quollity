@@ -1,4 +1,4 @@
-"""Verdicts live in the set; `finalise` is what makes `mlops eval` accept it."""
+"""Verdicts live in the set; `finalise` is what makes `quollity eval` accept it."""
 
 import json
 import shutil
@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from mlops.eval import adjudicate as A
-from mlops.eval import cases as C
+from quollity.eval import adjudicate as A
+from quollity.eval import cases as C
 
 
 @pytest.fixture

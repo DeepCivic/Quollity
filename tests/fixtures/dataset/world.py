@@ -12,7 +12,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from mlops.register.calls import Call, Request
+from quollity.register.calls import Call, Request
 
 
 def env(payload, error=False) -> str:
@@ -166,7 +166,7 @@ def observe(calls_jsonl: Path, world: World, at="2026-11-14T00:00:00+00:00"):
     """Observation rows for every call in a calls.jsonl, as `verify` would write them."""
     from datetime import datetime
 
-    from mlops.register import calls as C
+    from quollity.register import calls as C
     rows = []
     for line in calls_jsonl.read_text().splitlines():
         r = Request.from_json(json.loads(line))
@@ -178,7 +178,7 @@ def observe(calls_jsonl: Path, world: World, at="2026-11-14T00:00:00+00:00"):
 
 
 def write_observations(rows, path: Path):
-    from mlops.register.verify import SCHEMA
+    from quollity.register.verify import SCHEMA
     path.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), path / "obs.parquet")
     return path

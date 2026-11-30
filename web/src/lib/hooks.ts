@@ -39,7 +39,7 @@ let teamOnce: Promise<Team> | null = null;
 export function useReviewer(): [string, (v: string) => void, boolean] {
   const [name, setName] = useState(() => {
     try {
-      return localStorage.getItem("mlops.reviewer") ?? "";
+      return localStorage.getItem("quollity.reviewer") ?? "";
     } catch {
       return "";
     }
@@ -61,7 +61,7 @@ export function useReviewer(): [string, (v: string) => void, boolean] {
     (v) => {
       setName(v);
       try {
-        localStorage.setItem("mlops.reviewer", v);
+        localStorage.setItem("quollity.reviewer", v);
       } catch {
         /* private mode: the name lasts for the page */
       }

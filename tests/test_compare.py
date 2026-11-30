@@ -1,4 +1,4 @@
-from mlops.eval import compare, contract
+from quollity.eval import compare, contract
 
 
 def _result(run, scores):

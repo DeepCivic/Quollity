@@ -32,8 +32,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
 ]
-# MLOps fork: static version (was dynamic via setuptools_scm, which needs git tags).
-version = "3.67.2.dev0+mlops"
+# Quollity fork: static version (was dynamic via setuptools_scm, which needs git tags).
+version = "3.67.2.dev0+quollity"
 
 dependencies = [
     "attrs>=22.2.0",

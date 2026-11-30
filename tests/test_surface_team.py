@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from mlflow.exceptions import MlflowException
 from mlflow.protos.databricks_pb2 import PERMISSION_DENIED
 
-from mlops.surface import forward, queries
+from quollity.surface import forward, queries
 
 TOKEN = "Bearer header.payload.signature"
 
@@ -23,7 +23,7 @@ def record(tmp_path, monkeypatch):
 
 
 def client(record, team: bool) -> TestClient:
-    from mlops.surface.api import create_app
+    from quollity.surface.api import create_app
 
     return TestClient(create_app(evalsets_dir=record / "evalsets", team=team))
 
@@ -34,7 +34,7 @@ def test_provider_adds_nothing_outside_a_request():
 
 
 def test_only_a_bearer_token_and_the_workspace_are_passed_on():
-    got = forward.headers_from({"authorization": "Basic dTpw", "x-mlflow-workspace": " demo ", "cookie": "_mlops_surface=x"})
+    got = forward.headers_from({"authorization": "Basic dTpw", "x-mlflow-workspace": " demo ", "cookie": "_quollity_surface=x"})
     assert got == {"X-MLFLOW-WORKSPACE": "demo"}
     assert forward.headers_from({"authorization": TOKEN}) == {"Authorization": TOKEN}
 
@@ -80,7 +80,7 @@ def test_mlflow_refusal_is_a_403_not_bad_input(record, monkeypatch):
 
 @pytest.mark.parametrize("var", ["MLFLOW_TRACKING_TOKEN", "MLFLOW_TRACKING_USERNAME"])
 def test_team_server_refuses_a_credential_of_its_own(monkeypatch, var):
-    from mlops.surface import serve
+    from quollity.surface import serve
 
     monkeypatch.setenv(var, "x")
     with pytest.raises(SystemExit, match=var):
@@ -91,8 +91,8 @@ def test_team_server_refuses_a_credential_of_its_own(monkeypatch, var):
 
 @pytest.fixture
 def writes(record, monkeypatch):
-    from mlops.eval import adjudicate, annotate
-    from mlops.surface import evalsets
+    from quollity.eval import adjudicate, annotate
+    from quollity.surface import evalsets
 
     seen = []
     status = type("St", (), {"as_dict": lambda self: {"ok": True}})()

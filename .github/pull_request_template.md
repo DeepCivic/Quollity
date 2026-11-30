@@ -26,7 +26,7 @@ Agent-authored changes only:
 ## Vendored code
 - [ ] No change under `packages/`
 - [ ] Changed `packages/`, and listed it in **Changes made to the upstream sources** in `PROVENANCE.md`
-- [ ] Re-vendored upstream, and updated the SHA in `PROVENANCE.md`, `NOTICE` and `src/mlops/__init__.py` (`make provenance` passes)
+- [ ] Re-vendored upstream, and updated the SHA in `PROVENANCE.md`, `NOTICE` and `src/quollity/__init__.py` (`make provenance` passes)
 
 ## Verification
 **Commands run and results:**

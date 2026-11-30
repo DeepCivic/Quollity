@@ -1,11 +1,11 @@
-"""The shipped contracts (dataset plan, MLOps step 2) and the statistical fixture corpus."""
+"""The shipped contracts (dataset plan, Quollity step 2) and the statistical fixture corpus."""
 
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from mlops import cli
-from mlops.ingest import contracts
+from quollity import cli
+from quollity.ingest import contracts
 from tests.fixtures import stat_corpus
 
 EXPECTED = {

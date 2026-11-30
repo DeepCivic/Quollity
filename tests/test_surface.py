@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from mlops.eval import cases as C
+from quollity.eval import cases as C
 from tests.fixtures import record
 
 
@@ -13,7 +13,7 @@ def seeded(tmp_path_factory):
     mp = pytest.MonkeyPatch()
     mp.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp / 'mlflow.db'}")
     ids = record.seed(tmp)
-    from mlops.surface.api import create_app
+    from quollity.surface.api import create_app
 
     yield TestClient(create_app(evalsets_dir=tmp / "evalsets")), ids, tmp
     mp.undo()
@@ -119,7 +119,7 @@ def test_annotation_through_the_api(seeded):
 
 
 def test_surface_refuses_a_public_bind_unless_asked():
-    from mlops.surface import serve
+    from quollity.surface import serve
 
     assert serve._is_loopback("127.0.0.1") and serve._is_loopback("::1") and serve._is_loopback("localhost")
     with pytest.raises(SystemExit, match="no authentication"):

@@ -18,54 +18,54 @@ import yaml
 
 
 def unsafe_pickle(blob, fh):
-    # ruleid: mlops-python-unsafe-pickle
+    # ruleid: quollity-python-unsafe-pickle
     pickle.loads(blob)
 
-    # ruleid: mlops-python-unsafe-pickle
+    # ruleid: quollity-python-unsafe-pickle
     pickle.load(fh)
 
-    # ruleid: mlops-python-unsafe-pickle
+    # ruleid: quollity-python-unsafe-pickle
     marshal.loads(blob)
 
 
 def safe_data_format(blob):
-    # ok: mlops-python-unsafe-pickle
+    # ok: quollity-python-unsafe-pickle
     json.loads(blob)
 
 
 def unsafe_yaml(text):
-    # ruleid: mlops-python-unsafe-yaml
+    # ruleid: quollity-python-unsafe-yaml
     yaml.load(text)
 
     # FullLoader still constructs arbitrary Python objects for some tags.
-    # ruleid: mlops-python-unsafe-yaml
+    # ruleid: quollity-python-unsafe-yaml
     yaml.load(text, Loader=yaml.FullLoader)
 
-    # ruleid: mlops-python-unsafe-yaml
+    # ruleid: quollity-python-unsafe-yaml
     yaml.unsafe_load(text)
 
 
 def safe_yaml(text):
-    # ok: mlops-python-unsafe-yaml
+    # ok: quollity-python-unsafe-yaml
     yaml.safe_load(text)
 
-    # ok: mlops-python-unsafe-yaml
+    # ok: quollity-python-unsafe-yaml
     yaml.load(text, Loader=yaml.SafeLoader)
 
 
 def unsafe_model_load(path):
-    # ruleid: mlops-python-model-pickle-load
+    # ruleid: quollity-python-model-pickle-load
     torch.load(path)
 
-    # ruleid: mlops-python-model-pickle-load
+    # ruleid: quollity-python-model-pickle-load
     joblib.load(path)
 
     # Saying the unsafe part out loud does not make it safe.
-    # ruleid: mlops-python-model-pickle-load
+    # ruleid: quollity-python-model-pickle-load
     torch.load(path, weights_only=False)
 
 
 def safer_model_load(path):
     # weights_only=True refuses to unpickle arbitrary objects.
-    # ok: mlops-python-model-pickle-load
+    # ok: quollity-python-model-pickle-load
     torch.load(path, weights_only=True)

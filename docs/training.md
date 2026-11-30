@@ -1,15 +1,15 @@
 # Training
 
-`mlops train` runs a LoRA supervised fine-tune from a YAML config and leaves a record in
+`quollity train` runs a LoRA supervised fine-tune from a YAML config and leaves a record in
 MLflow that answers "what exactly entered this experiment" (decision 5).
 
 ## Run
 
 ```sh
 uv sync --extra train                 # once
-cp src/mlops/train/configs/example.yaml my-run.yaml   # edit it
-uv run mlops train --config my-run.yaml
-uv run mlops train --config my-run.yaml --max-steps 2   # a short proof run; the config is unchanged
+cp src/quollity/train/configs/example.yaml my-run.yaml   # edit it
+uv run quollity train --config my-run.yaml
+uv run quollity train --config my-run.yaml --max-steps 2   # a short proof run; the config is unchanged
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
@@ -20,29 +20,29 @@ The file-based `./mlruns` store is refused by this MLflow build; use SQLite or a
 
 | Where | What |
 | :--- | :--- |
-| Tags `mlops.env.*` | Git commit and dirtiness, `uv.lock` sha256, Python, CPU, GPUs, versions of every tracked package, the three vendored upstream SHAs |
+| Tags `quollity.env.*` | Git commit and dirtiness, `uv.lock` sha256, Python, CPU, GPUs, versions of every tracked package, the three vendored upstream SHAs |
 | Artefact `provenance/execution_conditions.json` | The same, unflattened, plus OS and memory |
-| Run input + tags `mlops.dataset.*` | The DVC hash from the dataset's `.dvc` sidecar. With `allow_untracked: true` (fixtures only) a sha256 and `mlops.dataset.tracking=none` instead |
+| Run input + tags `quollity.dataset.*` | The DVC hash from the dataset's `.dvc` sidecar. With `allow_untracked: true` (fixtures only) a sha256 and `quollity.dataset.tracking=none` instead |
 | Params `cfg.*` + artefact `config/train.yaml` | The resolved config, every field |
 | Metrics `train_loss`, `learning_rate`, ... | From the Trainer's MLflow reporter |
-| Metrics `resource.*` + tags `mlops.energy_*` | Wall-clock, CPU seconds, peak RSS; RAPL joules when `/sys/class/powercap` is readable, else `energy_measured=false` |
-| LoggedModel `base:<name>` | External model, `mlops.lineage.kind=base`, HF id and revision (for a local directory: `model.hub.id` and `model.hub.commit`, plus `mlops.weights.sha256`) |
+| Metrics `resource.*` + tags `quollity.energy_*` | Wall-clock, CPU seconds, peak RSS; RAPL joules when `/sys/class/powercap` is readable, else `energy_measured=false` |
+| LoggedModel `base:<name>` | External model, `quollity.lineage.kind=base`, HF id and revision (for a local directory: `model.hub.id` and `model.hub.commit`, plus `quollity.weights.sha256`) |
 | Artefact `model/weights_sha256.json` | For a local model directory: sha256 of each `*.safetensors` file |
-| Tags `mlops.train.method`, `mlops.train.max_steps_override` | `lora` or `qlora-nf4`; the `--max-steps` value, or `none` |
-| LoggedModel `<run_name>` | The adapter (safetensors), `mlops.lineage.kind=finetuned`, `mlops.lineage.parent=<base model id>` |
+| Tags `quollity.train.method`, `quollity.train.max_steps_override` | `lora` or `qlora-nf4`; the `--max-steps` value, or `none` |
+| LoggedModel `<run_name>` | The adapter (safetensors), `quollity.lineage.kind=finetuned`, `quollity.lineage.parent=<base model id>` |
 
-Tags `mlops.model_id` and `mlops.base_model_id` on the run point at the two models.
+Tags `quollity.model_id` and `quollity.base_model_id` on the run point at the two models.
 
 ## Config fields
 
-See the comments in `src/mlops/train/configs/example.yaml`. Pin `model.revision` to a
+See the comments in `src/quollity/train/configs/example.yaml`. Pin `model.revision` to a
 commit SHA for anything you intend to cite; `main` moves.
 
 A local directory (`model.id: runs/models/...`) has no revision. Record where it came from with
 `model.hub: {id, commit}` and pin its weights with `model.weights_sha256: {file: sha256}`, using the Hub's
 LFS sha256 for that commit. The run refuses a copy that differs. That is not hypothetical: on 2026-11-15
 the local Phi-4-mini copy had one corrupt weight shard of the right size (decision 36).
-`src/mlops/train/configs/assemble-v1-phi-4-mini.yaml` is the worked example.
+`src/quollity/train/configs/assemble-v1-phi-4-mini.yaml` is the worked example.
 
 `model.load_in_4bit: true` is QLoRA: NF4 base weights via bitsandbytes, with LoRA trained on top. It runs
 on CPU. `training.gradient_checkpointing: true` recomputes activations to save memory on long rows.
@@ -55,13 +55,13 @@ untracked path unless the config says `allow_untracked: true`, and then marks th
 
 ## Tool-use data
 
-`mlops dataset split` writes `train.jsonl` in TRL's conversational format with tool turns: assistant
+`quollity dataset split` writes `train.jsonl` in TRL's conversational format with tool turns: assistant
 messages carry `tool_calls`, results are `{"role": "tool", "name": ..., "content": ...}`, and `tools` is the
 tool list as a JSON string. TRL 1.17.1 passes all three to the tokenizer's chat template, so **the model's
 template decides whether any of it survives** (decision 31). Before the model is loaded the runner renders every
 tool-use example and refuses a template that loses the tool definitions, a call's name or arguments, a result or the
 answer, and data longer than `training.max_length`. Plain-text data is reported `not_applicable`, not `verified`
-(tag `mlops.chat_template.tools`).
+(tag `quollity.chat_template.tools`).
 
 - **Template.** I checked two: Qwen2.5's carries tool support, and `HuggingFaceTB/SmolLM2-135M-Instruct`'s
   does not. Check yours; the preflight does. SmolLM2 it drops the tools list and renders a call as an empty turn, silently. For such a model set
@@ -74,8 +74,8 @@ answer, and data longer than `training.max_length`. Plain-text data is reported 
   mask (TRL ships training templates for several families, listed in `trl/chat_templates/`; I ran only Qwen2.5's). Shown on two examples with a
   random-weight Qwen2.5-style model: the labelled text was the two calls and the answer only.
 
-The wiring proof is `MLOPS_RUN_SLOW=1 uv run pytest tests/test_train_tools.py`: a two-example, two-step run on
-conversations built by `mlops dataset`, with `trl-internal-testing/tiny-Qwen2ForCausalLM-2.5`. It proves the wiring. It does
+The wiring proof is `QUOLLITY_RUN_SLOW=1 uv run pytest tests/test_train_tools.py`: a two-example, two-step run on
+conversations built by `quollity dataset`, with `trl-internal-testing/tiny-Qwen2ForCausalLM-2.5`. It proves the wiring. It does
 not show that a model learns tool use, and its loss means nothing.
 
 ## Loading weights

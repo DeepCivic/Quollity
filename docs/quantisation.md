@@ -1,36 +1,36 @@
 # Quantisation
 
-`mlops quantise` turns a Hugging Face model directory into a quantised GGUF with the
+`quollity quantise` turns a Hugging Face model directory into a quantised GGUF with the
 pinned llama.cpp build and records it as a LoggedModel with lineage (decision 13).
-`mlops serve` runs that GGUF behind an OpenAI-compatible endpoint so the same evaluation
+`quollity serve` runs that GGUF behind an OpenAI-compatible endpoint so the same evaluation
 and the performance benchmark can be pointed at it.
 
 ```sh
-uv run mlops quantise --fetch-only                      # once: binaries, source, converter env
-uv run mlops quantise --model-path runs/merged/<name> --method Q8_0 --out runs/quant/<name>-q8
-uv run mlops quantise --model-path runs/merged/<name> --method Q4_K_M --out runs/quant/<name>-q4
-uv run mlops serve --model-id <quantised model id> --alias <name>-q8     # foreground
+uv run quollity quantise --fetch-only                      # once: binaries, source, converter env
+uv run quollity quantise --model-path runs/merged/<name> --method Q8_0 --out runs/quant/<name>-q8
+uv run quollity quantise --model-path runs/merged/<name> --method Q4_K_M --out runs/quant/<name>-q4
+uv run quollity serve --model-id <quantised model id> --alias <name>-q8     # foreground
 # in another shell, with the two `export` lines `serve` printed:
-uv run mlops eval --model openai-api/llamacpp/<name>-q8 --mlflow-model-id <quantised model id> \
+uv run quollity eval --model openai-api/llamacpp/<name>-q8 --mlflow-model-id <quantised model id> \
     --dataset data/evalsets/<set> --servers gleif,ausecon
-uv run mlops compare <fp run id> <quantised run id> --attach
+uv run quollity compare <fp run id> <quantised run id> --attach
 ```
 
-The parent defaults to the adapter id in `mlops-merge.json` when `--model-path` is a
-`mlops merge` output; pass `--parent <LoggedModel id>` for a base model directory.
+The parent defaults to the adapter id in `quollity-merge.json` when `--model-path` is a
+`quollity merge` output; pass `--parent <LoggedModel id>` for a base model directory.
 
 ## What is recorded
 
 | Where | What |
 | :--- | :--- |
-| LoggedModel, `mlops.lineage.kind=quantised`, `mlops.lineage.parent=<id>` | The GGUF (unless `--no-upload`), `mlops.quant.method`, `mlops.quant.build` (llama.cpp tag and commit), `mlops.gguf.sha256`, `mlops.gguf.bytes`, `mlops.gguf.path`, and the HF id and dataset hash copied from the parent |
-| Run in experiment `quantise` | Params (method, intermediate precision, llama.cpp pin), `resource.*` metrics and energy tags, `gguf.bytes`, execution conditions, tags `mlops.model_id` and `mlops.parent_model_id` |
-| `<out>/mlops-quantise.json` | The same ids, for scripting |
+| LoggedModel, `quollity.lineage.kind=quantised`, `quollity.lineage.parent=<id>` | The GGUF (unless `--no-upload`), `quollity.quant.method`, `quollity.quant.build` (llama.cpp tag and commit), `quollity.gguf.sha256`, `quollity.gguf.bytes`, `quollity.gguf.path`, and the HF id and dataset hash copied from the parent |
+| Run in experiment `quantise` | Params (method, intermediate precision, llama.cpp pin), `resource.*` metrics and energy tags, `gguf.bytes`, execution conditions, tags `quollity.model_id` and `quollity.parent_model_id` |
+| `<out>/quollity-quantise.json` | The same ids, for scripting |
 
-An evaluation run of the served model carries `mlops.model_id` and the contract's
-`model.lineage_kind = quantised`, so `mlops compare` between the full-precision run and
+An evaluation run of the served model carries `quollity.model_id` and the contract's
+`model.lineage_kind = quantised`, so `quollity compare` between the full-precision run and
 the quantised run is the "quality versus compression" evidence the review asks for, and
-`mlops perf` (docs/performance.md) against the same server gives the cost side.
+`quollity perf` (docs/performance.md) against the same server gives the cost side.
 
 ## The pin
 
@@ -58,12 +58,12 @@ wired; decision 13 says what reopens them.
 
 ## Serving for evaluation
 
-`mlops serve` starts `llama-server --jinja --no-webui` and prints the two environment
+`quollity serve` starts `llama-server --jinja --no-webui` and prints the two environment
 variables Inspect's `openai-api` provider reads. The model string is
 `openai-api/llamacpp/<alias>`. Tool calling goes through llama.cpp's chat-template
 handling; a model whose template has no tool-call format falls back to llama.cpp's
 generic handler, and that fallback is part of what the evaluation measures. The server
-writes `runs/serve/<port>.json` (pid, GGUF, model id) so `mlops perf` can find the
+writes `runs/serve/<port>.json` (pid, GGUF, model id) so `quollity perf` can find the
 process to measure.
 
 GPU: the pinned archive is the CPU build. A CUDA, Vulkan or ROCm build of the same
@@ -75,5 +75,5 @@ release is a different asset; change `pin.asset` in the spec (URL and sha256) an
 On 2026-11-13 the session that wrote this could download and checksum the archive but
 was not permitted to execute the fetched binaries or the converter. The end-to-end chain
 (fetch, convert SmolLM2-135M-Instruct, Q8_0, record) is `tests/test_quantise.py
-::test_quantise_end_to_end`, opt-in with `MLOPS_RUN_SLOW=1`; run it once on a machine
+::test_quantise_end_to_end`, opt-in with `QUOLLITY_RUN_SLOW=1`; run it once on a machine
 that may execute them and record the outcome here.

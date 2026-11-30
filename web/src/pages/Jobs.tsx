@@ -15,7 +15,7 @@ const LIVE: JobState[] = ["queued", "running"];
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
 
-/** `mlops <kind> <args>`, as the job will run it. Arguments are split like a shell would, never run by one. */
+/** `quollity <kind> <args>`, as the job will run it. Arguments are split like a shell would, never run by one. */
 function SubmitForm({ onDone }: { onDone: () => void }) {
   const [kind, setKind] = useState<string>("train");
   const [args, setArgs] = useState("");
@@ -51,7 +51,7 @@ function SubmitForm({ onDone }: { onDone: () => void }) {
           <select className="h-9 rounded-md border border-border bg-background px-2" value={kind} onChange={(e) => setKind(e.target.value)}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
-                mlops {k}
+                quollity {k}
               </option>
             ))}
           </select>
@@ -69,7 +69,7 @@ function SubmitForm({ onDone }: { onDone: () => void }) {
         </label>
         <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">
           Arguments
-          <Input value={args} onChange={(e) => setArgs(e.target.value)} placeholder="--config src/mlops/train/configs/example.yaml" className="font-mono" />
+          <Input value={args} onChange={(e) => setArgs(e.target.value)} placeholder="--config src/quollity/train/configs/example.yaml" className="font-mono" />
         </label>
         {backend === "cloud" && (
           <>
@@ -123,7 +123,7 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
         </TD>
         <TD>
           <Mono>
-            mlops {job.kind} {job.args.join(" ")}
+            quollity {job.kind} {job.args.join(" ")}
           </Mono>
           {job.backend === "cloud" && (
             <div className="mt-1">
@@ -200,7 +200,7 @@ export function Jobs() {
         sub="Train, evaluate, quantise or measure as a job: on the machine serving this page, one at a time, or on a cloud machine SkyPilot provisions and removes afterwards. Each run a job starts is linked here."
       />
       <SubmitForm onDone={reload} />
-      <Gate state={jobs} empty={(d) => !d.length && "No jobs yet. Submit one above, or with `mlops job submit`."}>
+      <Gate state={jobs} empty={(d) => !d.length && "No jobs yet. Submit one above, or with `quollity job submit`."}>
         {(rows) => (
           <Card>
             <Table>

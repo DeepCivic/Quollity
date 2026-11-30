@@ -1,16 +1,16 @@
 # Jobs
 
 Phase 3 of the platform plan (decision 51), as built in decision 60. A job is an ordinary
-`mlops train`, `eval`, `quantise` or `perf` command, run by a backend instead of in your
+`quollity train`, `eval`, `quantise` or `perf` command, run by a backend instead of in your
 terminal. The run reaches MLflow exactly as it does when you type the command, tagged
-`mlops.job=<id>` so a job links to its runs.
+`quollity.job=<id>` so a job links to its runs.
 
 ```sh
-mlops job submit train -- --config src/mlops/train/configs/assemble-v1-phi-4-mini.yaml
-mlops job list                 # every job, newest first
-mlops job status j-1a2b3c4d5e6f
-mlops job logs j-1a2b3c4d5e6f --tail 50
-mlops job cancel j-1a2b3c4d5e6f
+quollity job submit train -- --config src/quollity/train/configs/assemble-v1-phi-4-mini.yaml
+quollity job list                 # every job, newest first
+quollity job status j-1a2b3c4d5e6f
+quollity job logs j-1a2b3c4d5e6f --tail 50
+quollity job cancel j-1a2b3c4d5e6f
 ```
 
 Everything after `--` is the command's own arguments, passed as they are (never through a shell).
@@ -35,14 +35,14 @@ so two trainings do not compete for memory.
 Each job has a folder under `runs/jobs/<id>/` (gitignored): `job.json` (what was asked, by whom),
 `log` (its output), and `result.json` once it ends. A small supervisor process per job holds the
 turn, runs the command and records how it ended. That folder is the only job state there is;
-`MLOPS_JOBS_DIR` points somewhere else.
+`QUOLLITY_JOBS_DIR` points somewhere else.
 
 There are no CPU or memory limits: a local job uses the machine as it is. Resources belong to the
 cloud backend, and the local one refuses a job that asks for them.
 
 ## The Jobs page
 
-`mlops surface` has a Jobs page: pick the command, type its arguments, submit. It lists every job
+`quollity surface` has a Jobs page: pick the command, type its arguments, submit. It lists every job
 with its state, who submitted it, when, and links to the runs it started; each row opens its log
 and can be cancelled while queued or running. The page looks again every five seconds while
 anything is queued or running.
@@ -58,7 +58,7 @@ others), removed when the job ends (decision 61). It is a SkyPilot managed job, 
 is taken back it is restarted on another, and the state shows `running` with "restarting on another".
 
 ```sh
-mlops job submit --backend cloud --gpus A100:1 --infra runpod --spot train -- --config <config>
+quollity job submit --backend cloud --gpus A100:1 --infra runpod --spot train -- --config <config>
 ```
 
 `--gpus` takes SkyPilot's form (`A100:1`, `H100:8`, `L4`); `--infra` names the provider, optionally
@@ -82,7 +82,7 @@ with a region (`aws/us-east-1`); leave it out for the cheapest that fits. `--cpu
 | Needs | Why |
 | :--- | :--- |
 | `MLFLOW_TRACKING_URI` set to an `http(s)` MLflow server the cloud machine can reach | That is where its runs go; it cannot reach a SQLite file on this machine |
-| DVC's default remote is a cloud store (`mlops connect dvc <name> --default`, then `dvc push`) | The job runs `dvc pull` there; it cannot reach `.dvcstore` on this machine |
+| DVC's default remote is a cloud store (`quollity connect dvc <name> --default`, then `dvc push`) | The job runs `dvc pull` there; it cannot reach `.dvcstore` on this machine |
 | The connection's credential variables set here | They are passed to the job as SkyPilot secrets |
 
 The machine syncs this checkout (without what `.gitignore` leaves out), installs uv 0.13.8, runs
@@ -92,27 +92,27 @@ version after `uv sync`, because `uv.lock` takes torch from the CPU index (decis
 
 Credentials go as SkyPilot secrets, never in the task's text or in `runs/jobs/cloud/<id>/job.json`
 (which keeps their names only): the connection's variables, and any of `MLFLOW_TRACKING_TOKEN`,
-`MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD`, `MLOPS_JOB_CLIENT_ID`,
-`MLOPS_JOB_CLIENT_SECRET`, `MLOPS_OIDC_ISSUER` and `HF_TOKEN` that are set here.
+`MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD`, `QUOLLITY_JOB_CLIENT_ID`,
+`QUOLLITY_JOB_CLIENT_SECRET`, `QUOLLITY_OIDC_ISSUER` and `HF_TOKEN` that are set here.
 
 ### Signing a cloud job in to the team server
 
 A person's sign-in token lasts five minutes and a training job runs for hours, so a job signs in as
 a service account with the OAuth client credentials grant, fetching a fresh token before the last
-expires (`mlops.jobs.signin`). Once, in Keycloak's admin console, realm `mlops`:
+expires (`quollity.jobs.signin`). Once, in Keycloak's admin console, realm `quollity`:
 
-1. Create a client `mlops-jobs`: client authentication on, service accounts on, standard flow off.
+1. Create a client `quollity-jobs`: client authentication on, service accounts on, standard flow off.
    Copy its secret.
-2. On that client, add two mappers: an **Audience** mapper with included client audience `mlops`
+2. On that client, add two mappers: an **Audience** mapper with included client audience `quollity`
    (the team server checks it), and a **Group Membership** mapper with token claim name `groups`,
    full group path off.
 3. Under the client's service account roles, open the service account user and add it to each
    team's group (`team-<name>`) whose projects jobs should write to.
 
-Then set `MLOPS_JOB_CLIENT_ID=mlops-jobs`, `MLOPS_JOB_CLIENT_SECRET` and `MLOPS_OIDC_ISSUER` where you
-submit. MLflow records the service account (`service-account-mlops-jobs`) as each run's user; the
-person who submitted the job is in the run's `mlops.submitted_by` tag, and every run a job starts
-also carries `mlops.job`.
+Then set `QUOLLITY_JOB_CLIENT_ID=quollity-jobs`, `QUOLLITY_JOB_CLIENT_SECRET` and `QUOLLITY_OIDC_ISSUER` where you
+submit. MLflow records the service account (`service-account-quollity-jobs`) as each run's user; the
+person who submitted the job is in the run's `quollity.submitted_by` tag, and every run a job starts
+also carries `quollity.job`.
 
 ### Known limits
 

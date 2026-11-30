@@ -18,8 +18,8 @@ PostgreSQL holds three databases, each with its own login role: `keycloak`, `mlf
 and `mlflow_auth` (MLflow's users and permissions). They are created by
 `deploy/team/initdb/10-databases.sh` the first time the volume is initialised.
 
-Keycloak imports `deploy/team/realm/mlops-realm.json` on first start: realm `mlops`, client
-`mlops`, groups `team-demo` and `team-demo-admins`, and two test users, `member1` (in
+Keycloak imports `deploy/team/realm/quollity-realm.json` on first start: realm `quollity`, client
+`quollity`, groups `team-demo` and `team-demo-admins`, and two test users, `member1` (in
 `team-demo`) and `admin1` (in both). The client secret and the passwords are written in the
 file as `${VARIABLE}` names, and Keycloak substitutes them from its environment at import.
 
@@ -30,15 +30,15 @@ compose stops with an error if one is unset.
 
 | Variable | Used by |
 | :--- | :--- |
-| `MLOPS_PG_SUPERUSER_PASSWORD` | PostgreSQL's `postgres` superuser |
-| `MLOPS_PG_KEYCLOAK_PASSWORD` | the `keycloak` role; Keycloak's database login |
-| `MLOPS_PG_MLFLOW_PASSWORD` | the `mlflow` role; MLflow's tracking and auth databases |
-| `MLOPS_KC_ADMIN_PASSWORD` | Keycloak's bootstrap admin `kcadmin` (master realm) |
-| `MLOPS_OIDC_CLIENT_SECRET` | the `mlops` client in Keycloak and oauth2-proxy |
-| `MLOPS_OAUTH2_COOKIE_SECRET` | oauth2-proxy's cookie encryption; 16, 24 or 32 characters |
-| `MLOPS_TEST_MEMBER_PASSWORD`, `MLOPS_TEST_ADMIN_PASSWORD` | the test users `member1` and `admin1` |
-| `MLOPS_MLFLOW_ADMIN_PASSWORD` | MLflow's own bootstrap admin `mlflow-admin`, created on first start (`mlops team server`) |
-| `MLOPS_MLFLOW_SECRET_KEY` | signs MLflow's CSRF tokens; the same value for every server process (`mlops team server`) |
+| `QUOLLITY_PG_SUPERUSER_PASSWORD` | PostgreSQL's `postgres` superuser |
+| `QUOLLITY_PG_KEYCLOAK_PASSWORD` | the `keycloak` role; Keycloak's database login |
+| `QUOLLITY_PG_MLFLOW_PASSWORD` | the `mlflow` role; MLflow's tracking and auth databases |
+| `QUOLLITY_KC_ADMIN_PASSWORD` | Keycloak's bootstrap admin `kcadmin` (master realm) |
+| `QUOLLITY_OIDC_CLIENT_SECRET` | the `quollity` client in Keycloak and oauth2-proxy |
+| `QUOLLITY_OAUTH2_COOKIE_SECRET` | oauth2-proxy's cookie encryption; 16, 24 or 32 characters |
+| `QUOLLITY_TEST_MEMBER_PASSWORD`, `QUOLLITY_TEST_ADMIN_PASSWORD` | the test users `member1` and `admin1` |
+| `QUOLLITY_MLFLOW_ADMIN_PASSWORD` | MLflow's own bootstrap admin `mlflow-admin`, created on first start (`quollity team server`) |
+| `QUOLLITY_MLFLOW_SECRET_KEY` | signs MLflow's CSRF tokens; the same value for every server process (`quollity team server`) |
 
 Keep them in a file outside the repository, readable only by you, and load it into the shell
 that runs compose. For example, from the VSCodium flatpak, where the host podman is reached
@@ -68,12 +68,12 @@ container's environment or a log.
 
 | Variable | What it is |
 | :--- | :--- |
-| `MLOPS_DOMAIN` | The name people use, such as `mlops.example.org`. It must resolve to this host, for people and for this host itself |
-| `MLOPS_TLS` | An email address to get certificates from a public CA (port 443 must then be reachable from the internet), or `internal` for Caddy's own CA |
+| `QUOLLITY_DOMAIN` | The name people use, such as `quollity.example.org`. It must resolve to this host, for people and for this host itself |
+| `QUOLLITY_TLS` | An email address to get certificates from a public CA (port 443 must then be reachable from the internet), or `internal` for Caddy's own CA |
 
 ```sh
 podman compose -f deploy/team/compose.yaml -f deploy/team/compose.tls.yaml up -d
-MLOPS_DOMAIN=mlops.example.org mlops team server --teams demo
+QUOLLITY_DOMAIN=quollity.example.org quollity team server --teams demo
 ```
 
 | Address | Service |
@@ -83,8 +83,8 @@ MLOPS_DOMAIN=mlops.example.org mlops team server --teams demo
 | `https://<domain>:9443` | sign-in (Keycloak) |
 
 One domain with a port per service needs one DNS name and no path rewriting. Everything
-follows `MLOPS_DOMAIN`: Keycloak's hostname (the issuer in every token), both proxies' issuer and
-redirect URLs, the realm's redirect URIs, and `mlops team server`'s default `--issuer`. Cookies
+follows `QUOLLITY_DOMAIN`: Keycloak's hostname (the issuer in every token), both proxies' issuer and
+redirect URLs, the realm's redirect URIs, and `quollity team server`'s default `--issuer`. Cookies
 are marked secure. Behind Caddy, Keycloak, both proxies and MLflow still bind to 127.0.0.1.
 
 Things to know:
@@ -92,9 +92,9 @@ Things to know:
 - Rootless podman cannot bind port 443 unless `net.ipv4.ip_unprivileged_port_start` is 443 or
   lower on the host.
 - The realm is imported on Keycloak's first start only. An existing realm keeps its
-  `localhost` redirect URIs: add the https ones to the `mlops` client in Keycloak's admin
+  `localhost` redirect URIs: add the https ones to the `quollity` client in Keycloak's admin
   console.
-- With `MLOPS_TLS=internal`, browsers, both proxies and `mlops team server` all fetch from
+- With `QUOLLITY_TLS=internal`, browsers, both proxies and `quollity team server` all fetch from
   `https://<domain>:9443` and must trust Caddy's root certificate, which is in the
   `caddy-data` volume under `caddy/pki/authorities/local/root.crt`. Nothing here installs it
   for them.
@@ -108,33 +108,33 @@ Things to know:
 MLflow's tracking store uses the `mlflow` database through pg8000 (decision 54):
 
 ```
-postgresql+pg8000://mlflow:<MLOPS_PG_MLFLOW_PASSWORD>@127.0.0.1:5433/mlflow
+postgresql+pg8000://mlflow:<QUOLLITY_PG_MLFLOW_PASSWORD>@127.0.0.1:5433/mlflow
 ```
 
 ## The MLflow server
 
 ```sh
-mlops team server --teams demo   # MLflow on 127.0.0.1:5050; people use http://localhost:4180
+quollity team server --teams demo   # MLflow on 127.0.0.1:5050; people use http://localhost:4180
 ```
 
-It needs `MLOPS_PG_MLFLOW_PASSWORD`, `MLOPS_MLFLOW_ADMIN_PASSWORD` and `MLOPS_MLFLOW_SECRET_KEY`
-in its environment, and the team names in `--teams` (or `MLOPS_TEAMS`), comma-separated; it
+It needs `QUOLLITY_PG_MLFLOW_PASSWORD`, `QUOLLITY_MLFLOW_ADMIN_PASSWORD` and `QUOLLITY_MLFLOW_SECRET_KEY`
+in its environment, and the team names in `--teams` (or `QUOLLITY_TEAMS`), comma-separated; it
 will not start without them. It runs `mlflow server --app-name basic-auth` on PostgreSQL. The tracking
 address goes in through `MLFLOW_BACKEND_STORE_URI`, so the password is not on the command
 line. MLflow's auth settings must be an ini file, and MLflow does not expand environment
 variables in it, so the launcher writes that file with mode 600 to
-`$XDG_RUNTIME_DIR/mlops-team/` and deletes it when the server stops. `AWS_PROFILE` is
+`$XDG_RUNTIME_DIR/quollity-team/` and deletes it when the server stops. `AWS_PROFILE` is
 removed from the server's environment. `--artifacts-destination` takes what
-`mlops connect mlflow` prints.
+`quollity connect mlflow` prints.
 
 ### How a request is signed in
 
-MLflow's auth settings name `mlops.team_auth:authenticate` as the `authorization_function`.
+MLflow's auth settings name `quollity.team_auth:authenticate` as the `authorization_function`.
 oauth2-proxy signs the person in with Keycloak and forwards their ID token as
 `Authorization: Bearer`. The function then:
 
 1. Verifies the token: signature against the realm's published keys, issuer, audience
-   `mlops`, expiry (30 s leeway). Anything else gets 401, including a request that bypasses
+   `quollity`, expiry (30 s leeway). Anything else gets 401, including a request that bypasses
    the proxy, with or without a made-up `X-Forwarded-User`.
 2. Uses `preferred_username` as the MLflow user, and creates that user on first sign-in with a
    random password nobody is told. The name `mlflow-admin` is refused.
@@ -149,13 +149,13 @@ Keycloak's tokens last 5 minutes, so oauth2-proxy refreshes the session every 4
 ### Using another sign-in provider
 
 Nothing between the browser and MLflow is specific to Keycloak (decision 56). oauth2-proxy uses
-its generic `oidc` provider, and `mlops.team_auth` trusts one OpenID Connect issuer, found by
+its generic `oidc` provider, and `quollity.team_auth` trusts one OpenID Connect issuer, found by
 discovery. Keycloak is the bundled default. There are two ways to use something else:
 
 | Route | When | What to set |
 | :--- | :--- | :--- |
-| **Broker through Keycloak** (recommended) | Several providers at once; providers that are not OpenID Connect (GitHub); providers with no groups (Google) | Add each provider under *Identity providers* in the `mlops` realm. Nothing changes here: MLflow still trusts Keycloak, and teams are still Keycloak groups |
-| **Point straight at the provider** | One OpenID Connect provider that sends group names, such as Entra ID, Authentik, GitLab or Dex | `MLOPS_OIDC_ISSUER`, `MLOPS_OIDC_CLIENT_ID` and `MLOPS_OIDC_CLIENT_SECRET` for the proxies; `mlops team server --issuer … --audience <client id>` and, if needed, `--username-claims` and `--groups-claim`. Start only `postgres` and the proxies |
+| **Broker through Keycloak** (recommended) | Several providers at once; providers that are not OpenID Connect (GitHub); providers with no groups (Google) | Add each provider under *Identity providers* in the `quollity` realm. Nothing changes here: MLflow still trusts Keycloak, and teams are still Keycloak groups |
+| **Point straight at the provider** | One OpenID Connect provider that sends group names, such as Entra ID, Authentik, GitLab or Dex | `QUOLLITY_OIDC_ISSUER`, `QUOLLITY_OIDC_CLIENT_ID` and `QUOLLITY_OIDC_CLIENT_SECRET` for the proxies; `quollity team server --issuer … --audience <client id>` and, if needed, `--username-claims` and `--groups-claim`. Start only `postgres` and the proxies |
 
 What the provider must give, either way:
 
@@ -174,10 +174,10 @@ not carry over. Choose the claim before the team starts.
 
 ### Teams are workspaces
 
-`mlops team server` starts MLflow with `--enable-workspaces`. The workspace store is the
+`quollity team server` starts MLflow with `--enable-workspaces`. The workspace store is the
 tracking database. Requests choose a workspace with the `X-MLFLOW-WORKSPACE` header, and
 MLflow's own pages do this for you. To make a team, add its name to `--teams` (or
-`MLOPS_TEAMS`) and restart the server, then create the two groups in Keycloak and add people to
+`QUOLLITY_TEAMS`) and restart the server, then create the two groups in Keycloak and add people to
 them. A `team-<name>` group whose name is not declared is ignored, and the server log says so,
 so a misspelt group (`team-dmeo`) creates no workspace and gives nobody anything (backlog R11).
 Taking a name off the list removes its members' grants on their next request; the workspace
@@ -204,15 +204,15 @@ server host who calls `127.0.0.1:5050` directly with a valid token is.
 ## The surface
 
 ```sh
-mlops surface --team-server http://127.0.0.1:5050    # on 127.0.0.1:8600; people use http://localhost:4181
+quollity surface --team-server http://127.0.0.1:5050    # on 127.0.0.1:8600; people use http://localhost:4181
 ```
 
 A second oauth2-proxy (`oauth2-proxy-surface`, `:4181`) signs people in and forwards their ID
 token. The surface stores no session. For each request, middleware holds the token and the
-chosen team (`X-MLFLOW-WORKSPACE`), and `mlops.surface.forward.ForwardedIdentity`, registered
+chosen team (`X-MLFLOW-WORKSPACE`), and `quollity.surface.forward.ForwardedIdentity`, registered
 with MLflow as a request header provider (`pyproject.toml`), adds them to every MLflow call
 made while serving it. Every page, old and new, reads and writes as the person signed in.
-MLflow, through `mlops.team_auth`, decides what they may do.
+MLflow, through `quollity.team_auth`, decides what they may do.
 
 The surface refuses to start with `--team-server` if `MLFLOW_TRACKING_TOKEN`,
 `MLFLOW_TRACKING_USERNAME` or `MLFLOW_TRACKING_PASSWORD` is set. MLflow sends those after the
@@ -276,7 +276,7 @@ oauth2-proxy, working in workspace `demo`, which was created by the first sign-i
 
 That table was run before runs were attributed. Since 2026-11-30 (backlog R6) a run's
 `user_id` and its `mlflow.user` tag are set to the signed-in user, whatever the client sends,
-by `mlops.team_auth` before MLflow's handler reads the request. A run created over REST without
+by `quollity.team_auth` before MLflow's handler reads the request. A run created over REST without
 a `user_id` gets one the same way. Checked against MLflow's own run-creation handler in
 `tests/test_team_auth.py`, not yet against the running stack. Projects are attributed because
 MLflow records their creator as an ownership grant.
@@ -303,7 +303,7 @@ Any provider, on 2026-11-25, after switching both proxies from `keycloak-oidc` t
 - The sign-in and workspace checks above gave the same results: `member1` USE and `admin1`
   MANAGE in `demo`, every bypass 401, members denied deleting projects and creating roles (403),
   and the admin allowed both.
-- With `mlops team server --username-claims email`, the same Keycloak users came through as
+- With `quollity team server --username-claims email`, the same Keycloak users came through as
   `member1@example.invalid` and `admin1@example.invalid`. The admin had `MANAGE` and the
   `team-members` role in `demo`.
 

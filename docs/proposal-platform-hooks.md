@@ -10,7 +10,7 @@ GitHub repository on 2026-11-17 and 2026-11-18, not from memory.
 | :--- | :--- | :--- |
 | Compute | Local or a cloud provider, either optional | Two job backends behind one interface (§3) |
 | Storage | Local or a cloud provider, either optional | Connections cover local paths and S3, GCS, Azure (§1) |
-| DVC and `mlops` over MCP | Design the server here; it is built as a separate project | §4 is that design |
+| DVC and `quollity` over MCP | Design the server here; it is built as a separate project | §4 is that design |
 | Notebooks | Whichever is permissive enough to redistribute | JupyterHub + JupyterLab (§3) |
 | Users | A team; projects are shared | Team workspaces with shared projects (§5) |
 | Sign-in provider | Keycloak, for now | One OIDC front for every web service (§5) |
@@ -26,7 +26,7 @@ that team; there are no private per-user projects. If that reading is wrong, §5
 | :--- | :--- | :--- |
 | Storage and data | One DVC remote, `local` → `../.dvcstore`. `ingest/` reads Parquet against contracts and records identity (decision 23) | Naming an outside store once and having DVC, MLflow and `ingest` all use it |
 | MCP operability | Vendored MLflow ships an MCP server (`packages/mlflow/mlflow/mcp/`). Servers in `tools/mcp/` are evaluation subjects | Servers a team member can use to drive the platform |
-| Experiments surface | `mlops surface` reads and reviews, loopback only. Decision 15 deferred job launch: "needs a job runner and, with it, authentication" | Notebooks, job launch, a leaderboard, more than one user |
+| Experiments surface | `quollity surface` reads and reviews, loopback only. Decision 15 deferred job launch: "needs a job runner and, with it, authentication" | Notebooks, job launch, a leaderboard, more than one user |
 
 ## 1. Storage and data: connections
 
@@ -42,7 +42,7 @@ all accept them. Every backend the answers need is already in `uv.lock`:
 
 - A committed `connections.yaml` per project: name, kind, URL, and a *reference* to a
   credential (environment variable or keyring entry), never the credential.
-- `mlops connect add|test|list` writes the matching `dvc remote add`, gives the MLflow
+- `quollity connect add|test|list` writes the matching `dvc remote add`, gives the MLflow
   server its `--artifacts-destination`, and lets `ingest` read `<connection>:<path>`.
   Identity recording stays as decision 23 has it.
 - A Connections page on the surface: name, kind, reachable or not. No secret crosses the
@@ -73,7 +73,7 @@ A committed `.mcp.json`, each server pinned exactly, run over stdio:
 | `local` | The host's podman, the way decision 20 already runs MCP servers | Existing pattern, no new dependency |
 | `cloud` | AWS, GCP, Azure and 20+ other providers, Kubernetes or Slurm | SkyPilot, Apache-2.0 |
 
-A job is an ordinary `uv run mlops train` (or `eval`, `quantise`, `perf`) with a config
+A job is an ordinary `uv run quollity train` (or `eval`, `quantise`, `perf`) with a config
 and a connection, so the record reaches MLflow exactly as today whichever backend ran it.
 The surface stays stateless: job state lives in podman or SkyPilot, results in MLflow.
 SkyPilot can also reach local hardware, but only through Kubernetes or Slurm (its README's
@@ -104,8 +104,8 @@ belongs to the phase that adopts it.
 (querying runs, experiments, models, traces) is left to it, not repeated.
 
 **Shape.**
-- Depends on `mlops` at an exact version and calls the same Python functions the CLI and
-  the surface call; it never shells out to `mlops` or `dvc`. One behaviour on all three
+- Depends on `quollity` at an exact version and calls the same Python functions the CLI and
+  the surface call; it never shells out to `quollity` or `dvc`. One behaviour on all three
   surfaces.
 - Python, on the official SDK `modelcontextprotocol/python-sdk` (MIT; `mcp==2.3.0` is
   already locked here). FastMCP (Apache-2.0) is the alternative MLflow uses.
@@ -129,14 +129,14 @@ before acting.
 | runs | `annotate`, `report`, `bundle_export` | write |
 | leaderboard | `get` (case set) | read |
 
-**Resources.** `mlops://projects`, `mlops://connections`, `mlops://evalsets/{name}`,
-`mlops://runs/{id}/result-v2`, `mlops://jobs/{id}/log`.
+**Resources.** `quollity://projects`, `quollity://connections`, `quollity://evalsets/{name}`,
+`quollity://runs/{id}/result-v2`, `quollity://jobs/{id}/log`.
 
 **Rules it keeps.**
 - Write tools are off unless the server is started with them enabled.
 - No tool returns a credential; connection tools return names and reachability only.
 - Git commits stay with the person: `track` and `finalise` return what to commit.
-- Every write it makes to MLflow is tagged with the user and `mlops.via=mcp`.
+- Every write it makes to MLflow is tagged with the user and `quollity.via=mcp`.
 - Model and checkpoint loading happens inside jobs, not in the server, so the server
   never deserialises an artefact.
 
@@ -161,7 +161,7 @@ split above. Nothing finer is proposed for a small group.
 | :--- | :--- |
 | JupyterHub | OAuthenticator's generic OIDC authenticator (BSD-3-Clause); configuration only |
 | Surface, MLflow server | oauth2-proxy (MIT) in front of both, doing the OIDC exchange with Keycloak and passing the verified user on |
-| MLflow's permissions | MLflow has no built-in OIDC. Its auth config takes a pluggable `authorization_function` (`packages/mlflow/mlflow/server/auth/config.py`); a short function of ours reads the user oauth2-proxy verified and maps it to an MLflow user. That function lives in `src/mlops/`, not in `packages/` |
+| MLflow's permissions | MLflow has no built-in OIDC. Its auth config takes a pluggable `authorization_function` (`packages/mlflow/mlflow/server/auth/config.py`); a short function of ours reads the user oauth2-proxy verified and maps it to an MLflow user. That function lives in `src/quollity/`, not in `packages/` |
 | Platform MCP server (HTTP) | A Keycloak-issued bearer token, checked by the same proxy |
 
 With this, the surface stops being loopback-only for a team deployment and still stores
@@ -177,7 +177,7 @@ before it fails, and the failure is written down when it happens.
 | Step | Change | Touches `packages/`? |
 | :--- | :--- | :--- |
 | 1 | The pluggable `authorization_function` above | No |
-| 2 | Our own auth app. MLflow chooses its auth app by entry point (`[project.entry-points."mlflow.app"]`, where `basic-auth = "mlflow.server.auth:create_app"`) and `mlflow server --app-name`. We register an `mlops` app from our own `pyproject.toml` that reuses the parts of `mlflow.server.auth` that fit and replaces the rest | No |
+| 2 | Our own auth app. MLflow chooses its auth app by entry point (`[project.entry-points."mlflow.app"]`, where `basic-auth = "mlflow.server.auth:create_app"`) and `mlflow server --app-name`. We register an `quollity` app from our own `pyproject.toml` that reuses the parts of `mlflow.server.auth` that fit and replaces the rest | No |
 | 3 | Modify `packages/mlflow/mlflow/server/auth/` directly: replace basic auth with OIDC checked against Keycloak, cut what we do not use, keep the workspace and role model if it still serves | Yes |
 
 At step 3 every change is listed under **Changes made to the upstream sources** in
@@ -206,7 +206,7 @@ per-member cloud credentials.
 ## Fork or depend
 
 Depend on an exact pin until a local change is needed. At the first change, vendor under
-`packages/` and update `PROVENANCE.md`, `NOTICE` and `src/mlops/__init__.py` in one commit.
+`packages/` and update `PROVENANCE.md`, `NOTICE` and `src/quollity/__init__.py` in one commit.
 Each new dependency is ask-first under `AGENTS.md`.
 
 | Component | Licence | Start as |
@@ -222,7 +222,7 @@ Each new dependency is ask-first under `AGENTS.md`.
 
 ## Phasing
 
-1. Connections: `connections.yaml`, `mlops connect`, DVC and MLflow wiring, Connections page.
+1. Connections: `connections.yaml`, `quollity connect`, DVC and MLflow wiring, Connections page.
    Built 2026-11-25 (decision 52); see `docs/connections.md`.
 2. Team: Keycloak, oauth2-proxy, shared MLflow server on PostgreSQL with workspaces, the
    `authorization_function`, Projects page.

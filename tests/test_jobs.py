@@ -10,8 +10,8 @@ import time
 
 import pytest
 
-from mlops import cli, jobs
-from mlops.jobs import local
+from quollity import cli, jobs
+from quollity.jobs import local
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def backend(tmp_path, monkeypatch):
 
 
 def runs(monkeypatch, code: str):
-    """Make the next submitted job run *code* instead of an mlops command."""
+    """Make the next submitted job run *code* instead of an quollity command."""
     monkeypatch.setattr(local, "argv", lambda spec: [sys.executable, "-c", code])
 
 
@@ -107,7 +107,7 @@ def test_inside_a_job_the_job_id_is_set_and_runs_are_tagged_with_it(backend, mon
     db = tmp_path / "mlflow.db"
     runs(monkeypatch, "import mlflow, os, sys; mlflow.set_tracking_uri(sys.argv[1]);"
                       "r = mlflow.start_run(); mlflow.end_run();"
-                      "print(os.environ['MLOPS_JOB_ID'], r.info.run_id)")
+                      "print(os.environ['QUOLLITY_JOB_ID'], r.info.run_id)")
     monkeypatch.setattr(local, "argv", lambda spec, a=local.argv: [*a(spec), f"sqlite:///{db}"])
     job = wait(backend, submit(backend).id, "succeeded", "failed")
     assert job.state == "succeeded", backend.logs(job.id)
@@ -124,11 +124,11 @@ def test_mlflow_finds_the_job_tagger_and_it_tags_only_inside_a_job(monkeypatch):
 
     monkeypatch.delenv(jobs.JOB_ENV, raising=False)
     monkeypatch.delenv(jobs.SUBMITTED_BY_ENV, raising=False)
-    assert "mlops.job" not in resolve_tags()
+    assert "quollity.job" not in resolve_tags()
     monkeypatch.setenv(jobs.JOB_ENV, "j-abc")
     monkeypatch.setenv(jobs.SUBMITTED_BY_ENV, "ana")
     got = resolve_tags()
-    assert (got["mlops.job"], got["mlops.submitted_by"]) == ("j-abc", "ana")
+    assert (got["quollity.job"], got["quollity.submitted_by"]) == ("j-abc", "ana")
 
 
 @pytest.mark.parametrize("bad", ["../../etc", "j-../x", "x-123", "j-nothere"])
@@ -155,7 +155,7 @@ def test_resources_are_checked_when_written(res, match):
 
 def test_the_command_is_a_list_so_an_argument_stays_an_argument():
     spec = jobs.JobSpec("train", ("--config", "x.yaml; rm -rf ~"), submitted_by="ana")
-    assert spec.command() == ["mlops", "train", "--config", "x.yaml; rm -rf ~"]
+    assert spec.command() == ["quollity", "train", "--config", "x.yaml; rm -rf ~"]
 
 
 def test_cli_submit_list_status_and_errors(backend, monkeypatch, capsys):
@@ -177,7 +177,7 @@ def test_cli_submit_list_status_and_errors(backend, monkeypatch, capsys):
 def surface(backend, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from mlops.surface.api import create_app
+    from quollity.surface.api import create_app
 
     db = f"sqlite:///{tmp_path / 'mlflow.db'}"
     monkeypatch.setenv("MLFLOW_TRACKING_URI", db)
@@ -216,8 +216,8 @@ def test_surface_cancels_and_refuses_what_it_should(surface, backend, monkeypatc
 def test_on_the_team_server_a_job_is_submitted_as_the_signed_in_person(backend, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from mlops.surface import queries
-    from mlops.surface.api import create_app
+    from quollity.surface import queries
+    from quollity.surface.api import create_app
 
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.chdir(tmp_path)

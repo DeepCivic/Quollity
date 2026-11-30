@@ -6,17 +6,17 @@ import time
 
 import pytest
 
-from mlops import jobs
-from mlops.jobs import cloud, local
+from quollity import jobs
+from quollity.jobs import cloud, local
 
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv(local.DIR_ENV, str(tmp_path / "jobs"))
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", "https://mlops.example.org:8443")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "https://quollity.example.org:8443")
     conns = tmp_path / "connections.yaml"
     conns.write_text("team-s3:\n  url: s3://bucket/dvc\n  env: [AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY]\n")
-    monkeypatch.setenv("MLOPS_CONNECTIONS", str(conns))
+    monkeypatch.setenv("QUOLLITY_CONNECTIONS", str(conns))
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "made-up-id")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "made-up-secret")  # pragma: allowlist secret -- made-up test value
     for k in cloud.CLOUD_SECRETS:
@@ -63,10 +63,10 @@ def test_a_gpu_job_is_set_up_from_the_lock_with_cuda_torch_and_its_data(env):
     assert "uv sync --frozen --extra train --extra eval --extra s3" in t["setup"]
     assert f"--index-url {cloud.TORCH_CUDA_INDEX}" in t["setup"]
     assert t["setup"].index("uv sync") < t["setup"].index("--index-url") < t["setup"].index("dvc pull")
-    assert t["run"].endswith("uv run --no-sync mlops train --config 'my config.yaml'")
+    assert t["run"].endswith("uv run --no-sync quollity train --config 'my config.yaml'")
     assert t["resources"] == {"cpus": 8, "memory": 32.0, "accelerators": "A100:1", "infra": "runpod", "use_spot": True}
-    assert t["envs"] == {"MLOPS_JOB_ID": "j-abc", "MLOPS_JOB_SUBMITTED_BY": "ana",
-                         "MLFLOW_TRACKING_URI": "https://mlops.example.org:8443"}
+    assert t["envs"] == {"QUOLLITY_JOB_ID": "j-abc", "QUOLLITY_JOB_SUBMITTED_BY": "ana",
+                         "MLFLOW_TRACKING_URI": "https://quollity.example.org:8443"}
 
 
 def test_a_cpu_job_keeps_the_locked_torch(env):
@@ -74,15 +74,15 @@ def test_a_cpu_job_keeps_the_locked_torch(env):
 
 
 def test_credentials_go_as_secrets_and_only_their_names_are_kept(env, sky, monkeypatch):
-    monkeypatch.setenv("MLOPS_JOB_CLIENT_SECRET", "made-up-client-secret")  # pragma: allowlist secret -- made-up test value
+    monkeypatch.setenv("QUOLLITY_JOB_CLIENT_SECRET", "made-up-client-secret")  # pragma: allowlist secret -- made-up test value
     job = cloud.CloudBackend().submit(spec())
     [t] = sky.launched
     assert t["secrets"] == {"AWS_ACCESS_KEY_ID": "made-up-id", "AWS_SECRET_ACCESS_KEY": "made-up-secret",  # pragma: allowlist secret -- made-up test values
-                            "MLOPS_JOB_CLIENT_SECRET": "made-up-client-secret"}  # pragma: allowlist secret -- made-up test value
+                            "QUOLLITY_JOB_CLIENT_SECRET": "made-up-client-secret"}  # pragma: allowlist secret -- made-up test value
     assert "made-up" not in t["setup"] + t["run"] + json.dumps(t["envs"])
     saved = (env / "jobs" / "cloud" / job.id / "job.json").read_text()
     assert "made-up" not in saved
-    assert json.loads(saved)["secrets"] == ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "MLOPS_JOB_CLIENT_SECRET"]
+    assert json.loads(saved)["secrets"] == ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "QUOLLITY_JOB_CLIENT_SECRET"]
 
 
 @pytest.mark.parametrize("setup,match", [
@@ -174,7 +174,7 @@ def idp(monkeypatch):
     from http.server import BaseHTTPRequestHandler, HTTPServer
     from urllib.parse import parse_qs
 
-    from mlops.jobs import signin as T
+    from quollity.jobs import signin as T
 
     issued = []
 
@@ -199,8 +199,8 @@ def idp(monkeypatch):
 
     srv = HTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    monkeypatch.setenv(T.ISSUER_ENV, f"http://127.0.0.1:{srv.server_port}/realms/mlops")
-    monkeypatch.setenv(T.CLIENT_ID_ENV, "mlops-jobs")
+    monkeypatch.setenv(T.ISSUER_ENV, f"http://127.0.0.1:{srv.server_port}/realms/quollity")
+    monkeypatch.setenv(T.CLIENT_ID_ENV, "quollity-jobs")
     monkeypatch.setenv(T.CLIENT_SECRET_ENV, "made-up")  # pragma: allowlist secret -- made-up test value
     monkeypatch.setattr(T, "_cached", {})
     yield issued
@@ -210,13 +210,13 @@ def idp(monkeypatch):
 def test_a_job_signs_in_with_client_credentials_and_refreshes_before_expiry(idp, monkeypatch):
     from mlflow.tracking.request_header.registry import resolve_request_headers
 
-    from mlops.jobs import signin as T
+    from quollity.jobs import signin as T
 
     monkeypatch.delenv(jobs.JOB_ENV, raising=False)
     assert "Authorization" not in resolve_request_headers(), "outside a job nothing signs in"
     monkeypatch.setenv(jobs.JOB_ENV, "j-abc")
     assert resolve_request_headers()["Authorization"] == "Bearer tok-1"
-    assert idp[0] == {"grant_type": ["client_credentials"], "client_id": ["mlops-jobs"], "client_secret": ["made-up"]}
+    assert idp[0] == {"grant_type": ["client_credentials"], "client_id": ["quollity-jobs"], "client_secret": ["made-up"]}
     t0 = time.time()
     assert T.access_token(now=t0 + 200) == "tok-1", "still valid: no new request"
     assert T.access_token(now=t0 + 250) == "tok-2", "within a minute of expiry: fetched again"
@@ -226,7 +226,7 @@ def test_a_job_signs_in_with_client_credentials_and_refreshes_before_expiry(idp,
 def test_the_surface_submits_to_the_cloud_and_says_why_when_it_cannot(sky, env, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from mlops.surface.api import create_app
+    from quollity.surface.api import create_app
 
     client = TestClient(create_app(evalsets_dir=env / "evalsets"))
     body = {"kind": "train", "args": "--config c.yaml", "backend": "cloud", "gpus": "A100:1", "infra": "runpod", "spot": True}

@@ -1,4 +1,4 @@
-"""`mlops dataset derive | split | audit` on an invented snapshot and invented registers.
+"""`quollity dataset derive | split | audit` on an invented snapshot and invented registers.
 
 Proves the wiring, the honesty rules (every tool message is an observed result; a disagreement is held back, never
 resolved) and the leak checks. It says nothing about the real registers: see docs/dataset-building.md,
@@ -14,11 +14,11 @@ import pyarrow.parquet as pq
 import pytest
 import yaml
 
-from mlops import cli
-from mlops.dataset import audit as A
-from mlops.dataset import build as B
-from mlops.eval import cases as eval_cases
-from mlops.register import calls as C
+from quollity import cli
+from quollity.dataset import audit as A
+from quollity.dataset import build as B
+from quollity.eval import cases as eval_cases
+from quollity.register import calls as C
 from tests.fixtures.dataset import world as W
 
 TOOLS = Path(__file__).parents[1] / "tools" / "mcp" / "schemas"
@@ -260,7 +260,7 @@ def test_near_duplicate_names_across_splits_are_found():
 
 
 def test_the_system_prompt_is_the_one_the_evaluation_uses():
-    from mlops.eval.tasks import mcp_tooluse as T
+    from quollity.eval.tasks import mcp_tooluse as T
 
     assert B.SYSTEM_PROMPT == T.SYSTEM_PROMPT
 
@@ -271,7 +271,7 @@ def test_the_eval_shows_exactly_the_cases_prompt_and_nothing_of_reacts(tmp_path)
     from inspect_ai import eval as inspect_eval
     from inspect_ai.model import ModelOutput
 
-    from mlops.eval.tasks.mcp_tooluse import mcp_tooluse
+    from quollity.eval.tasks.mcp_tooluse import mcp_tooluse
 
     pool = "You check entities. Registration: Screening: Disagreements and gaps:"
     rows = [{"id": "a", "input": "Check ABN 1.", "servers": [], "dimension": "task_completion", "expected": {"answer": "x"},
@@ -308,7 +308,7 @@ def test_split_with_a_pool_keeps_training_and_eval_prompts_apart(tmp_path, snap)
 def test_discover_can_write_the_schemas_a_conversation_shows_the_model(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from mlops.eval import tools as tools_mod
+    from quollity.eval import tools as tools_mod
 
     listed = [{"name": "b_tool", "description": "B", "input_schema": {"type": "object"}}, {"name": "a_tool", "description": "A", "input_schema": {"type": "object"}}]
     monkeypatch.setattr(tools_mod, "load_specs", lambda keys: [SimpleNamespace(key="x", name="n/x", version="1")])
@@ -324,7 +324,7 @@ def test_thin_strata_lists_every_stratum_below_either_count_including_absent_one
     """Decision 50: a stratum too small to teach or to score is named in meta.yaml, with both counts."""
     import collections
 
-    from mlops.dataset import split as SP
+    from quollity.dataset import split as SP
 
     seen = {"train": collections.Counter({"assemble/polarity/no_match": 255, "assemble/polarity/ambiguous": 11,
                                           "assemble/answer/conflicting_abn_match": 2}),
@@ -337,7 +337,7 @@ def test_thin_strata_lists_every_stratum_below_either_count_including_absent_one
 
 
 def test_assemble_answer_features_are_read_from_the_answer():
-    from mlops.dataset import assemble as AS
+    from quollity.dataset import assemble as AS
 
     a = ("Registration: not settled. Screening: not run yet.\nDisagreements and gaps: Which of these is yours? "
          "1 ABF match conflicts with the details given, for example: ABN 62682989797 differs from the register's ABN 98143721788.")

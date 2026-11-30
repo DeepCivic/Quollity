@@ -4,7 +4,7 @@ Written 2026-11-15 as the opening prompt for a new thread. Nothing it describes 
 
 ## Goal
 
-Get `uv run mlops train --config <cfg>` able to run **one full epoch** of
+Get `uv run quollity train --config <cfg>` able to run **one full epoch** of
 `data/datasets/assemble-v1/train.jsonl` on at least one of the three target models, with the
 tool-template preflight returning `verified`. The owner runs the epoch. This thread delivers the
 config, chat templates, fixes and proofs, plus a measured 2-step run so the owner knows the
@@ -22,11 +22,11 @@ broken (use `.venv/bin/python`), there's no CUDA (torch 2.15.0+cpu), and you hav
   490 training conversations, 159 eval cases. The requests are model-written drafts and no person has
   reviewed them. The answers are still the prose format that the compact format will replace. That
   doesn't block a test epoch.
-- **Trainer:** `src/mlops/train/sft.py` uses TRL 1.17.1, PEFT 0.21.2 and transformers 5.22.1. It
+- **Trainer:** `src/quollity/train/sft.py` uses TRL 1.17.1, PEFT 0.21.2 and transformers 5.22.1. It
   trains a LoRA adapter on CPU in fp32 or bf16 and records the run in MLflow. Leave `max_steps` out
   of the config to train by `num_train_epochs`. There's no 4-bit QLoRA path: bitsandbytes isn't
   installed, and adding it is an ask-first item.
-- **Preflight:** `src/mlops/train/tooltemplate.py` renders every example before the model loads. On
+- **Preflight:** `src/quollity/train/tooltemplate.py` renders every example before the model loads. On
   2026-11-15 it gained a check that renders each conversation with and without its calls. Before
   that, SmolLM3 passed 474 of 490 examples while dropping every call.
 - **Models:** full local copies in `runs/models/` (gitignored). These are the paths to use as `model.id`:
@@ -58,7 +58,7 @@ need it: load each tokenizer, run `tooltemplate.problems` on each row, count tok
    in `docs/training.md` does. Phi also needs its tools on the system message. That's a data
    adapter or template change, and it's yours to design.
 3. **Model provenance for local paths.** `model.revision` defaults to `main`, and MLflow then records
-   `mlops.hf.revision=main` for a local folder, which pins nothing. Find where these copies came from
+   `quollity.hf.revision=main` for a local folder, which pins nothing. Find where these copies came from
    (no commit SHA is on disk; ask the owner) and record a real identity: the upstream SHA, or a
    hash of the weight files.
 4. **Never load remote code.** Phi ships `modeling_phi3.py`. Transformers has `Phi3ForCausalLM`
@@ -73,7 +73,7 @@ need it: load each tokenizer, run `tooltemplate.problems` on each row, count tok
    extrapolated). **This loads a 3B model at 5–9k tokens per step. On 2026-11-14 a large in-memory
    load got this host OOM-killed.** Check free memory first and run under a hard memory cap. If you
    can't set a cap from the sandbox, hand the owner the command instead of running it.
-7. **Config.** Create `src/mlops/train/configs/assemble-v1-<model>.yaml` with `dataset.path` set to
+7. **Config.** Create `src/quollity/train/configs/assemble-v1-<model>.yaml` with `dataset.path` set to
    the DVC-tracked `train.jsonl`, `allow_untracked: false`, `assistant_only_loss: true`, and no
    `max_steps`, so the run trains one epoch.
 
@@ -93,7 +93,7 @@ need it: load each tokenizer, run `tooltemplate.problems` on each row, count tok
 - Report only measured numbers. Label arithmetic as arithmetic.
 - No `git add` on `data/datasets/` or `runs/`. Commit only when the owner asks.
 - Run `uv run pytest tests -q` and then `make scan` after each change. The slow tests need
-  `MLOPS_RUN_SLOW=1`.
+  `QUOLLITY_RUN_SLOW=1`.
 - A choice between real alternatives gets an entry in `docs/decisions.yaml`. The next id is 36.
 - Keep each change under about 500 lines and 10 code files. Adding a dependency is ask-first.
 

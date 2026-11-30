@@ -1,7 +1,7 @@
 # What an extractor must recover from the three documents, known by construction.
 # `spans` must each be found: same document, feature and text, plus any other field given.
 # `forbidden` must not be found. Anything else an extractor emits is not judged.
-# `frames` are what step 4 (`mlops questions frame`) must build; nothing judges them yet.
+# `frames` are what step 4 (`quollity questions frame`) must build; nothing judges them yet.
 documents:
   - file: childcare-districts.md
     spans:

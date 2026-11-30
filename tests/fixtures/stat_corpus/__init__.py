@@ -14,7 +14,7 @@ from pathlib import Path
 import pyarrow as pa
 import yaml
 
-from mlops.ingest import contracts
+from quollity.ingest import contracts
 
 HERE = Path(__file__).parent
 _ARROW = {"string": pa.string(), "int32": pa.int32(), "bool": pa.bool_(), "float": pa.float32(), "decimal128(38, 4)": pa.decimal128(38, 4)}

@@ -9,10 +9,10 @@ import mlflow
 import pyarrow.dataset as ds
 import pytest
 
-from mlops import cli
-from mlops.ingest import contracts
-from mlops.ingest.identity import identify, log_identity
-from mlops.ingest.reader import NoParquetFound, open_input
+from quollity import cli
+from quollity.ingest import contracts
+from quollity.ingest.identity import identify, log_identity
+from quollity.ingest.reader import NoParquetFound, open_input
 
 FIX = Path(__file__).parent / "fixtures" / "ingest"
 CONTRACTS = FIX / "contracts"
@@ -67,7 +67,7 @@ def test_unknown_contract_and_empty_path_are_not_reported_as_a_mismatch(tmp_path
 def test_identity_falls_back_to_a_content_hash_that_follows_the_bytes(tmp_path):
     a = identify(open_input(PEOPLE))
     assert a.kind == "content-hash" and a.hash.startswith("sha256:") and a.source == "none"
-    assert (a.rows, a.nfiles) == (3, 2) and a.to_tags()["mlops.dataset.tracking"] == "none"
+    assert (a.rows, a.nfiles) == (3, 2) and a.to_tags()["quollity.dataset.tracking"] == "none"
 
     copy = shutil.copytree(PEOPLE, tmp_path / "people")
     assert identify(open_input(copy)).hash == a.hash  # same bytes elsewhere, same identity
@@ -89,7 +89,7 @@ def test_identity_from_a_sidecar_wins_over_a_manifest(tmp_path):
     ident = identify(open_input(snap / "entities.parquet"))
     assert ident.kind == "dvc" and ident.hash == "0123456789abcdef0123456789abcdef.dir"
     assert ident.source == str(tmp_path / "snapshot.dvc")
-    assert ident.to_tags()["mlops.dataset.dvc_file"] == ident.source
+    assert ident.to_tags()["quollity.dataset.dvc_file"] == ident.source
 
 
 def test_identity_from_a_sidecar_in_a_dvc_repo_outside_this_one(tmp_path):
@@ -134,9 +134,9 @@ def test_identity_is_logged_to_mlflow_as_an_input_and_tags(tmp_path, monkeypatch
     with mlflow.start_run() as run:
         log_identity(ident, role="register")
     got = mlflow.get_run(run.info.run_id)
-    assert got.data.tags["mlops.register.hash"] == ident.hash
-    assert got.data.tags["mlops.register.identity"] == "manifest"
-    assert got.data.tags["mlops.register.rows"] == "2"
+    assert got.data.tags["quollity.register.hash"] == ident.hash
+    assert got.data.tags["quollity.register.identity"] == "manifest"
+    assert got.data.tags["quollity.register.rows"] == "2"
     (logged,) = got.inputs.dataset_inputs
     assert logged.dataset.source_type == "parquet"
     assert json.loads(logged.dataset.source)["schema_fingerprint"] == ident.schema_fingerprint

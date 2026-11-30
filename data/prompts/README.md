@@ -1,6 +1,6 @@
 # data/prompts/
 
-Generation briefs for `mlops generate`. Each file is sent to the generating model word for
+Generation briefs for `quollity generate`. Each file is sent to the generating model word for
 word, ahead of the registered tool definitions and the case schema, so it is written as
 instructions to that model. Notes for people go here, not in the briefs.
 
@@ -29,15 +29,15 @@ DVC-tracked like any other set.
 # 1. Read the brief and change it. Bump the version in the filename when you change one
 #    that has already produced a set, so meta.yaml's prompt hash still names a real file.
 # 2. Draft the cases. meta.yaml records the model, this file's hash and the tool digests.
-uv run mlops generate --prompt data/prompts/gleif-v1.md --servers gleif --n 20 \
+uv run quollity generate --prompt data/prompts/gleif-v1.md --servers gleif --n 20 \
     --model <provider>/<model id> --out data/evalsets/gleif-v1
 # 3. Structural checks, then your verdicts, then finalise.
-uv run mlops adjudicate check data/evalsets/gleif-v1
-uv run mlops adjudicate accept data/evalsets/gleif-v1 --reviewer <you> <ids...>
-uv run mlops adjudicate finalise data/evalsets/gleif-v1 --reviewer <you>
+uv run quollity adjudicate check data/evalsets/gleif-v1
+uv run quollity adjudicate accept data/evalsets/gleif-v1 --reviewer <you> <ids...>
+uv run quollity adjudicate finalise data/evalsets/gleif-v1 --reviewer <you>
 ```
 
-`mlops eval` refuses the set until it is finalised.
+`quollity eval` refuses the set until it is finalised.
 
 ## What the briefs ask for
 
@@ -70,10 +70,10 @@ uv run mlops adjudicate finalise data/evalsets/gleif-v1 --reviewer <you>
 ## System prompts (`assemble-v1-system.jsonl`)
 
 Not a brief: the pool of system prompts the assemble model is trained and evaluated under
-(decision 48). `mlops dataset prompts` has the request generators write one per slot from
-the brief in `src/mlops/dataset/sysprompts.py`, and a program checks each one. Slots `p*`
+(decision 48). `quollity dataset prompts` has the request generators write one per slot from
+the brief in `src/quollity/dataset/sysprompts.py`, and a program checks each one. Slots `p*`
 are for training rows, `e*` only for evaluation cases, so no training row shows an eval
 prompt. Every line is kept, refusals included, with the reason; the latest passing line
 of a slot is the one in use. `-cost.jsonl` logs every call. `-pilot.jsonl` is the first
 run, under an earlier brief, kept for the record and not used. Read every prompt in use
-before re-running `mlops dataset split --prompts`.
+before re-running `quollity dataset split --prompts`.

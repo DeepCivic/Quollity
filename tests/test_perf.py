@@ -9,8 +9,8 @@ from pathlib import Path
 import mlflow
 import pytest
 
-from mlops import provenance
-from mlops.perf import bench, energy, genai_perf
+from quollity import provenance
+from quollity.perf import bench, energy, genai_perf
 
 FIXTURE = Path("tests/fixtures/perf/profile_export_genai_perf.json")
 
@@ -32,14 +32,14 @@ def test_sampler_integrates_rapl_and_handles_wrap(tmp_path: Path, monkeypatch):
     s.stop()
     assert s.measured and s.instrument == "rapl"
     assert abs(s.joules - (200_000 + 10_000_000 - 9_500_000) / 1e6) < 1e-9
-    assert "resource.energy_joules" in s.metrics() and s.tags()["mlops.energy_measured"] == "true"
+    assert "resource.energy_joules" in s.metrics() and s.tags()["quollity.energy_measured"] == "true"
 
 
 def test_sampler_reports_not_measured_without_an_instrument(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(provenance, "_RAPL_ROOT", tmp_path / "nowhere")
     with energy.EnergySampler(interval=0.05, pid=os.getpid()) as s:
         pass
-    assert not s.measured and s.joules is None and s.tags() == {"mlops.energy_measured": "false", "mlops.energy_instrument": "none"}
+    assert not s.measured and s.joules is None and s.tags() == {"quollity.energy_measured": "false", "quollity.energy_instrument": "none"}
     assert s.peak_rss_bytes and s.peak_rss_bytes > 0  # our own process, from /proc
 
 
@@ -84,7 +84,7 @@ def test_bench_records_a_run_with_cost_per_token(tmp_path: Path, monkeypatch):
     m = r.data.metrics
     assert m["perf.ttft_ms_avg"] > 0 and m["resource.server_peak_rss_bytes"] > 0
     assert abs(m["perf.joules_per_output_token"] - 2.94 / (6 * 49)) < 1e-9
-    assert r.data.tags["mlops.energy_instrument"] == "rapl" and r.data.params["tool"] == genai_perf.PIN
+    assert r.data.tags["quollity.energy_instrument"] == "rapl" and r.data.params["tool"] == genai_perf.PIN
     names = {a.path for a in mlflow.MlflowClient().list_artifacts(run_id, "perf")}
     assert "perf/energy_samples.json" in names and f"perf/{genai_perf.EXPORT_FILE}" in names
 
@@ -93,7 +93,7 @@ def test_eval_record_carries_resource_and_cost_metrics(tmp_path: Path, monkeypat
     """The offline eval now logs resource.* and eval.*_per_successful_task on the run."""
     from inspect_ai.model import ModelOutput
 
-    from mlops.eval import run
+    from quollity.eval import run
 
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(provenance, "_RAPL_ROOT", tmp_path / "nowhere")
@@ -104,10 +104,10 @@ def test_eval_record_carries_resource_and_cost_metrics(tmp_path: Path, monkeypat
     m = r.data.metrics
     assert m["eval.successful_tasks"] == 1.0 and m["eval.samples"] == 3.0 and "eval.tokens_per_successful_task" in m
     assert "resource.wall_seconds" in m and "eval.joules_per_successful_task" not in m
-    assert r.data.tags["mlops.energy_measured"] == "false"
+    assert r.data.tags["quollity.energy_measured"] == "false"
 
 
-@pytest.mark.skipif(os.environ.get("MLOPS_RUN_SLOW") != "1", reason="set MLOPS_RUN_SLOW=1; installs genai-perf into .tools and downloads the gpt2 tokenizer")
+@pytest.mark.skipif(os.environ.get("QUOLLITY_RUN_SLOW") != "1", reason="set QUOLLITY_RUN_SLOW=1; installs genai-perf into .tools and downloads the gpt2 tokenizer")
 def test_genai_perf_against_a_stub_endpoint(tmp_path: Path, monkeypatch):
     import uvicorn
 

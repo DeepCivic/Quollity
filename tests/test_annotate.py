@@ -5,9 +5,9 @@ import json
 import mlflow
 import pytest
 
-from mlops.eval import adjudicate, annotate
-from mlops.eval import cases as C
-from mlops.eval.compare import load_result
+from quollity.eval import adjudicate, annotate
+from quollity.eval import cases as C
+from quollity.eval.compare import load_result
 from tests.fixtures import record
 
 
@@ -75,13 +75,13 @@ def test_judgement_is_logged_on_the_trace_when_one_is_named(seeded):
     mlflow.flush_trace_async_logging()
     e = annotate.annotate(ids["eval_base"], _failed(ids["eval_base"]), judgement="agree", reviewer="r1", note="checked", trace_id=trace_id)
     assert e["trace"] == trace_id
-    found = [a for a in mlflow.get_trace(trace_id).info.assessments if a.name == "mlops.review"]
+    found = [a for a in mlflow.get_trace(trace_id).info.assessments if a.name == "quollity.review"]
     assert len(found) == 1 and found[0].value == "agree" and found[0].source.source_id == "r1"
 
 
 def test_annotate_cli_lists_what_was_added(seeded, capsys):
     ids, _ = seeded
-    from mlops import cli
+    from quollity import cli
 
     sid = _failed(ids["eval_base"])
     assert cli.main(["annotate", "add", ids["eval_base"], sid, "--judgement", "agree", "--reviewer", "r"]) == 0

@@ -1,4 +1,4 @@
-"""`mlops bundle` (decision 42): the run's evidence as files, and a check that needs only the files."""
+"""`quollity bundle` (decision 42): the run's evidence as files, and a check that needs only the files."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import mlflow
 import pytest
 
-from mlops import bundle, cli
+from quollity import bundle, cli
 from tests.fixtures import record as fixture
 
 

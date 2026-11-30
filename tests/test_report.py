@@ -3,8 +3,8 @@
 import mlflow
 import pytest
 
-from mlops.eval import annotate, report
-from mlops.eval.compare import load_result
+from quollity.eval import annotate, report
+from quollity.eval.compare import load_result
 from tests.fixtures import record
 
 
@@ -55,7 +55,7 @@ def test_baseline_section_and_review_column(seeded):
 
 
 def test_cli_writes_the_file(seeded, tmp_path, capsys):
-    from mlops import cli
+    from quollity import cli
 
     out = tmp_path / "r.md"
     assert cli.main(["report", seeded["eval_base"], "--out", str(out)]) == 0

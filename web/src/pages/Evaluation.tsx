@@ -29,7 +29,7 @@ export function Evaluations() {
           Compare {picked.length}/2
         </Button>
       </PageHeader>
-      <Gate state={runs} empty={(d) => !d.length && "No evaluation runs yet. `mlops eval` writes one."}>
+      <Gate state={runs} empty={(d) => !d.length && "No evaluation runs yet. `quollity eval` writes one."}>
         {(rows) => {
           const scorers = [...new Set(rows.flatMap((r) => Object.keys(r.eval?.rates ?? {})))].sort();
           return (

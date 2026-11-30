@@ -44,7 +44,7 @@ export function Runs() {
       </TabsList>
       {/* One panel, for the selected kind: the table is a filter of one list, not six lists. */}
       <TabsContent value={kind}>
-        <Gate state={runs} empty={(d) => !d.length && "No runs in this record yet. `mlops train` or `mlops eval` writes the first one."}>
+        <Gate state={runs} empty={(d) => !d.length && "No runs in this record yet. `quollity train` or `quollity eval` writes the first one."}>
           {(all) => {
             const rows = all.filter((r) => kind === "all" || r.kind === kind);
             if (!rows.length) return <p className="p-3 text-sm text-muted-foreground">No {kind} runs.</p>;

@@ -6,7 +6,7 @@
 set -euo pipefail
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" \
-     -v kc_pw="$MLOPS_PG_KEYCLOAK_PASSWORD" -v ml_pw="$MLOPS_PG_MLFLOW_PASSWORD" <<'SQL'
+     -v kc_pw="$QUOLLITY_PG_KEYCLOAK_PASSWORD" -v ml_pw="$QUOLLITY_PG_MLFLOW_PASSWORD" <<'SQL'
 CREATE ROLE keycloak LOGIN PASSWORD :'kc_pw';
 CREATE DATABASE keycloak OWNER keycloak;
 CREATE ROLE mlflow LOGIN PASSWORD :'ml_pw';

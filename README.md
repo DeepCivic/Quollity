@@ -1,13 +1,13 @@
-# MLOps
+# Quollity
 
 A private combined distribution of [DVC](https://github.com/iterative/dvc) and
 [MLflow](https://github.com/mlflow/mlflow), vendored as source under `packages/`.
 
 ```sh
-uv sync                 # installs mlops + dvc + mlflow (editable, from packages/)
+uv sync                 # installs quollity + dvc + mlflow (editable, from packages/)
 uv run dvc --version
 uv run mlflow --version
-uv run python -c "import mlops; print(mlops.versions())"
+uv run python -c "import quollity; print(quollity.versions())"
 ```
 
 Both projects keep their own import names and CLIs. See `PROVENANCE.md` for the fork
@@ -24,26 +24,26 @@ cd packages/mlflow/mlflow/server/js && yarn install && yarn build
 
 ## Engineering layer
 
-`src/mlops/` is the engineering layer the architecture review describes (decisions 4–17):
+`src/quollity/` is the engineering layer the architecture review describes (decisions 4–17):
 training, MCP tool-use evaluation and the record they leave in MLflow. The walkthrough for
 the first complete experiment is `docs/first-experiment.md`.
 
 ```sh
 uv sync --extra train --extra eval
-uv run mlops tools fetch && uv run mlops tools register   # pinned MCP servers -> MLflow registry
-uv run mlops train --config <yaml>                        # LoRA fine-tune, full record
-uv run mlops generate --prompt <file> --out data/evalsets/<name> --model <provider/model>
-uv run mlops eval --dataset data/evalsets/<name> --model hf/<id>
-uv run mlops merge --model-id <adapter> --out runs/merged/<name>
-uv run mlops compare <run a> <run b>
-uv run mlops adjudicate check|status|accept|reject|finalise data/evalsets/<name>
-uv run mlops quantise --model-path runs/merged/<name> --method Q8_0 --out runs/quant/<name>-q8
-uv run mlops serve --model-id <quantised id>                 # then, in another shell:
-uv run mlops perf --port 8080                                # GenAI-Perf + energy
-uv run mlops annotate add <eval run> <sample> --judgement scorer_wrong --reviewer <you>
-uv run mlops report <eval run> --baseline <eval run> --attach # evidence as Markdown
-uv run mlops bundle export <eval run> --out bundles/<name>   # evidence as checksummed files
-uv run mlops surface                                         # the pages, http://127.0.0.1:8600
+uv run quollity tools fetch && uv run quollity tools register   # pinned MCP servers -> MLflow registry
+uv run quollity train --config <yaml>                        # LoRA fine-tune, full record
+uv run quollity generate --prompt <file> --out data/evalsets/<name> --model <provider/model>
+uv run quollity eval --dataset data/evalsets/<name> --model hf/<id>
+uv run quollity merge --model-id <adapter> --out runs/merged/<name>
+uv run quollity compare <run a> <run b>
+uv run quollity adjudicate check|status|accept|reject|finalise data/evalsets/<name>
+uv run quollity quantise --model-path runs/merged/<name> --method Q8_0 --out runs/quant/<name>-q8
+uv run quollity serve --model-id <quantised id>                 # then, in another shell:
+uv run quollity perf --port 8080                                # GenAI-Perf + energy
+uv run quollity annotate add <eval run> <sample> --judgement scorer_wrong --reviewer <you>
+uv run quollity report <eval run> --baseline <eval run> --attach # evidence as Markdown
+uv run quollity bundle export <eval run> --out bundles/<name>   # evidence as checksummed files
+uv run quollity surface                                         # the pages, http://127.0.0.1:8600
 ```
 
 | Doc | Covers |
@@ -66,4 +66,4 @@ uv run mlops surface                                         # the pages, http:/
 `docs/architecture-review-2026-11.md` is the peer review of the intended model engineering,
 training and evaluation capability (MLflow as the experimental record, DVC for provenance,
 Inspect AI for MCP/tool-use evaluation). The commitments it makes are recorded as decisions
-4–9 in `docs/decisions.yaml`; `src/mlops/` is where the engineering layer is built.
+4–9 in `docs/decisions.yaml`; `src/quollity/` is where the engineering layer is built.

@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "mlops"
+name = "quollity"
 version = "0.1.0"
 description = "Private combined distribution of DVC and MLflow"
 readme = "README.md"
@@ -13,13 +13,13 @@ license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "dvc",
     "mlflow",
-    # Called directly by mlops.ingest (decision 23). Pinned at the version mlflow and
+    # Called directly by quollity.ingest (decision 23). Pinned at the version mlflow and
     # datasets had already resolved to; agreed 2026-11-14.
     "pyarrow==26.0.1",
     # Team server (decision 54), agreed with the owner 2026-11-25 as core dependencies.
     # MLflow's PostgreSQL driver; BSD-3-Clause, where psycopg is LGPL-3.0 (decision 51).
     "pg8000==1.31.6",
-    # Verifies the Keycloak ID token oauth2-proxy forwards (mlops.team_auth). Already locked
+    # Verifies the Keycloak ID token oauth2-proxy forwards (quollity.team_auth). Already locked
     # as a transitive dependency at this version; now declared because we import it.
     "pyjwt[crypto]==2.15.1",
     # MLflow's auth app refuses to import without it (CSRF checks; upstream's `mlflow[auth]`).
@@ -53,7 +53,7 @@ eval = [
     "inspect-mlflow==0.9.0",
     # inspect-ai imports mcp lazily and only lists it under its own dev extra.
     "mcp==2.3.0",
-    # Provider SDKs for `mlops dataset requests` (request generation, decision 35). Each was the
+    # Provider SDKs for `quollity dataset requests` (request generation, decision 35). Each was the
     # newest release at least two weeks old on 2026-11-15; added with the owner's approval.
     "groq==1.7.0",
     "openai==3.42.0",
@@ -61,20 +61,20 @@ eval = [
 ]
 
 [project.scripts]
-mlops = "mlops.cli:main"
+quollity = "quollity.cli:main"
 
 # The surface forwards the signed-in person's token to the team MLflow server through MLflow's
 # documented header-provider plugin point (decision 54). Inert outside a surface request.
 [project.entry-points."mlflow.request_header_provider"]
-mlops-forwarded-identity = "mlops.surface.forward:ForwardedIdentity"
+quollity-forwarded-identity = "quollity.surface.forward:ForwardedIdentity"
 # A cloud job signs in to the team server with a service account's client credentials (decision 61).
 # In context only inside a job given those credentials.
-mlops-job-sign-in = "mlops.jobs.signin:ClientCredentials"
+quollity-job-sign-in = "quollity.jobs.signin:ClientCredentials"
 
-# Tags each run a job starts with mlops.job=<id>, so a job links to its runs (decision 60). In
-# context only inside a job (MLOPS_JOB_ID set), so every other run is untouched.
+# Tags each run a job starts with quollity.job=<id>, so a job links to its runs (decision 60). In
+# context only inside a job (QUOLLITY_JOB_ID set), so every other run is untouched.
 [project.entry-points."mlflow.run_context_provider"]
-mlops-job = "mlops.jobs.context:JobContext"
+quollity-job = "quollity.jobs.context:JobContext"
 
 [dependency-groups]
 # httpx: Starlette's test client needs it for the surface tests, and nothing else in the base
@@ -108,4 +108,4 @@ override-dependencies = ["mlflow-skinny ; sys_platform == 'never'"]
 constraint-dependencies = ["agent-client-protocol==0.12.1"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mlops"]
+packages = ["src/quollity"]

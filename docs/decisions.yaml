@@ -17,7 +17,7 @@ decisions:
       submodules or remotes.
     decision: >-
       Copy both projects into packages/, pinned to full commit SHAs recorded in
-      PROVENANCE.md, NOTICE and src/mlops/__init__.py. Install them editable via uv.
+      PROVENANCE.md, NOTICE and src/quollity/__init__.py. Install them editable via uv.
     consequences: >-
       The tree is self-contained and has no connection to upstream. Upstream changes
       must be pulled in by hand (PROVENANCE.md recipe), and every local change must be
@@ -38,7 +38,7 @@ decisions:
       dependencies on git metadata").
     decision: >-
       Remove setuptools_scm from DVC's build requirements and set the static
-      version = "3.67.2.dev0+mlops" with a tracked dvc/_version.py.
+      version = "3.67.2.dev0+quollity" with a tracked dvc/_version.py.
     consequences: >-
       The build needs no git metadata. The version string must be bumped by hand when
       re-vendoring. Listed as a local modification in PROVENANCE.md.
@@ -83,7 +83,7 @@ decisions:
       fork can be changed extensively or replaced without rebuilding the platform. The
       alternative was a second repository depending on this one.
     decision: >-
-      Grow src/mlops/ into the engineering layer: training runners, provenance capture,
+      Grow src/quollity/ into the engineering layer: training runners, provenance capture,
       the evaluation harness and the result contract live there. packages/ remains the
       vendored upstream code and never receives integration code.
     consequences: >-
@@ -108,10 +108,10 @@ decisions:
       authoritative record and references.
     decision: >-
       MLflow runs are the record. Datasets are DVC-tracked and their content hash is logged
-      as a run input. Models are MLflow LoggedModels tagged mlops.lineage.kind
-      (base|finetuned|quantised) and mlops.lineage.parent. Execution conditions (code
+      as a run input. Models are MLflow LoggedModels tagged quollity.lineage.kind
+      (base|finetuned|quantised) and quollity.lineage.parent. Execution conditions (code
       revision, lockfile hash, vendored upstream SHAs, config, model revision, hardware,
-      runtime versions, resource and energy measures) are captured by src/mlops/provenance.py.
+      runtime versions, resource and energy measures) are captured by src/quollity/provenance.py.
       Energy is recorded as not measured when no instrument is readable, never omitted.
     consequences: >-
       No additional experiment tracker, model registry or data platform. The vendored
@@ -131,7 +131,7 @@ decisions:
       bridges Inspect logs into MLflow runs and traces.
     decision: >-
       Depend on inspect-ai and inspect-mlflow as exact pins; do not fork either until a
-      demonstrated gap justifies it. Our own writer (src/mlops/eval/record.py) produces
+      demonstrated gap justifies it. Our own writer (src/quollity/eval/record.py) produces
       the result-contract artefact on the MLflow run, so the record of truth does not
       depend on inspect-mlflow's coverage and the bridge is replaceable.
     consequences: >-
@@ -152,7 +152,7 @@ decisions:
       evaluation framework, and lists nine things every evaluation must record. It gives
       no schema.
     decision: >-
-      Define the contract as pydantic models in src/mlops/eval/contract.py with
+      Define the contract as pydantic models in src/quollity/eval/contract.py with
       schema_version = 1 and an exported JSON schema under docs/schemas/. Fields: model
       identity and configuration; dataset and test-case identity (DVC hash); tool registry
       and schema revision (from MLflow's MCP server registry); evaluation framework and
@@ -230,7 +230,7 @@ decisions:
       removed. Its lock also pulls Streamlit, OpenAI and Gemini clients the server never
       imports.
     decision: >-
-      `mlops tools fetch` creates a separate interpreter under tools/mcp/env/abs and
+      `quollity tools fetch` creates a separate interpreter under tools/mcp/env/abs and
       installs only the server's runtime packages (mcp, requests, urllib3), with every
       version constrained to the checkout's own uv.lock, then runs the server from that
       interpreter with the checkout on PYTHONPATH. The checkout itself is never edited.
@@ -295,7 +295,7 @@ decisions:
       with Elasticsearch and a database. The current need is one reviewer reading generated
       sets of tens of cases and recording accept, edit, reject.
     decision: >-
-      `mlops adjudicate` writes verdicts into the case set: metadata.adjudication on each
+      `quollity adjudicate` writes verdicts into the case set: metadata.adjudication on each
       case, rejected cases moved to rejected.jsonl, and adjudicated: true in meta.yaml only
       when every remaining case has an accept or edit verdict (finalise). `check` runs the
       structural and registry-consistency checks that count as dataset quality controls.
@@ -328,15 +328,15 @@ decisions:
       quantises to GGUF, runs the quantised model on CPU, and serves tool calling through
       an OpenAI-compatible API.
     decision: >-
-      `mlops quantise` converts a safetensors HF directory to GGUF with the pinned llama.cpp
+      `quollity quantise` converts a safetensors HF directory to GGUF with the pinned llama.cpp
       converter and quantises it with llama-quantize; the result is a LoggedModel with
-      kind=quantised and the parent set. `mlops serve` runs llama-server on it, and
+      kind=quantised and the parent set. `quollity serve` runs llama-server on it, and
       evaluation uses Inspect's openai-api provider against that endpoint, so the same case
       set and scorers measure full-precision and quantised models. One release build is
       pinned in tools/llama.cpp/spec.yaml by archive sha256 and source commit; the converter
       runs from its own environment built from its requirements (decision 10 pattern).
     consequences: >-
-      Quality-versus-compression evidence comes from `mlops compare` between an hf/ run and
+      Quality-versus-compression evidence comes from `quollity compare` between an hf/ run and
       an openai-api/llamacpp/ run of the same model and case set; the serving path differs
       between the two, which is part of what is measured and is recorded in the contract.
       Calibration-based methods (imatrix, GPTQ, AWQ) and INT8/INT4 activation quantisation
@@ -359,9 +359,9 @@ decisions:
       beginning, with joules per generated token and per successful task. genai-perf pulls
       NVIDIA's perf_analyzer and its own pins; the first target is one CPU machine.
     decision: >-
-      `mlops perf` runs genai-perf==0.0.16 from its own uv tool environment under .tools/
+      `quollity perf` runs genai-perf==0.0.16 from its own uv tool environment under .tools/
       against any OpenAI-compatible endpoint and records its export as perf.* metrics on a
-      run in experiment perf. A background sampler (src/mlops/perf/energy.py) reads RAPL
+      run in experiment perf. A background sampler (src/quollity/perf/energy.py) reads RAPL
       package counters, and NVML when pynvml is importable, over the same window and samples
       the server's RSS. Joules per output token is recorded on the perf run; joules,
       tokens, tool calls and seconds per successful task are recorded on the evaluation
@@ -369,7 +369,7 @@ decisions:
     consequences: >-
       Energy is whole-package, so it includes the harness and anything else running, and is
       comparable only between runs on the same quiet machine. RAPL needs a deliberate
-      permission change on most distributions; `mlops energy` says which. The execution
+      permission change on most distributions; `quollity energy` says which. The execution
       block of the result contract gains an optional `resource` key, which v1 permits
       (execution is an open mapping). No wall-socket or per-process attribution.
     reason_recorded: true
@@ -392,7 +392,7 @@ decisions:
       screens on 2026-11-13 with phases 4 to 6 built, and that instruction is what opens
       this. Decision 12 already promised adjudication from a page.
     decision: >-
-      `mlops surface` serves src/mlops/surface: JSON endpoints that read MLflow (runs,
+      `quollity surface` serves src/quollity/surface: JSON endpoints that read MLflow (runs,
       LoggedModels, the contract artefact) and the case sets on each request, with no
       database or cache of their own, and two writes that call the same functions as the
       CLI (adjudication verdicts, reviewer annotations). FastAPI and uvicorn are already
@@ -430,13 +430,13 @@ decisions:
       failed sample ends in one of three findings: the score is right, the scorer is wrong,
       or the case is wrong. The contract artefact must not be edited after the fact.
     decision: >-
-      `mlops annotate add` (and the surface's evaluation page) appends {sample, judgement
+      `quollity annotate add` (and the surface's evaluation page) appends {sample, judgement
       agree|scorer_wrong|case_wrong, reviewer, note, time, the failure and scores as
-      recorded} to evaluation/annotations.json on the run and sets mlops.eval.annotations to
+      recorded} to evaluation/annotations.json on the run and sets quollity.eval.annotations to
       the count. case_wrong also applies a flag verdict to the case in the set named by the
       contract, which clears adjudicated in meta.yaml, and the annotation records whether
       that happened. When a trace id is given the judgement is also logged on the MLflow
-      trace as human feedback named mlops.review.
+      trace as human feedback named quollity.review.
     consequences: >-
       result-v1.json stays exactly as the evaluation wrote it; scores are never changed by
       review, only disputed beside them. A scorer_wrong finding is evidence for a scorer
@@ -462,7 +462,7 @@ decisions:
       defers comprehensive dashboards and reporting. What exists to report on is one
       evaluation run, optionally against a baseline, with its lineage and review.
     decision: >-
-      `mlops report <run> [--baseline <run>]` renders Markdown from the contract artefact,
+      `quollity report <run> [--baseline <run>]` renders Markdown from the contract artefact,
       the LoggedModel lineage, the annotations and `compare`. It opens with what limits the
       result (unadjudicated or untracked case set, energy not measured, failures nobody
       reviewed, scores a reviewer disputes) before any rate. --attach logs it on the run as
@@ -503,13 +503,13 @@ decisions:
     status: accepted
     date: "2026-11-14"
     context: >-
-      The first run of the slow quantisation test found three faults that kept `mlops
+      The first run of the slow quantisation test found three faults that kept `quollity
       quantise` from ever completing. The converter was run with -I, which removed the
       sibling `conversion` package it imports. The extractor kept only regular files, so
       the release's library version links were missing and llama-quantize could not start.
       And this repo's transformers 5.22 saves `extra_special_tokens` as a list, while the
       converter's pinned transformers 4.57.6 requires a dict there and crashes. The last
-      one affects every model `mlops train` or `merge` saves, not only the test model.
+      one affects every model `quollity train` or `merge` saves, not only the test model.
     decision: >-
       The converter runs with -E -s, which keeps PYTHONPATH and user site-packages out
       but keeps the verified checkout importable. The extractor keeps a symlink only when
@@ -546,7 +546,7 @@ decisions:
       resolves. The harness launches servers over stdio from a spec, and this machine's
       terminal is a Flatpak sandbox whose own podman cannot start.
     decision: >-
-      A spec may carry a `container` block. `mlops tools fetch` then builds the image on the
+      A spec may carry a `container` block. `quollity tools fetch` then builds the image on the
       host's podman from the pinned source, with the base image replaced by a pinned digest.
       The tag names the pin and a hash of the build recipe. The harness launches each
       session as `podman run -i --rm`, through `flatpak-spawn --host` when inside a Flatpak.
@@ -595,12 +595,12 @@ decisions:
     consequences: >-
       Nothing is built. The design lists six open questions, including whether rule-labelled
       cases may be adjudicated by sampling the generator, which would narrow decision 8 for
-      those cases and needs its own record. Proposing that Womblex output reaches MLOps as
+      those cases and needs its own record. Proposing that Womblex output reaches Quollity as
       Parquet, not as an import, is mine and not yet agreed.
     reason_recorded: true
     alternatives_considered:
       - Build the generators and splitter now - not chosen; the owner asked for the design first.
-      - Embedding-based features with a new dependency in MLOps - not chosen; Womblex already
+      - Embedding-based features with a new dependency in Quollity - not chosen; Womblex already
         has the stages, and a dependency here is ask-first.
 
   - id: 22
@@ -641,30 +641,30 @@ decisions:
         belong to a real business, so every synthetic name is checked against ABR and GLEIF.
 
   - id: 23
-    title: Split the dataset work by concern across projects; MLOps reads Parquet in general terms
+    title: Split the dataset work by concern across projects; Quollity reads Parquet in general terms
     status: accepted
     date: "2026-11-14"
     context: >-
-      Decision 22 placed all of the dataset work in MLOps. The owner asked for clean
+      Decision 22 placed all of the dataset work in Quollity. The owner asked for clean
       separation of concerns across the projects in this space (Womblex, Echidnet, Numbatch,
       the Probe and others), placed the entity register's data at
       /run/media/toothy/DeepCivic_1/datasets/entity_register/, kept Numbatch's labelling
-      review surface in Numbatch, and asked that MLOps be able to ingest and parse Parquet
+      review surface in Numbatch, and asked that Quollity be able to ingest and parse Parquet
       files in general terms.
     decision: >-
       The entity register is reference data with its own home: data under
       datasets/entity_register/, with the location of its build code still open. Finding
       statistical feature spans in documents is a new deterministic Womblex `stats` stage
       beside `money`. Frames, resolution against the pinned server, expansion, the question
-      bank, `verify`, derivation, splits and adjudication stay in MLOps. Gold for the `stats`
+      bank, `verify`, derivation, splits and adjudication stay in Quollity. Gold for the `stats`
       stage belongs to Numbatch's reference-set loop, and review of candidate links belongs
-      to the register. MLOps gains a general Parquet reader (src/mlops/ingest/, proposed)
+      to the register. Quollity gains a general Parquet reader (src/quollity/ingest/, proposed)
       that streams files, directories or partitioned trees inside or outside the repo,
       checks them against consumer-side contracts, and records the identity of what it
-      read: a DVC sidecar, else the producer's manifest, else a content hash. MLOps does not
+      read: a DVC sidecar, else the producer's manifest, else a content hash. Quollity does not
       parse documents.
     consequences: >-
-      MLOps depends on other projects only through Parquet files checked against contracts,
+      Quollity depends on other projects only through Parquet files checked against contracts,
       and on Womblex through a vocabulary file it writes itself. Contract mismatches fail
       loudly at the boundary. pyarrow, already installed through mlflow and datasets, should
       be declared and pinned (ask-first). The question bank moves from data/registers/ to
@@ -673,16 +673,16 @@ decisions:
       follows those projects' own rules.
     reason_recorded: true
     alternatives_considered:
-      - Keep everything in MLOps (decision 22) - rejected by the owner; at least five
-        projects would consume the register, and MLOps would start parsing documents.
+      - Keep everything in Quollity (decision 22) - rejected by the owner; at least five
+        projects would consume the register, and Quollity would start parsing documents.
       - Feature extraction in Echidnet - not chosen; Echidnet builds graphs from zero-shot
         spans, while ABS periods and vocabulary matching need exact grammars. It stays an
         option for recall on measure phrases a vocabulary misses.
-      - Move Numbatch's review surface into MLOps - rejected; it produces Womblex ground truth
+      - Move Numbatch's review surface into Quollity - rejected; it produces Womblex ground truth
         and Numbatch training samples, needs storage that decision 15 rules out, and serves
-        users MLOps does not.
+        users Quollity does not.
       - Producer-owned schemas only - not chosen; a contract held by the consumer states what
-        MLOps relies on, and a producer change then fails at the boundary instead of being
+        Quollity relies on, and a producer change then fails at the boundary instead of being
         misread.
 
   - id: 24
@@ -699,14 +699,14 @@ decisions:
       /run/media/toothy/DeepCivic_1/datasets/entity_register/ and
       /run/media/toothy/DeepCivic_1/datasets/geography/ are each a git and DVC repo holding
       their own build code and data, with local DVC stores. If Womblex's `stats` stage has
-      not passed the womblex.stat_spans@1 contract check when MLOps reaches frames and
+      not passed the womblex.stat_spans@1 contract check when Quollity reaches frames and
       resolution, a throwaway extractor at tools/interim/stat_spans/ writes the same
       contract with a producer tag. It is outside src/, not a CLI command, and runs in the
       Womblex environment. Sets built on its spans are marked in meta.yaml and rebuilt from
       Womblex output before any reported result. It is deleted, in a commit of its own, once
       Womblex's stage passes the contract and the fixture corpus.
     consequences: >-
-      MLOps is never blocked on Womblex, and the contract, not the extractor, is the lasting
+      Quollity is never blocked on Womblex, and the contract, not the extractor, is the lasting
       piece. There may for a while be two implementations of the same rules; improvements go
       only into Womblex. tools/interim/ is not covered by make scan. Three questions stay
       open: trusts, who adjudicates candidate links, and the ABF seed file (assumed moved).
@@ -717,7 +717,7 @@ decisions:
       - The gazetteer and dataflow list inside the entity register - not chosen; places are
         matched differently from organisations and have different consumers.
       - Wait for Womblex - rejected; it puts the ausecon work on another project's schedule.
-      - Build the extractor in src/mlops as a supported feature - rejected; MLOps does not
+      - Build the extractor in src/quollity as a supported feature - rejected; Quollity does not
         parse documents (decision 23), and a supported copy would not stay throwaway.
 
   - id: 25
@@ -790,19 +790,19 @@ decisions:
     status: accepted
     date: "2026-11-14"
     context: >-
-      Decision 23 put consumer-side contracts in MLOps and left their content to MLOps
+      Decision 23 put consumer-side contracts in Quollity and left their content to Quollity
       step 2. The contracts had to be written before the entity register, the geography
       repo or Womblex's `stats` stage exist, so that each is built against an agreement
       and not discovered afterwards. Three shapes had real alternatives.
     decision: >-
-      Fourteen contracts are shipped in src/mlops/ingest/contracts/ at version 1. Class
+      Fourteen contracts are shipped in src/quollity/ingest/contracts/ at version 1. Class
       membership is a long table, entity_register.classes, with no list column anywhere,
       because the register is written by DuckDB and read by pyarrow, which name list items
       differently, and types are compared exactly. Parent identifiers are rows in
       identifiers with a role. womblex.stat_spans has one row per feature span (measure,
       place, period, money, stated value and so on), grouped into a unit by unit_id;
-      frames are built in MLOps. The two contracts over existing Womblex sidecars list only
-      the columns MLOps uses and record Womblex's contract version, 3.2. A three-document
+      frames are built in Quollity. The two contracts over existing Womblex sidecars list only
+      the columns Quollity uses and record Womblex's contract version, 3.2. A three-document
       fixture corpus with a judge is the test both Womblex's stage and the interim
       extractor must pass.
     consequences: >-
@@ -821,7 +821,7 @@ decisions:
       - One stat_spans row per unit with a column per feature - not chosen; a unit can hold
         several measures or places, and unmatched measure phrases must be kept as spans.
       - Mirror every Womblex column in the sidecar contracts - not chosen; a contract states
-        what MLOps relies on, so an additive Womblex change should not fail it.
+        what Quollity relies on, so an additive Womblex change should not fail it.
 
   - id: 28
     title: Entity register built - entity ids, one-to-one LEI merge, a token rule for people's names, DuckDB 1.5
@@ -842,7 +842,7 @@ decisions:
       looks_individual is a word list plus "contains a digit" plus "no exact organisation
       name match", erring towards exclusion, reviewed by sample. DuckDB is pinned at 1.5.6.
       A build reads only the register's own raw/ copies; the ABF seed sample moved there
-      and was deleted from MLOps data/seeds/.
+      and was deleted from Quollity data/seeds/.
     consequences: >-
       38,896 LEIs merged; 112 that share a stated ABN, and 5,901 whose stated number is not
       in the ABR, stay lei: entities with the number kept as an identifier. The token rule
@@ -906,12 +906,12 @@ decisions:
       register holds what its extracts say; the servers say what the live registries say, and the two
       can differ (a status that changed, an identifier the extract lacks).
     decision: >-
-      `mlops register verify` calls the abr and gleif tools through the harness's own container launch
+      `quollity register verify` calls the abr and gleif tools through the harness's own container launch
       and adds one Parquet file to the register's append-only observations intake. A result is stored
       as the envelope {"is_error", "text"}: the server's text unchanged. `observation_id` includes the
       time, so a changed answer is a new observation. `disagrees` is computed by `register/calls.judge`
       and is null where the answer could not be read; a transport failure is reported and not recorded.
-      `mlops dataset derive | split | audit` then build frames (task, question, expected calls, stated
+      `quollity dataset derive | split | audit` then build frames (task, question, expected calls, stated
       identifiers), split them by family, and emit eval cases and training conversations. Every tool
       message in a conversation is an observed result for exactly those arguments, and the final answer
       is built from what the result says. A frame whose tool result contradicts the register is written
@@ -926,7 +926,7 @@ decisions:
       the abr shapes from the pinned source; neither is a documented API, and `calls.py` answers null rather
       than guess. `tools/mcp/schemas/{abr,gleif}.json` hold the tool definitions shown to a model:
       gleif was listed over stdio from the pinned binary, abr in-process from the pinned checkout because the
-      container could not be started from this sandbox; `mlops tools discover --write-schemas` regenerates both
+      container could not be started from this sandbox; `quollity tools discover --write-schemas` regenerates both
       from the real launch.
     reason_recorded: true
     alternatives_considered:
@@ -935,14 +935,14 @@ decisions:
       - Let the register win, or the tool win, on a disagreement - not chosen; either hides the finding the
         owner most needs, and the held-back count is the evidence.
       - Write observations into the register repo through its own code - not chosen; the intake is a contract
-        (`entity_register.observations@1`) and the register is not an MLOps concern.
+        (`entity_register.observations@1`) and the register is not an Quollity concern.
 
   - id: 31
     title: The trainer refuses a chat template that drops tool use, or data it would truncate
     status: accepted
     date: "2026-11-14"
     context: >-
-      Nothing in src/mlops/train/ mentioned tool calls. TRL passes a `tools` column and `tool_calls` and
+      Nothing in src/quollity/train/ mentioned tool calls. TRL passes a `tools` column and `tool_calls` and
       `role: tool` messages to the tokenizer's chat template. Checked 2026-11-14: HuggingFaceTB/SmolLM2-135M-Instruct
       (the smoke fixture's model) has a template with no tool support, so it drops the tools list and renders a
       tool call as an empty assistant turn without an error, and the loss still looks healthy.
@@ -952,8 +952,8 @@ decisions:
       rendered example is longer than `training.max_length` (TRL truncates the end, which is the answer). Config
       gains `model.chat_template` (a Jinja file, for a model whose own template lacks tools) and
       `training.assistant_only_loss` (default false, unchanged behaviour). The run tags
-      `mlops.chat_template.tools` (verified or not_applicable), `mlops.chat_template.sha256` and
-      `mlops.train.assistant_only_loss`. Training conversations store `tools` as a JSON string, which TRL accepts.
+      `quollity.chat_template.tools` (verified or not_applicable), `quollity.chat_template.sha256` and
+      `quollity.train.assistant_only_loss`. Training conversations store `tools` as a JSON string, which TRL accepts.
     consequences: >-
       Plain-text data is unaffected (reported not_applicable, not verified). With Qwen2.5's template, TRL 1.17.1
       trains the calls and the answer and not the tool results when assistant_only_loss is true, shown on two
@@ -1065,7 +1065,7 @@ decisions:
       Run against it, screening answered for an ABF sponsor, an organisation and a DFAT individual.
       With an ABN alone, DFAT cannot be screened (overall `incomplete`): the model must look the ABN up
       and screen on the returned name. Results carry age_days and a staleness warning (7 days DFAT, 35
-      ABF), so tool results from one snapshot will differ in text over time. A new case type, "assemble", is needed in `mlops dataset derive`, with gold taken from live
+      ABF), so tool results from one snapshot will differ in text over time. A new case type, "assemble", is needed in `quollity dataset derive`, with gold taken from live
       tool results and field-level scoring, and the scorers have to count a field with no tool-result
       source as wrong. Whether a GLEIF record exposes an ABN or ACN to join on has not been checked. Order of work: (1) this decision, (2)
       sanctions server spec and fetch, (3) one assemble brief replacing the per-server briefs, reviewed by
@@ -1091,7 +1091,7 @@ decisions:
       the two servers. Screening needs the name the ABR returns, and the live ABR writes a sole trader as
       "SURNAME, GIVEN", which the register does not hold, so the screening call cannot be planned offline.
     decision: >-
-      `mlops dataset derive --assemble` adds an `assemble` task (src/mlops/dataset/assemble.py). Pass one
+      `quollity dataset derive --assemble` adds an `assemble` task (src/quollity/dataset/assemble.py). Pass one
       plans lookups, searches and name-only screenings. After `register verify`, `derive --observations`
       plans each screening call with the name and ABN its pinned lookup returned, and leaves already pinned
       calls out of calls.jsonl. Every answer has three labelled lines (Registration, Screening,
@@ -1126,7 +1126,7 @@ decisions:
       to another, written by a mix of models. Generator budgets: Groq $10 shared, Anthropic $5, for
       dataset generation only.
     decision: >-
-      `mlops dataset requests` (src/mlops/dataset/requests.py) has gpt-oss-120b, gpt-oss-20b and Sonnet 4.6
+      `quollity dataset requests` (src/quollity/dataset/requests.py) has gpt-oss-120b, gpt-oss-20b and Sonnet 4.6
       write each frame's request from its given attributes only, in one of four forms (JSON record, terse,
       verbose, forwarded fragment), chosen by hash. A request must contain every given value and no other
       9-to-11-digit number, and must not echo the generator prompt; code fences are stripped. A failure is
@@ -1157,7 +1157,7 @@ decisions:
       every tool call. The round's method is 4-bit QLoRA (owner, 2026-11-14), which the trainer could not do.
       `mcp_tooluse` ended a task only through react()'s submit() tool, which no training row calls.
     decision: >-
-      (1) Phi trains with src/mlops/train/templates/phi-4-mini-tools.jinja. Its three sources are in
+      (1) Phi trains with src/quollity/train/templates/phi-4-mini-tools.jinja. Its three sources are in
       docs/chat-templates/phi-4-mini.md: the README for the tool list (flattened to {arg: {description, type}}),
       a greedy generation probe for the call ([{"name", "parameters"}]), and the stock template for results
       (<|tool|>…<|end|>). It accepts both OpenAI's and Inspect's tool-call shapes, so eval prompts render as in
@@ -1197,7 +1197,7 @@ decisions:
       2026-11-15 (docs/chat-templates/) but lived only in documentation, stamped the clock's date into the system turn,
       and had not been tried with the shapes Inspect's hf/ provider hands a template.
     decision: >-
-      (1) The two templates are in src/mlops/train/templates/ (smollm3-3b-tools.jinja, llama-3.2-3b-tools.jinja):
+      (1) The two templates are in src/quollity/train/templates/ (smollm3-3b-tools.jinja, llama-3.2-3b-tools.jinja):
       the documented diffs against stock, with the date fixed ("01 July 2025" for SmolLM3, "26 Jul 2024" for Llama,
       Meta's own fallback) so a row renders the same on every day. (2) Both accept Inspect's tool-call shape
       ({function: "<name>", arguments}) as well as the training shape, and rewrite tools to the training shape
@@ -1205,7 +1205,7 @@ decisions:
       second turn (SmolLM3) or showed the model a different tool list in eval than in training (both). (3) Configs
       assemble-v1-smollm3-3b.yaml and assemble-v1-llama-3.2-3b.yaml follow Phi's: QLoRA, gradient checkpointing,
       pinned hub commit and weight hashes, max_length 8192 and 9216 (longest rows 7,995 and 9,060 tokens), and every
-      projection of the Llama layout as a LoRA target. (4) `mlops eval --sample N` runs N cases spread evenly over the
+      projection of the Llama layout as a LoRA target. (4) `quollity eval --sample N` runs N cases spread evenly over the
       17 case kinds (stable for a given N); `--limit N` takes the first N, which on assemble-v1 are two kinds. (5) The
       small-scale test runs each model for 150 steps (docs/runbook-small-scale-tests.md), the same number for all three
       so they see the same amount of data.
@@ -1216,7 +1216,7 @@ decisions:
       of the training text. The 873 trained calls parse back through Inspect's HFHandler for both models (SmolLM3 via the
       fallback's <tool_call> branch, Llama via its own); no parser was needed. The parser is chosen by the model path, so a
       merged SmolLM3 or Phi directory must not have llama, mistral or qwen in its path. TRL's labels equal the tokenizer's
-      assistant masks on rows 0-2 for both models. `mlops merge` works on a QLoRA adapter (Phi, 2 steps: 50 s, a float32
+      assistant masks on rows 0-2 for both models. `quollity merge` works on a QLoRA adapter (Phi, 2 steps: 50 s, a float32
       15 GB folder; the weights differ from the base's by up to 1.1e-4 in layer 0) and the merged folder loads through
       Inspect's hf/ provider with its own saved template and emits a call that parses. 2-step QLoRA runs on this CPU,
       under a 36 GB address-space cap: SmolLM3 175 s per step, 9.7 GB peak RSS; Llama 215 s per step, 11.1 GB. By
@@ -1251,9 +1251,9 @@ decisions:
       take was the brief's open question 1: the choice here was made by the agent building the stack and stands only
       if the owner merges the PR that carries it.
     decision: >-
-      (1) src/mlops/boundary.py holds each module's role (core, adapter, pack, surface) and the allowed import
+      (1) src/quollity/boundary.py holds each module's role (core, adapter, pack, surface) and the allowed import
       directions, as data. docs/boundary.md explains it. (2) tests/test_boundary.py reads every import under
-      src/mlops/ with ast and fails on one that goes against the roles, unless named in boundary.EXCEPTIONS; it also
+      src/quollity/ with ast and fails on one that goes against the roles, unless named in boundary.EXCEPTIONS; it also
       fails on a named exception that no longer crosses. (3) The module assignment is the brief's "How modules sort
       today" table, unchanged. No module moves and no behaviour changes.
     consequences: >-
@@ -1276,17 +1276,17 @@ decisions:
       façades) and the names adapters/ and packs/ were the brief's open question 1; as with 38, the choice was made by
       the agent building the stack and stands only if the owner merges the PR that carries it.
     decision: >-
-      (1) src/mlops/roles.py defines Pack (name, version, summary) and Adapter (name, version, kind, engine, summary)
+      (1) src/quollity/roles.py defines Pack (name, version, summary) and Adapter (name, version, kind, engine, summary)
       and lists them in two plain dicts of name to module; a module is imported only when its name is asked for.
-      (2) The first pack is mcp-tool-use, version 1, at mlops.packs.mcp_tool_use; the first adapter is inspect-ai,
-      version 1, kind evaluate, at mlops.adapters.inspect_ai. Both packages re-export the existing modules lazily and
+      (2) The first pack is mcp-tool-use, version 1, at quollity.packs.mcp_tool_use; the first adapter is inspect-ai,
+      version 1, kind evaluate, at quollity.adapters.inspect_ai. Both packages re-export the existing modules lazily and
       move nothing. (3) A version is ours, not the engine's: it changes when results under the old value stop being
       comparable with results under the new. The engine's installed version is read at the time of asking.
-      (4) `mlops --versions` prints packs and adapters beside versions and upstream.
+      (4) `quollity --versions` prints packs and adapters beside versions and upstream.
     consequences: >-
       There are two import paths for the same code until something moves (treatment 6 or 7, not taken). The identity
       exists but is not yet on a run; that needs the seam in the evaluation adapter. train/, quant/ and perf/ have a
-      role but no Adapter identity. `mlops --versions` output gains two keys; the existing two are unchanged. Reading
+      role but no Adapter identity. `quollity --versions` output gains two keys; the existing two are unchanged. Reading
       identities loads no engine: a test runs it in a fresh interpreter and checks inspect_ai and torch stay unloaded.
     reason_recorded: true
     alternatives_considered:
@@ -1304,15 +1304,15 @@ decisions:
       part of its open question 1; as with 38 and 39, the choice stands only if the owner merges the PR that carries it.
     decision: >-
       (1) roles.PackHooks names five things a pack answers: environments, inspect_task, scorer_identities, check_case,
-      check_set. A Pack names its hooks module, imported on first use. (2) `mlops eval` and `mlops adjudicate check`
+      check_set. A Pack names its hooks module, imported on first use. (2) `quollity eval` and `quollity adjudicate check`
       gain --pack; without it they take `pack` from the case set's meta.yaml, else mcp-tool-use. (3) The code behind
-      the four crossings moved, unchanged, to mlops/packs/mcp_tool_use/hooks.py: the registry check of live MCP
+      the four crossings moved, unchanged, to quollity/packs/mcp_tool_use/hooks.py: the registry check of live MCP
       servers (was run.verified_environments), the unknown_server check and the registry tool-name checks (were in
       adjudicate.check), and the scorer identities (were built in record.build). (4) record.attach writes the tags
-      mlops.pack and mlops.adapter.evaluate. (5) boundary.EXCEPTIONS is empty.
+      quollity.pack and quollity.adapter.evaluate. (5) boundary.EXCEPTIONS is empty.
     consequences: >-
       The existing tests pass unchanged, including the offline evaluation and the adjudication checks; findings come
-      out in the same order as before. An MCP run's record gains two tags and `mlops eval` prints pack=<ref> on its
+      out in the same order as before. An MCP run's record gains two tags and `quollity eval` prints pack=<ref> on its
       summary line; the contract JSON, metrics and other tags are as they were. run.verified_environments and
       adjudicate._registered_tools no longer exist (no caller in this repository; a caller outside it would break).
       --servers keeps its default of gleif,ausecon and is passed to every pack as an option, so it is still an MCP
@@ -1337,7 +1337,7 @@ decisions:
       stack and stands only if the owner merges the PR that carries it. Decision 7 is not superseded: version 1 is
       unchanged and still written.
     decision: >-
-      (1) mlops/eval/contract_v2.py defines schema_version 2: pack, adapter, model, dataset, framework, scorers (name,
+      (1) quollity/eval/contract_v2.py defines schema_version 2: pack, adapter, model, dataset, framework, scorers (name,
       version), samples (scores, outcome, tokens, duration, trace, error), aggregates, execution, and facets. (2) A
       sample's outcome is one of pass, fail, error, limit. (3) A facet is {version, data} under the pack's name, with
       a per-sample part on each sample; the core never reads inside one, and a sample facet the result does not
@@ -1347,7 +1347,7 @@ decisions:
       (6) The schema is generated to docs/schemas/eval-result-v2.json and a test fails on drift.
     consequences: >-
       Every evaluation run carries two artefacts until version 1 is retired, which is a later decision. No reader
-      changed: compare, report, annotate and the surface read version 1, and mlops.schema_version stays "1". An MCP
+      changed: compare, report, annotate and the surface read version 1, and quollity.schema_version stays "1". An MCP
       record loses nothing: a test checks the facet holds the tools, dimensions, failure classes and tool-call counts
       version 1 held, and that none of those words remain in the core part. Because version 2 is derived from version
       1, a second pack must still produce a version 1 record first, naming one of the ten dimensions for each scorer
@@ -1372,9 +1372,9 @@ decisions:
       not mark it as needing a decision; it is recorded here because a file layout others may come to rely on is a
       choice between alternatives. It stands only if the owner merges the PR that carries it.
     decision: >-
-      (1) `mlops bundle export <run> --out <dir>` writes manifest.json, result-v1.json (and result-v2.json where
+      (1) `quollity bundle export <run> --out <dir>` writes manifest.json, result-v1.json (and result-v2.json where
       present), samples.jsonl, lineage.json, artifacts/ (every artefact of the run) and checksums.json (sha256 of
-      every other file). (2) Nothing written is computed from the clock. (3) `mlops bundle verify <dir>` reads only
+      every other file). (2) Nothing written is computed from the clock. (3) `quollity bundle verify <dir>` reads only
       the directory, reports missing, changed and added files, refuses a checksum path that leaves the bundle, and
       exits 1 on any problem, including an absent checksum file. (4) Export refuses a non-empty directory and a run
       with no result contract. (5) bundle_version is 1; a changed layout is a new number.
@@ -1402,13 +1402,13 @@ decisions:
     decision: >-
       (1) tests/fixtures/packs/exact_answer is a pack with one model turn and Inspect's includes scorer, with a
       three-case set in tests/fixtures/answerset. Nothing under src/ refers to it; the tests list it by patching
-      roles._PACKS. (2) tests/test_second_pack.py runs it through mlops eval, the v2 record, bundle export and
+      roles._PACKS. (2) tests/test_second_pack.py runs it through quollity eval, the v2 record, bundle export and
       adjudicate check with no change under src/. (3) The same file asserts the six places the core still speaks MCP
       to it, as known defects; docs/boundary.md lists them with what would fix each. (4) None of the six is fixed in
       this change, and the project's second pack is not chosen.
     consequences: >-
       The claim "a second pack needs no core change" holds for running, recording (v2), bundling and pack-owned checks,
-      and is now tested. It does not hold for six things: v1's failure classes and dimensions, the mlops.tools tag,
+      and is now tested. It does not hold for six things: v1's failure classes and dimensions, the quollity.tools tag,
       the abstention coverage warning, the tool-shaped Expected and Case.servers, and the unreviewed-set refusal, which
       is inside the mcp-tool-use task. The last means decision 8's rule is enforced for one pack only; until it moves
       into eval/run, a second pack's unreviewed case set runs without --allow-unadjudicated. A fixture pack proves
@@ -1418,7 +1418,7 @@ decisions:
     reason_recorded: true
     alternatives_considered:
       - Choose and build the real second pack - not done; the choice of task and data is the owner's (brief, open question 3).
-      - Put the fixture pack under src/mlops/packs/ - not chosen; it would appear in mlops --versions as if it were a product.
+      - Put the fixture pack under src/quollity/packs/ - not chosen; it would appear in quollity --versions as if it were a product.
       - Fix the six couplings here - not chosen; item 6 changes when a run is refused and items 1, 2 and 5 are contract changes. Each wants its own change and, for some, its own decision.
       - Leave the couplings out of the tests and list them in the doc only - not chosen; an unpinned list goes stale.
   - id: 44
@@ -1498,7 +1498,7 @@ decisions:
       scorer read it. The answer format is not chosen (decision 35), and no case has been read by a person, so any
       score from this scorer is provisional.
     decision: >-
-      (1) `field_accuracy` (version 1) in mlops.eval.scorers, the mcp-tool-use pack's scorers, reported under the
+      (1) `field_accuracy` (version 1) in quollity.eval.scorers, the mcp-tool-use pack's scorers, reported under the
       task_completion dimension because contract version 1's ten dimensions have none for fields. (2) The fields
       come from metadata.record: ABN, name, status, status date, entity type, ACN, GST, state and postcode for a
       registered entity; not found or not valid otherwise; each candidate ABN of an ambiguous search; the overall
@@ -1545,7 +1545,7 @@ decisions:
       On the 658 assemble-v1 frames, every built trajectory's own calls pass under both versions (638 of 638).
       With the identifier passed as the request wrote it (239 calls changed), version 1 fails 239 and version 2
       fails none. A check-digit typo still fails, because the digits differ. Scores under argument_construction 1
-      and 2 are not comparable. The case set on disk still has bare strings until the owner re-runs `mlops dataset
+      and 2 are not comparable. The case set on disk still has bare strings until the owner re-runs `quollity dataset
       split`. No model has been scored with either version.
     reason_recorded: true
     alternatives_considered:
@@ -1562,7 +1562,7 @@ decisions:
       caller holds vary. The owner chose a pool written by the generators, with prompts held out for evaluation. The
       answer format itself is still open (decision 35); the pool states today's three labelled parts.
     decision: >-
-      (1) `mlops dataset prompts` (src/mlops/dataset/sysprompts.py) has the decision 35 generators write 8 slots from
+      (1) `quollity dataset prompts` (src/quollity/dataset/sysprompts.py) has the decision 35 generators write 8 slots from
       one brief: 3 styles (role statement, numbered rules, terse) and 2 levels of detail about the caller's input
       (names the kinds, or "whatever partial details"). Slots p1-p6 are for training and e1-e2 for evaluation only.
       Each generator writes for both splits, so a held-out prompt is new wording, not a new generator. (2) The brief
@@ -1605,7 +1605,7 @@ decisions:
       before your actions"). The test that kept the two prompts equal only checked that the string appeared in the
       eval task's source.
     decision: >-
-      (1) `mlops dataset split --prompts <pool>` gives each training row a train prompt and each case an eval prompt,
+      (1) `quollity dataset split --prompts <pool>` gives each training row a train prompt and each case an eval prompt,
       both by a stable hash of the frame id and seed. A row records system_prompt_id; a case records system_prompt and
       system_prompt_id in its metadata. meta.yaml records the pool path, brief version, prompt ids and the rows per
       prompt. Without --prompts every row keeps build.SYSTEM_PROMPT, as before. (2) mcp_tooluse starts every sample
@@ -1676,9 +1676,9 @@ decisions:
       were read from each upstream repository on 2026-11-17 and 2026-11-18.
     decision: >-
       Connections: a committed connections.yaml naming local, S3, GCS and Azure stores by fsspec URL with a
-      credential reference, never a credential, used by DVC, MLflow and ingest through `mlops connect`. Compute:
+      credential reference, never a credential, used by DVC, MLflow and ingest through `quollity connect`. Compute:
       one job interface with a local podman backend and a cloud backend through SkyPilot (Apache-2.0); a job is an
-      ordinary mlops command, so the record is unchanged. Notebooks: JupyterHub and JupyterLab (BSD-3-Clause).
+      ordinary quollity command, so the record is unchanged. Notebooks: JupyterHub and JupyterLab (BSD-3-Clause).
       Team: an MLflow workspace per team, members USE and admins MANAGE, every project editable by every member.
       Sign-in: Keycloak (Apache-2.0), oauth2-proxy (MIT) in front of the surface and MLflow, OAuthenticator for
       JupyterHub. Database: PostgreSQL with pg8000 (BSD-3-Clause), the agent's suggestion taken by the owner. Cloud
@@ -1714,9 +1714,9 @@ decisions:
       per scheme (s3 endpoint_url and profile, gs project, azure account_name), and env, the names of the environment
       variables that hold its credentials. The storage libraries read those variables themselves, so the file and
       the surface never hold or show a secret; anything outside the allowlist, a URL with a user, password or query
-      string (where a SAS or presigned token lives), or an option value carrying any of those, is refused. `mlops connect list|add|test|url|dvc|mlflow`: add appends (keeping comments), dvc writes the remote
+      string (where a SAS or presigned token lives), or an option value carrying any of those, is refused. `quollity connect list|add|test|url|dvc|mlflow`: add appends (keeping comments), dvc writes the remote
       through DVC's own config editor, mlflow prints the `mlflow server --artifacts-destination` command (Azure
-      translated to the wasbs:// form MLflow needs). `mlops ingest` reads `<connection>:<path>`; a local connection
+      translated to the wasbs:// form MLflow needs). `quollity ingest` reads `<connection>:<path>`; a local connection
       is read as a path, so a DVC sidecar still gives its identity, and a remote one is identified by manifest,
       else content hash read through the same filesystem. The surface gains a Connections page; reachability is
       tested on request only.
@@ -1778,7 +1778,7 @@ decisions:
       holds Keycloak's database, MLflow's tracking database and MLflow's auth database, so there is one service to
       back up. A realm export (one realm, one test team, one member, one admin) is committed; every secret and
       password is an environment variable named in it, never a value. oauth2-proxy signs people in against
-      Keycloak and forwards the ID token; our authorization_function (src/mlops/, never packages/) verifies its
+      Keycloak and forwards the ID token; our authorization_function (src/quollity/, never packages/) verifies its
       signature against Keycloak's published keys with issuer, audience and expiry checked, creates the MLflow user
       on first sign-in with an unusable random password, and maps Keycloak groups to workspace roles: a member of a
       team's group gets USE in that team's workspace, a member of its admin group gets MANAGE. Experiments default
@@ -1813,7 +1813,7 @@ decisions:
       member1 got 403 logging a run in admin1's project. Only the `default` workspace with
       grant_default_workspace_access inherits default_permission.
     decision: >-
-      On each sign-in, mlops.team_auth creates the workspace for every team-<name> group the user is in if it is
+      On each sign-in, quollity.team_auth creates the workspace for every team-<name> group the user is in if it is
       missing, using MLflow's own name rules (a group whose name MLflow refuses is ignored and logged). In each team
       workspace it keeps a role named team-members holding ('workspace', '*', USE) and ('experiment', '*', EDIT),
       assigns every member of the team to it, and unassigns anyone who has left the group. The direct workspace
@@ -1827,7 +1827,7 @@ decisions:
       default_permission = EDIT in the auth ini now matters only with workspaces off.
     reason_recorded: true
     alternatives_considered:
-      - An `mlops team workspace add` command run with the MLflow bootstrap admin password - a second place where
+      - An `quollity team workspace add` command run with the MLflow bootstrap admin password - a second place where
         teams are made, and a group without a workspace gives its members nothing until someone runs it.
       - grant_default_workspace_access = true - applies to the `default` workspace only, not to team workspaces.
       - Edit MLflow so default_permission applies in every workspace - step 3, a change under packages/; the role
@@ -1841,14 +1841,14 @@ decisions:
       "LiteLLM for auth" exists. The pieces already in place are that: oauth2-proxy (MIT, read from GitHub on
       2026-11-25) speaks many providers through one configuration, and Keycloak (Apache-2.0) brokers others,
       including SAML, LDAP and providers that are not OpenID Connect, into one issuer. What tied the stack to
-      Keycloak was ours: oauth2-proxy's keycloak-oidc provider in compose, and mlops.team_auth reading only
+      Keycloak was ours: oauth2-proxy's keycloak-oidc provider in compose, and quollity.team_auth reading only
       preferred_username and groups.
     decision: >-
       Both proxies use oauth2-proxy's generic `oidc` provider, with provider, issuer and client id taken from
-      MLOPS_OIDC_PROVIDER, MLOPS_OIDC_ISSUER and MLOPS_OIDC_CLIENT_ID (defaults: the bundled realm), and no longer
-      depend on the Keycloak container. mlops.team_auth reads the username from the first of MLOPS_OIDC_USERNAME_CLAIMS
+      QUOLLITY_OIDC_PROVIDER, QUOLLITY_OIDC_ISSUER and QUOLLITY_OIDC_CLIENT_ID (defaults: the bundled realm), and no longer
+      depend on the Keycloak container. quollity.team_auth reads the username from the first of QUOLLITY_OIDC_USERNAME_CLAIMS
       present (default preferred_username,email), refuses an email the token marks unverified, and reads groups from
-      MLOPS_OIDC_GROUPS_CLAIM (default groups), as a list or a space-separated string. MLflow trusts exactly one
+      QUOLLITY_OIDC_GROUPS_CLAIM (default groups), as a list or a space-separated string. MLflow trusts exactly one
       issuer. Several providers, or one that is not OpenID Connect, go through a broker (Keycloak, already here; Dex,
       Apache-2.0, is the lighter option) so that MLflow still sees one issuer and teams stay in one place.
     consequences: >-
@@ -1858,7 +1858,7 @@ decisions:
       Checked against Keycloak through the generic provider only; no real third-party provider was available.
     reason_recorded: true
     alternatives_considered:
-      - Several trusted issuers in mlops.team_auth - each with its own audience, claims and username space, which can
+      - Several trusted issuers in quollity.team_auth - each with its own audience, claims and username space, which can
         collide (two providers' "ana"); a broker keeps one namespace.
       - Dex in place of Keycloak - Apache-2.0 (read from GitHub 2026-11-25) and lighter; as recalled, not checked in its
         documentation, it federates upstream providers rather than administering users and groups itself. Decision 51
@@ -1877,7 +1877,7 @@ decisions:
       the internal gateway token), and its auth app already rewrites parsed request bodies for its own scopers
       (_set_request_field, packages/mlflow/mlflow/server/auth/__init__.py).
     decision: >-
-      mlops.team_auth.authenticate, after verifying the token, rewrites a CreateRun body's user_id and mlflow.user
+      quollity.team_auth.authenticate, after verifying the token, rewrites a CreateRun body's user_id and mlflow.user
       tag to the signed-in username by replacing Flask's cached parsed body, as MLflow's scopers do. MLflow still
       runs as --app-name basic-auth. This remains step 1 of decision 51; nothing under packages/ changes.
     consequences: >-
@@ -1901,8 +1901,8 @@ decisions:
       so a misspelt group created a stray team. The owner said on 2026-11-30 not to allow misspellings, and not to
       add permission groups.
     decision: >-
-      `mlops team server` takes the team names in --teams (or MLOPS_TEAMS) and does not start without them.
-      mlops.team_auth counts a team-<name> or team-<name>-admins group only if <name> is declared; any other is
+      `quollity team server` takes the team names in --teams (or QUOLLITY_TEAMS) and does not start without them.
+      quollity.team_auth counts a team-<name> or team-<name>-admins group only if <name> is declared; any other is
       ignored and logged with "check the group's spelling", creating nothing and granting nothing. Membership is
       still managed at the provider.
     consequences: >-
@@ -1923,8 +1923,8 @@ decisions:
       configurable. Caddy's licence (Apache-2.0) was read at tag v2.11.9.
     decision: >-
       deploy/team/compose.tls.yaml, an override of compose.yaml, adds Caddy 2.11.9 pinned by image index digest
-      and derives every address from MLOPS_DOMAIN: the surface at https://<domain>, MLflow at :8443, sign-in at
-      :9443. MLOPS_TLS is Caddy's tls argument, an email address for public certificates or internal. Without the
+      and derives every address from QUOLLITY_DOMAIN: the surface at https://<domain>, MLflow at :8443, sign-in at
+      :9443. QUOLLITY_TLS is Caddy's tls argument, an email address for public certificates or internal. Without the
       override the stack stays loopback and plain HTTP.
     consequences: >-
       One DNS name and no path rewriting. Ports 8443 and 9443 must be open to people as well as 443. With internal
@@ -1950,12 +1950,12 @@ decisions:
       are the host's. The usual single-machine runner (Slurm's spool, MLflow Projects' local mode, Prefect's process
       worker) runs the job as a host process in the project's environment.
     decision: >-
-      `mlops.jobs` defines a job as `mlops <kind> <args>` with resources, the states queued, running, succeeded,
+      `quollity.jobs` defines a job as `quollity <kind> <args>` with resources, the states queued, running, succeeded,
       failed and cancelled, and a backend interface (submit, list, get, logs, cancel). The local backend starts a
       detached supervisor per job, through a launcher that exits at once so the supervisor is reaped by init, under
       runs/jobs/<id>/. The supervisor waits for one run slot (an flock), runs the command with this environment's
       interpreter, and writes how it ended; cancel leaves a marker and sends SIGTERM. A run context provider
-      registered with MLflow tags each run a job starts with mlops.job=<id>. `mlops job submit|list|status|logs|cancel`.
+      registered with MLflow tags each run a job starts with quollity.job=<id>. `quollity job submit|list|status|logs|cancel`.
     consequences: >-
       No new dependency. Jobs on one machine run in turn, never at once. Job state is files the backend owns, as
       podman's storage would have been; the surface and CLI only read them. No isolation or resource limits locally:
@@ -1979,14 +1979,14 @@ decisions:
       (decision 8), and a person's ID token expires in five minutes.
     decision: >-
       `make setup-cloud` installs SkyPilot with the chosen providers' extras as a uv tool under .tools/, like the
-      check tooling (decision 11). mlops.jobs.cloud runs mlops/jobs/sky_bridge.py with that interpreter (isolated,
+      check tooling (decision 11). quollity.jobs.cloud runs quollity/jobs/sky_bridge.py with that interpreter (isolated,
       JSON in and out, SDK calls only) to launch, list, read logs of and cancel SkyPilot managed jobs named by our job
       id. A task syncs the checkout, installs pinned uv, runs uv sync --frozen with train, eval and the DVC store's
       extra, swaps in the CUDA 13.2 torch build when GPUs are asked for, runs dvc pull and then the command.
       Submission is refused unless MLflow is an http(s) server and DVC's default remote is not local. Credentials
       travel as SkyPilot secrets; job.json keeps their names. On a team server a job signs in with a Keycloak client's
-      credentials through an MLflow request header provider (mlops.jobs.signin), and the submitter is tagged
-      mlops.submitted_by.
+      credentials through an MLflow request header provider (quollity.jobs.signin), and the submitter is tagged
+      quollity.submitted_by.
     consequences: >-
       No change to uv.lock or the base install. A team server needs a one-time service-account client in Keycloak.
       Runs from cloud jobs are recorded as the service account's, with the person in a tag. eval jobs stay local
@@ -2001,3 +2001,26 @@ decisions:
         teardown is ours to get right.
       - Forwarding the person's ID token to the job - it expires in five minutes.
       - Syncing results back into a local SQLite record - MLflow has no run import, and a second copy of the record.
+  - id: 62
+    title: Rename the project from MLOps to Quollity, every identifier included
+    status: accepted
+    date: "2026-11-30"
+    context: >-
+      The owner renamed the project. The old name appeared as the project name in prose and as the identifier in
+      the Python package, the CLI, MLflow tags, environment variables, the Keycloak realm and client, the semgrep
+      rule ids and the vendored DVC version suffix.
+    decision: >-
+      Rename all of them: src/quollity, the `quollity` CLI and entry points, quollity.* MLflow tags, QUOLLITY_*
+      environment variables, the Keycloak realm and client `quollity` (deploy/team/realm/quollity-realm.json),
+      quollity-* rule ids and dvc 3.67.2.dev0+quollity. At the owner's direction, past records in this file were
+      rewritten to the new name rather than left as written, an exception to the header's rule for this rename only.
+    consequences: >-
+      Runs recorded before the rename carry mlops.* tags, so searches and the surface's queries on quollity.* do not
+      find them. A deployed team server keeps its realm `mlops` until it is re-imported, and anything setting MLOPS_*
+      variables must set QUOLLITY_* instead. The GitHub repository and the local checkout keep the name MLOps.
+    reason_recorded: true
+    alternatives_considered:
+      - Rename the project name only, leaving identifiers - not chosen by the owner.
+      - Rename the name and the package and CLI, keeping tags, variables and the realm so existing runs and
+        deployments still match - not chosen by the owner.
+      - Leave past decision records as written and record the rename here only - not chosen by the owner.

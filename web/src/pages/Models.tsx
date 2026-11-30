@@ -35,7 +35,7 @@ export function Models() {
         title="Models"
         sub="Every LoggedModel, indented under the model it was derived from. Rates are from each model's most recent evaluation run."
       />
-      <Gate state={models} empty={(d) => !d.length && "No LoggedModels yet. `mlops train` records a base and an adapter; `mlops quantise` records a GGUF."}>
+      <Gate state={models} empty={(d) => !d.length && "No LoggedModels yet. `quollity train` records a base and an adapter; `quollity quantise` records a GGUF."}>
         {(all) => {
           const scorers = [...new Set(all.flatMap((m) => Object.keys(latestEval(m)?.eval?.rates ?? {})))].sort();
           return (

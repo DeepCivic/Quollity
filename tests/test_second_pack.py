@@ -12,11 +12,11 @@ import mlflow
 import pytest
 from inspect_ai.model import ModelOutput
 
-from mlops import bundle, roles
-from mlops.eval import adjudicate as A
-from mlops.eval import contract as K1
-from mlops.eval import contract_v2 as K2
-from mlops.eval import record, run
+from quollity import bundle, roles
+from quollity.eval import adjudicate as A
+from quollity.eval import contract as K1
+from quollity.eval import contract_v2 as K2
+from quollity.eval import record, run
 
 SET = "tests/fixtures/answerset"
 
@@ -78,11 +78,11 @@ def test_where_the_core_still_speaks_mcp_to_a_second_pack(run_id: str, listed):
     # 2. v1 makes the scorer name a tool-use dimension.
     assert one.scorers[0].dimension == "task_completion"
     # 3. The run is tagged with a tool list it never had.
-    assert tags["mlops.tools"] == "none"
+    assert tags["quollity.tools"] == "none"
     # 4. adjudicate check warns about a scorer this pack does not have.
     assert any(f.check == "coverage" and "abstention scorer" in f.message for f in A.check(SET))
     # 5. The case file's shape is the first pack's: tool expectations are accepted on a case no tool will see.
-    from mlops.eval import cases as C
+    from quollity.eval import cases as C
 
     assert {"tools", "allowed_tools", "forbidden_tools", "arguments"} <= set(C.Expected.model_fields) and "servers" in C.Case.model_fields
     # 6. The refusal of an unreviewed set (decision 8) lives inside the first pack's task. This set says

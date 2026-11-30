@@ -9,10 +9,10 @@ numbers at all, before any GPU is rented.
 ## Before you start (once)
 
 1. **The tool servers must be running-ready.** The score runs the real ABR and sanctions servers in podman
-   containers. Follow `docs/tool-environments.md`: `mlops tools fetch`, the `abr_guid` secret, then
-   `mlops tools register`. *I could not check this part: podman does not start from my sandbox, so I have not
+   containers. Follow `docs/tool-environments.md`: `quollity tools fetch`, the `abr_guid` secret, then
+   `quollity tools register`. *I could not check this part: podman does not start from my sandbox, so I have not
    run a single scored case. The first thing to do is the one-case check below.*
-2. **Use `.venv/bin/mlops` for every command**, not `make sync` or a bare `uv sync`: they remove the training
+2. **Use `.venv/bin/quollity` for every command**, not `make sync` or a bare `uv sync`: they remove the training
    and evaluation packages.
 3. **Free memory.** Training needs about 10–13 GB of RAM. Close big programs, then run
    `ulimit -v 37748736` in the same terminal. That caps the run at 36 GB, so a runaway run stops itself and
@@ -26,8 +26,8 @@ Run this first with Phi. It proves the servers, the model and the scoring work t
 number I couldn't measure: how long the tool servers take.
 
 ```sh
-.venv/bin/mlops eval --dataset data/datasets/assemble-v1 --servers abr,sanctions \
-  --model hf/runs/models/Phi-4-mini-instruct -M chat_template=@src/mlops/train/templates/phi-4-mini-tools.jinja \
+.venv/bin/quollity eval --dataset data/datasets/assemble-v1 --servers abr,sanctions \
+  --model hf/runs/models/Phi-4-mini-instruct -M chat_template=@src/quollity/train/templates/phi-4-mini-tools.jinja \
   -M dtype=bfloat16 -M do_sample=false --allow-unadjudicated --limit 1
 ```
 
@@ -45,9 +45,9 @@ numbers are draft numbers.
 
 | Model | Command | Expected time |
 | :--- | :--- | :--- |
-| Phi-4-mini | `.venv/bin/mlops eval --dataset data/datasets/assemble-v1 --servers abr,sanctions --model hf/runs/models/Phi-4-mini-instruct -M chat_template=@src/mlops/train/templates/phi-4-mini-tools.jinja -M dtype=bfloat16 -M do_sample=false --allow-unadjudicated --sample 34` | about 50 min |
-| SmolLM3-3B | `... --model hf/runs/models/SmolLM3-3B -M chat_template=@src/mlops/train/templates/smollm3-3b-tools.jinja ...` (the rest as above) | about 1 h 05 min |
-| Llama-3.2-3B | `... --model hf/runs/models/Llama-3.2-3B-Instruct -M chat_template=@src/mlops/train/templates/llama-3.2-3b-tools.jinja ...` (the rest as above) | about 1 h 15 min |
+| Phi-4-mini | `.venv/bin/quollity eval --dataset data/datasets/assemble-v1 --servers abr,sanctions --model hf/runs/models/Phi-4-mini-instruct -M chat_template=@src/quollity/train/templates/phi-4-mini-tools.jinja -M dtype=bfloat16 -M do_sample=false --allow-unadjudicated --sample 34` | about 50 min |
+| SmolLM3-3B | `... --model hf/runs/models/SmolLM3-3B -M chat_template=@src/quollity/train/templates/smollm3-3b-tools.jinja ...` (the rest as above) | about 1 h 05 min |
+| Llama-3.2-3B | `... --model hf/runs/models/Llama-3.2-3B-Instruct -M chat_template=@src/quollity/train/templates/llama-3.2-3b-tools.jinja ...` (the rest as above) | about 1 h 15 min |
 
 The command prints a `run_id=...` line at the end. **Write it down.** It is the baseline.
 
@@ -63,9 +63,9 @@ model, so the three see the same amount of data.
 
 | Model | Command | Expected time |
 | :--- | :--- | :--- |
-| Phi-4-mini | `.venv/bin/mlops train --config src/mlops/train/configs/assemble-v1-phi-4-mini.yaml --max-steps 150` | about 4 h |
-| SmolLM3-3B | `.venv/bin/mlops train --config src/mlops/train/configs/assemble-v1-smollm3-3b.yaml --max-steps 150` | about 8 h |
-| Llama-3.2-3B | `.venv/bin/mlops train --config src/mlops/train/configs/assemble-v1-llama-3.2-3b.yaml --max-steps 150` | about 10 h |
+| Phi-4-mini | `.venv/bin/quollity train --config src/quollity/train/configs/assemble-v1-phi-4-mini.yaml --max-steps 150` | about 4 h |
+| SmolLM3-3B | `.venv/bin/quollity train --config src/quollity/train/configs/assemble-v1-smollm3-3b.yaml --max-steps 150` | about 8 h |
+| Llama-3.2-3B | `.venv/bin/quollity train --config src/quollity/train/configs/assemble-v1-llama-3.2-3b.yaml --max-steps 150` | about 10 h |
 
 *Extrapolated from short runs:* 2 steps each of Phi, SmolLM3 and Llama (96.7, 175 and 215 seconds a step), all
 under the same 36 GB memory cap (re-measured for Phi on 2026-11-16; it matched the earlier uncapped 96 s). Phi's
@@ -82,7 +82,7 @@ why the full runs go to rented GPUs.
 Merge the adapter into a complete model (about a minute, and it writes a 15 GB folder under `runs/merged/`):
 
 ```sh
-.venv/bin/mlops merge --model-id <model_id from step 2> --out runs/merged/<name>-s150
+.venv/bin/quollity merge --model-id <model_id from step 2> --out runs/merged/<name>-s150
 ```
 
 then run the baseline command again with two changes: the model becomes `hf/runs/merged/<name>-s150`, and add
@@ -95,7 +95,7 @@ other two models must not have `llama` in theirs.
 Compare the two runs:
 
 ```sh
-.venv/bin/mlops compare <baseline run_id> <re-score run_id>
+.venv/bin/quollity compare <baseline run_id> <re-score run_id>
 ```
 
 ## How to read the result

@@ -1,4 +1,4 @@
-"""Stub OpenAI-compatible chat endpoint that streams short tokens. A fixture for `mlops perf`, not a model."""
+"""Stub OpenAI-compatible chat endpoint that streams short tokens. A fixture for `quollity perf`, not a model."""
 import asyncio, json, time, uuid
 from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse, JSONResponse

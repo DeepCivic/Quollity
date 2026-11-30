@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 from inspect_ai.model import ModelOutput
 
-from mlops.eval import generate
+from quollity.eval import generate
 
 
 def test_parse_cases_keeps_valid_lines_and_reports_the_rest():

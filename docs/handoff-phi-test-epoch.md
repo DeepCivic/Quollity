@@ -1,7 +1,7 @@
 # Seed: Phi-4-mini test epoch
 
 > **Status, end of 2026-11-15: superseded.** The work below was done in the thread that wrote this seed
-> (decision 36). The epoch config is `src/mlops/train/configs/assemble-v1-phi-4-mini.yaml`. The 2-step
+> (decision 36). The epoch config is `src/quollity/train/configs/assemble-v1-phi-4-mini.yaml`. The 2-step
 > proof is MLflow run `5d58a13990274ef2928da663a0e85671`. What is still open: the compact answer format, and
 > the bar for ruling Phi out. Both wait for the owner's epoch and baseline results.
 
@@ -54,7 +54,7 @@ command and an epoch command.
   to `message_limit`. The submit tool also makes the eval's tool list differ from training.
 - **QLoRA on this host (done 2026-11-15).** `model.load_in_4bit: true` in a training config loads NF4
   weights through bitsandbytes and prepares them for LoRA (`sft.quantization_config`). It is tagged
-  `mlops.train.method`. bitsandbytes is **not** a declared dependency yet; it was tested from a scratch
+  `quollity.train.method`. bitsandbytes is **not** a declared dependency yet; it was tested from a scratch
   `--target` install of 0.50.2 (released 2026-08-27). On Phi-4-mini, CPU, 512 tokens, one forward and
   backward pass: QLoRA took 7.8 s with a 4.07 GB model footprint; bf16 LoRA took 5.5–5.8 s with 7.67 GB.
   Peak RSS was 12.3 GB for both. bitsandbytes logged that the optional `kernels` package (a faster CPU
@@ -64,12 +64,12 @@ command and an epoch command.
 ## Work, in order
 
 1. **Template into code.** Copy the template verbatim from `docs/chat-templates/phi-4-mini.md` to
-   `src/mlops/train/templates/phi-4-mini-tools.jinja`. Add a test that loads the real tokenizer with this
+   `src/quollity/train/templates/phi-4-mini-tools.jinja`. Add a test that loads the real tokenizer with this
    template and runs `tooltemplate.preflight` on `train.jsonl`. Skip it when `runs/models/` or the data is
    absent. Record **decision 36**: Phi first, and the template's three sources (README for the tool list,
    the probe for calls, stock for results), citing `docs/chat-templates/`. Leave the Llama and SmolLM3
    templates as docs; they are not this change.
-2. **Pin the model's identity (old gap 3).** A local path currently records `mlops.hf.revision=main`,
+2. **Pin the model's identity (old gap 3).** A local path currently records `quollity.hf.revision=main`,
    which pins nothing. The copy came from the Hub, so find the commit it matches: compare each local
    file's sha256 against the Hub's LFS `oid` for the files in that commit. Start at `main`, and walk back
    through the history if `main` doesn't match. Then record the matched commit SHA and a hash of the
@@ -82,7 +82,7 @@ command and an epoch command.
 5. **Eval ending.** Done except the `submit` mismatch above. Changing how the eval ends a task changes the
    eval for every model: ask the owner (see below), then record it as a decision and bump `TASK_VERSION`.
    Don't write a Phi parser; the fallback reads every trained call.
-6. **Config.** Create `src/mlops/train/configs/assemble-v1-phi-4-mini.yaml` with:
+6. **Config.** Create `src/quollity/train/configs/assemble-v1-phi-4-mini.yaml` with:
    - `model.id: runs/models/Phi-4-mini-instruct`
    - `model.chat_template` set to the template from step 1
    - `dataset.path` set to the DVC-tracked `train.jsonl`

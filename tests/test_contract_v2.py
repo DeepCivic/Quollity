@@ -6,10 +6,10 @@ import mlflow
 import pytest
 from inspect_ai.model import ModelOutput
 
-from mlops import roles
-from mlops.eval import contract as K1
-from mlops.eval import contract_v2 as K2
-from mlops.eval import record, run
+from quollity import roles
+from quollity.eval import contract as K1
+from quollity.eval import contract_v2 as K2
+from quollity.eval import record, run
 
 
 def _v1(**over) -> K1.EvalResult:
@@ -33,7 +33,7 @@ def _v1(**over) -> K1.EvalResult:
 
 def test_schema_file_matches_models():
     on_disk = json.loads(open(K2.SCHEMA_PATH).read())
-    assert on_disk == K2.json_schema(), "run: python -m mlops.eval.contract_v2"
+    assert on_disk == K2.json_schema(), "run: python -m quollity.eval.contract_v2"
 
 
 def test_v1_schema_is_untouched_by_v2():
@@ -80,7 +80,7 @@ def test_a_facet_that_cannot_be_built_leaves_no_half_record(tmp_path, monkeypatc
     def broken(result):
         raise RuntimeError("facet")
 
-    monkeypatch.setattr("mlops.packs.mcp_tool_use.hooks.facet", broken)
+    monkeypatch.setattr("quollity.packs.mcp_tool_use.hooks.facet", broken)
     before = len(mlflow.search_runs(experiment_names=["half-record"]))
     with pytest.raises(RuntimeError, match="facet"):
         record.attach(_v1(), "half-record")
@@ -97,6 +97,6 @@ def test_eval_leaves_both_versions_on_the_run(tmp_path, monkeypatch):
     )
     load = lambda p: json.loads(open(mlflow.artifacts.download_artifacts(run_id=run_id, artifact_path=p)).read())  # noqa: E731
     one, two = K1.EvalResult.model_validate(load(K1.ARTIFACT_PATH)), K2.EvalResult.model_validate(load(K2.ARTIFACT_PATH))
-    assert mlflow.get_run(run_id).data.tags["mlops.schema_version"] == "1"  # readers of v1 see what they always saw
+    assert mlflow.get_run(run_id).data.tags["quollity.schema_version"] == "1"  # readers of v1 see what they always saw
     assert [s.sample_id for s in two.samples] == [s.sample_id for s in one.samples]
     assert {s.facets["mcp-tool-use"]["failure"] for s in two.samples} == {s.failure.value for s in one.samples}

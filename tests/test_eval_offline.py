@@ -5,8 +5,8 @@ import json
 import mlflow
 from inspect_ai.model import ModelOutput
 
-from mlops.eval import run
-from mlops.eval.contract import ARTIFACT_PATH, EvalResult
+from quollity.eval import run
+from quollity.eval.contract import ARTIFACT_PATH, EvalResult
 
 
 def test_eval_offline_leaves_contract_on_run(tmp_path, monkeypatch):
@@ -23,7 +23,7 @@ def test_eval_offline_leaves_contract_on_run(tmp_path, monkeypatch):
     )
     r = mlflow.get_run(run_id)
     t = r.data.tags
-    assert t["mlops.schema_version"] == "1" and t["mlops.dataset.tracking"] == "none" and t["mlops.tools"] == "none"
+    assert t["quollity.schema_version"] == "1" and t["quollity.dataset.tracking"] == "none" and t["quollity.tools"] == "none"
     local = mlflow.artifacts.download_artifacts(run_id=run_id, artifact_path=ARTIFACT_PATH)
     result = EvalResult.model_validate(json.loads(open(local).read()))
     by_id = {s.sample_id: s for s in result.samples}
@@ -42,7 +42,7 @@ def test_model_args_turn_flags_into_booleans_and_at_paths_into_file_text(tmp_pat
 
 def test_stratified_sample_covers_every_kind_and_is_repeatable():
     """--limit takes the first N, and cases come grouped by kind; --sample N must spread across the kinds."""
-    from mlops.eval import cases as C
+    from quollity.eval import cases as C
 
     def case(i, kind):
         return C.Case(id=f"c{i}", input="q", dimension="d", expected=C.Expected(), metadata={"kind": kind})

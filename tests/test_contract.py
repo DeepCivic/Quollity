@@ -1,11 +1,11 @@
 import json
 
-from mlops.eval import contract
+from quollity.eval import contract
 
 
 def test_schema_file_matches_models():
     on_disk = json.loads(open(contract.SCHEMA_PATH).read())
-    assert on_disk == contract.json_schema(), "run: python -m mlops.eval.contract"
+    assert on_disk == contract.json_schema(), "run: python -m quollity.eval.contract"
 
 
 def test_failure_classes_are_closed_and_counted():

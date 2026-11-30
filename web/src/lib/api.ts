@@ -1,4 +1,4 @@
-// Shapes returned by src/mlops/surface. Kept by hand: the BFF is small and its tests pin these fields.
+// Shapes returned by src/quollity/surface. Kept by hand: the BFF is small and its tests pin these fields.
 
 export type Kind = "training" | "evaluation" | "quantisation" | "performance" | "other";
 
@@ -154,7 +154,7 @@ export interface Health {
 
 // The team workspace the person chose (decision 54), remembered in this browser and sent with
 // every call so the surface asks MLflow about that team. Absent off the team server.
-const WORKSPACE_KEY = "mlops.workspace";
+const WORKSPACE_KEY = "quollity.workspace";
 export const workspace = {
   get: (): string | null => {
     try {

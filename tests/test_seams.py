@@ -10,9 +10,9 @@ import pytest
 import yaml
 from inspect_ai.model import ModelOutput
 
-from mlops import roles
-from mlops.eval import adjudicate as A
-from mlops.eval import record, run
+from quollity import roles
+from quollity.eval import adjudicate as A
+from quollity.eval import record, run
 
 
 @pytest.fixture

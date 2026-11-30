@@ -5,7 +5,7 @@ they drop the match conflicts, confidence basis and sanction text the prose answ
 import json, sys, statistics as st
 from pathlib import Path
 from transformers import AutoTokenizer
-from mlops.dataset import build as B
+from quollity.dataset import build as B
 
 D = Path("data/datasets/assemble-v1")
 obs = B.Observations.load(str(D / "observations"))

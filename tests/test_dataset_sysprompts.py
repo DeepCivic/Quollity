@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from mlops.dataset import sysprompts as P
+from quollity.dataset import sysprompts as P
 
 TOOLS = P.known_tools("tools/mcp/schemas")
 GOOD = ("You check Australian entities for other agents, using the ABR tools and screening against the DFAT and ABF lists. "

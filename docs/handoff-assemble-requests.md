@@ -32,7 +32,7 @@ more information'". Three things follow.
 
 | Thing | Where | State |
 | :--- | :--- | :--- |
-| Assemble task (frames, two-pass planning, answers) | `src/mlops/dataset/assemble.py` | Built, 6 tests in `tests/test_dataset_assemble.py` |
+| Assemble task (frames, two-pass planning, answers) | `src/quollity/dataset/assemble.py` | Built, 6 tests in `tests/test_dataset_assemble.py` |
 | Draft set | `data/datasets/assemble-v1/` | 490 training conversations, 159 eval cases, 9 held back, audit passes. Not read by a person |
 | Pinned tool results | `data/datasets/assemble-v1/observations/` | 1,190 calls, 0 transport errors, made 2026-11-15 |
 | Generation brief | `data/prompts/assemble-v1.md` | Draft; has produced no set and is off the critical path |
@@ -41,13 +41,13 @@ The set was built with these commands (`R` is `/run/media/toothy/DeepCivic_1/dat
 `D` is `data/datasets/assemble-v1`). A re-split needs no new tool calls.
 
 ```sh
-uv run mlops dataset derive --assemble --snapshot $R/snapshots/2026-11-14 \
+uv run quollity dataset derive --assemble --snapshot $R/snapshots/2026-11-14 \
     --sample $R/samples/2026-11-14/sample-n500-f30-s1.parquet --out $D --per-task 50 --seed 0
-uv run mlops register verify --calls $D/calls.jsonl --intake $D/observations
-uv run mlops dataset derive --assemble ... --observations $D/observations   # same arguments; plans the screening calls
-uv run mlops register verify --calls $D/calls.jsonl --intake $D/observations
-uv run mlops dataset split --out $D --observations $D/observations --eval-fraction 0.25 --seed 0
-uv run mlops dataset audit --out $D
+uv run quollity register verify --calls $D/calls.jsonl --intake $D/observations
+uv run quollity dataset derive --assemble ... --observations $D/observations   # same arguments; plans the screening calls
+uv run quollity register verify --calls $D/calls.jsonl --intake $D/observations
+uv run quollity dataset split --out $D --observations $D/observations --eval-fraction 0.25 --seed 0
+uv run quollity dataset audit --out $D
 ```
 
 Each frame in `frames.jsonl` has an `input` (the template question), `facts` (the partial details the
@@ -155,7 +155,7 @@ The original notes, as reported:
   `.gitignore` now lists both names. Its lines have a space before `=`, which some loaders reject:
   test the loader, and never print a value. Never write a key into the repo, a log or a run record.
 - **No provider package is installed.** `groq`, `openai` and `anthropic` are all absent from
-  `.venv`; `mlops generate` calls models through Inspect's `get_model`, which needs them. Adding a
+  `.venv`; `quollity generate` calls models through Inspect's `get_model`, which needs them. Adding a
   dependency is an ask-first item in `AGENTS.md`. Ask once, with exact pinned versions.
 - **Budget control.** Before any batch, compute the worst-case cost from the request count, a
   measured prompt size and a `max_tokens` cap, print it, and refuse to start if it would pass the

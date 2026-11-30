@@ -1,6 +1,6 @@
 # Llama-3.2-3B-Instruct: tool-use chat template
 
-Template in the repo: `src/mlops/train/templates/llama-3.2-3b-tools.jinja` (the diff below, plus the 2026-11-16 changes in the README).
+Template in the repo: `src/quollity/train/templates/llama-3.2-3b-tools.jinja` (the diff below, plus the 2026-11-16 changes in the README).
 
 Model: `runs/models/Llama-3.2-3B-Instruct`. Summary and method: [README.md](README.md).
 

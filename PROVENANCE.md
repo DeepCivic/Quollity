@@ -23,7 +23,7 @@ library is otherwise unchanged.
 **DVC (`packages/dvc/`)**
 - `pyproject.toml`: removed `setuptools_scm` from the build requirements and deleted the
   `[tool.setuptools_scm]` table. Replaced `dynamic = ["version"]` with the static
-  `version = "3.67.2.dev0+mlops"`.
+  `version = "3.67.2.dev0+quollity"`.
 - `dvc/_version.py`: added as a static file. setuptools_scm used to generate it at build time.
 - `.gitignore`: removed the `/dvc/_version.py` entry so the static file gets tracked.
 - Deleted: `.github/`, `.gitattributes`, `.git-blame-ignore-revs`, `.mailmap`,
@@ -45,7 +45,7 @@ library is otherwise unchanged.
 
 ## Added by this package
 
-`pyproject.toml`, `src/mlops/`, `README.md`, `NOTICE`, `LICENSE` (copy of Apache-2.0),
+`pyproject.toml`, `src/quollity/`, `README.md`, `NOTICE`, `LICENSE` (copy of Apache-2.0),
 `.gitignore`, `AGENTS.md`, `CLAUDE.md`, `Makefile`, `docs/decisions.yaml`,
 `.github/pull_request_template.md`, `.github/workflows/ci.yml`, `.pre-commit-config.yaml`,
 `controls/.secrets.baseline`, and this file.
@@ -54,7 +54,7 @@ Derived from another project (not vendored upstream code):
 
 | Path | Derived from | Commit | License | Changes |
 |---|---|---|---|---|
-| `controls/rules/deserialisation.yaml`, `controls/tests/deserialisation.py` | https://github.com/DeepCivic/runwAI (`controls/rules/`, `controls/tests/`) | `d73d92294492607443892cd41351b97ef5832581` | Apache-2.0 | Python rules only; rule ids renamed `runwai-*` to `mlops-*`; control/ISM metadata removed |
+| `controls/rules/deserialisation.yaml`, `controls/tests/deserialisation.py` | https://github.com/DeepCivic/runwAI (`controls/rules/`, `controls/tests/`) | `d73d92294492607443892cd41351b97ef5832581` | Apache-2.0 | Python rules only; rule ids renamed `runwai-*` to `quollity-*`; control/ISM metadata removed |
 
 The agent guidance, Makefile layout, PR template and decision-log shape follow practices in
 the same repository (structure and ideas, text rewritten for this project).
@@ -68,4 +68,4 @@ diff -ru --exclude=.git packages/dvc /tmp/dvc-up
 
 Review the diff, copy the changes over, then redo the changes listed above. Do the same for
 mlflow and mlflow/skills. Afterwards, update the commit hashes in this file and in
-`src/mlops/__init__.py`, and add any new changes to the list above.
+`src/quollity/__init__.py`, and add any new changes to the list above.

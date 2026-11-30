@@ -12,7 +12,7 @@ thing. The core should say what a run, a model, a dataset revision and a result 
 no assumption about tool use. MCP tool use becomes the first **task pack**, beside others
 that follow. Training recipes, evaluation engines and tool environments become **adapters**.
 
-Adapters and task packs stay in this repository, under `src/mlops/`. "Plugin" describes a
+Adapters and task packs stay in this repository, under `src/quollity/`. "Plugin" describes a
 boundary in the code, not a separate distribution. If a pack or adapter is later deployed or
 published, its packaging is decided then. Nothing here requires a registry, entry points or
 a second repository.
@@ -25,18 +25,18 @@ The test of the idea: **a second task pack can be added without changing the cor
 | :--- | :--- | :--- |
 | MLflow runs are the experimental record | 5 | The brief adds a portable export of the record, not a second record |
 | DVC is dataset provenance; content hash logged as a run input | 5 | Already the identity the core needs for datasets |
-| `packages/` holds vendored upstream only; integration code lives in `src/mlops/` | 1, 4 | Core, adapters and packs are all ours and all in `src/mlops/` |
+| `packages/` holds vendored upstream only; integration code lives in `src/quollity/` | 1, 4 | Core, adapters and packs are all ours and all in `src/quollity/` |
 | Inspect AI is the initial evaluation framework | 6 | It becomes the first evaluation adapter, not a core dependency |
 | Multiple evaluation frameworks are deferred until Inspect cannot meet a requirement | 9 | Not reopened; the test above needs a second pack, not a second framework |
-| Lineage tags `mlops.lineage.kind` / `mlops.lineage.parent` | 5 | Already a narrow, extensible lineage graph |
+| Lineage tags `quollity.lineage.kind` / `quollity.lineage.parent` | 5 | Already a narrow, extensible lineage graph |
 | One user, loopback surface, no approval workflow | 9, 15 | Access and policy stay out of scope until decision 9's trigger fires |
-| MLOps consumes other projects only through contracted Parquet | 23 | Data adapters follow the same rule |
+| Quollity consumes other projects only through contracted Parquet | 23 | Data adapters follow the same rule |
 
 ## The core, mapped to what exists
 
 | Core concept | Already in place | Gap |
 | :--- | :--- | :--- |
-| **Identity** | MLflow run ids, LoggedModel ids, DVC hashes, upstream SHAs (`mlops.UPSTREAM`) | No recorded identity for a task pack or adapter version |
+| **Identity** | MLflow run ids, LoggedModel ids, DVC hashes, upstream SHAs (`quollity.UPSTREAM`) | No recorded identity for a task pack or adapter version |
 | **Run specification** | Training YAML config; `eval` CLI arguments; `provenance.capture` | Evaluation has no versioned spec file, only flags |
 | **Run lifecycle** | MLflow run status (`RUNNING`, `FINISHED`, `FAILED`, `KILLED`) | No `validated` step recorded before execution |
 | **Evidence model** | `EvalResult` v1 (decision 7), per-sample results, traces, reports (18), annotations (17) | v1 is MCP-shaped (below) |
@@ -96,7 +96,7 @@ depend on earlier ones unless stated.
 Combinations that hold together: 1 alone; 1 + 2; 2 + 3 + 4; 4 + 5 + 8 (tests the idea
 without moving anything); 6 or 7 at any later point.
 
-In every treatment the CLI keeps every command name (`mlops tools`, `mlops eval`, …) and the
+In every treatment the CLI keeps every command name (`quollity tools`, `quollity eval`, …) and the
 existing MLflow record stays identical for MCP runs.
 
 ## Portable evidence
