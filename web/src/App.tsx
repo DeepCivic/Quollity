@@ -1,4 +1,4 @@
-import { Activity, Boxes, ClipboardCheck, Database, FolderKanban, Gauge, Layers, ListChecks, Minimize2, Play } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, Database, FolderKanban, Gauge, Layers, ListChecks, Minimize2, NotebookPen, Play } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Mono, PageHeader } from "@/components/bits";
@@ -12,6 +12,7 @@ import { Datasets } from "@/pages/Datasets";
 import { EvaluationDetail, Evaluations } from "@/pages/Evaluation";
 import { Jobs } from "@/pages/Jobs";
 import { Models } from "@/pages/Models";
+import { Notebooks } from "@/pages/Notebooks";
 import { Performance } from "@/pages/Performance";
 import { Projects } from "@/pages/Projects";
 import { Quantisation } from "@/pages/Quantisation";
@@ -26,6 +27,7 @@ const NAV = [
   { to: "/quantisation", label: "Quantisation", icon: Minimize2 },
   { to: "/performance", label: "Performance", icon: Gauge },
   { to: "/datasets", label: "Datasets", icon: Layers },
+  { to: "/notebooks", label: "Notebooks", icon: NotebookPen },
   { to: "/adjudication", label: "Adjudication", icon: ClipboardCheck },
   { to: "/connections", label: "Connections", icon: Database },
 ];
@@ -92,6 +94,7 @@ export function App() {
           <Route path="/adjudication" element={<Adjudication />} />
           <Route path="/adjudication/:name" element={<AdjudicationSet />} />
           <Route path="/datasets" element={<Datasets />} />
+          <Route path="/notebooks" element={<Notebooks />} />
           <Route path="/connections" element={<Connections />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/jobs" element={<Jobs />} />

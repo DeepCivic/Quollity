@@ -88,7 +88,7 @@ def _not_found(fn, *args, **kwargs):
 
 
 def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = None, team: bool = False,
-               data_dir: Path | None = None) -> FastAPI:
+               data_dir: Path | None = None, notebooks_dir: Path | None = None, notebooks_url: str | None = None) -> FastAPI:
     uri = tracking.configure()
     sets_root = Path(evalsets_dir) if evalsets_dir else evalsets.default_root()
     app = FastAPI(title="quollity surface", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
@@ -233,6 +233,14 @@ def create_app(*, evalsets_dir: Path | None = None, static_dir: Path | None = No
         from quollity import datasets as D
 
         return _not_found(D.listing, data_dir)
+
+    # Notebooks (decision 66): a link into the team's JupyterHub and the notebooks on this machine's disk.
+    # The surface starts nothing; `quollity notebook` and the hub do.
+    @app.get("/api/notebooks")
+    def notebooks() -> dict[str, Any]:
+        from quollity import notebook as N
+
+        return N.listing(notebooks_dir, notebooks_url)
 
     # Connections (decision 52): what each is and whether it answers. Option values are an
     # allowlist of non-secret settings, and credentials appear as "set or not", never read out.

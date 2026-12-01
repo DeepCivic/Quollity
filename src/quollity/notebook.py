@@ -23,6 +23,7 @@ import hashlib
 import os
 import subprocess
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 from quollity.containers import podman
 from quollity.provenance import _git, repo_root
@@ -126,6 +127,54 @@ def run_command(root: Path, tag: str, port: int) -> list[str]:
         "jupyter", "lab", "--ip=127.0.0.1", f"--port={port}", "--no-browser", "--allow-root",
         f"--ServerApp.root_dir={root / NOTEBOOKS}",
     ]
+
+
+def hub_url(value: str | None) -> str | None:
+    """The team hub's address, as the surface links to it. Only http(s): it becomes an href."""
+    if not value:
+        return None
+    value = value.strip().rstrip("/")
+    if urlsplit(value).scheme not in ("http", "https") or not urlsplit(value).netloc:
+        raise ValueError(f"the notebooks URL must be http:// or https://, not {value!r}")
+    return value
+
+
+# A runaway folder (a dataset unpacked into notebooks/) must not turn a page load into a disk walk.
+_MAX_LISTED = 500
+
+
+def listing(folder: Path | None = None, hub: str | None = None) -> dict:
+    """What the surface's Notebooks page shows: the hub, this checkout's image, and the notebooks
+    on this machine's disk. Reads only.
+
+    On a team server that is notebooks/shared and anything committed under notebooks/; a member's
+    own folder is their podman volume, mounted only inside their container, so it is not listed.
+    A link opens the notebook in the signed-in person's own server (JupyterHub's user-redirect),
+    whose root is notebooks/ as here.
+    """
+    root = repo_root()
+    folder = Path(folder) if folder else (root or Path.cwd()) / NOTEBOOKS
+    image = None
+    if root is not None:
+        tag = image_tag(root)
+        try:
+            built = subprocess.run([*podman(), "image", "exists", tag], capture_output=True, timeout=10).returncode == 0
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            built = None  # podman not reachable from here: unknown, not "not built"
+        image = {"tag": tag, "built": built}
+    found = []
+    if folder.is_dir():
+        for p in sorted(folder.rglob("*.ipynb")):
+            rel = p.relative_to(folder)
+            if any(part.startswith(".") for part in rel.parts):  # .ipynb_checkpoints and the like
+                continue
+            st = p.stat()
+            found.append({"path": rel.as_posix(), "size": st.st_size, "modified": int(st.st_mtime * 1000),
+                          "url": f"{hub}/hub/user-redirect/lab/tree/{quote(rel.as_posix())}" if hub else None})
+            if len(found) > _MAX_LISTED:
+                break
+    return {"hub": hub, "folder": str(folder), "image": image, "notebooks": found[:_MAX_LISTED],
+            "truncated": len(found) > _MAX_LISTED}
 
 
 def _build(args: argparse.Namespace) -> int:

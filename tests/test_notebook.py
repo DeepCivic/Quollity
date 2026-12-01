@@ -75,6 +75,50 @@ def test_outside_the_repository_says_so(tmp_path, monkeypatch):
         N._root()
 
 
+def test_hub_url_is_only_http(monkeypatch):
+    assert N.hub_url(None) is None and N.hub_url("") is None
+    assert N.hub_url("https://q.example.org:7443/") == "https://q.example.org:7443"
+    for bad in ("javascript:alert(1)", "localhost:4182", "file:///etc/passwd"):
+        with pytest.raises(ValueError, match="http"):
+            N.hub_url(bad)  # it becomes an href on the page
+
+
+def test_listing_links_each_notebook_into_the_hub(tmp_path, monkeypatch):
+    from tests.fixtures.record import write_notebooks
+
+    monkeypatch.setattr(N, "podman", lambda: ["false"])  # podman answers: not built
+    d = N.listing(write_notebooks(tmp_path / "notebooks"), "http://localhost:4182")
+    assert [n["path"] for n in d["notebooks"]] == ["fixture loss curve.ipynb", "shared/explore.ipynb"]  # no checkpoints
+    assert d["notebooks"][0]["url"] == "http://localhost:4182/hub/user-redirect/lab/tree/fixture%20loss%20curve.ipynb"
+    assert d["image"]["tag"].startswith(N.IMAGE + ":") and d["image"]["built"] is False and d["truncated"] is False
+
+
+def test_listing_without_a_hub_or_podman_says_unknown(tmp_path, monkeypatch):
+    monkeypatch.setattr(N, "podman", lambda: [str(tmp_path / "no-podman")])
+    d = N.listing(tmp_path / "missing", None)
+    assert d["hub"] is None and d["notebooks"] == [] and d["image"]["built"] is None  # unknown, not "not built"
+
+
+def test_surface_serves_the_same_listing(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from quollity.surface.api import create_app
+    from tests.fixtures.record import write_notebooks
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(N, "podman", lambda: ["false"])
+    folder = write_notebooks(tmp_path / "notebooks")
+    client = TestClient(create_app(evalsets_dir=tmp_path / "evalsets", notebooks_dir=folder, notebooks_url="http://h:1"))
+    assert client.get("/api/notebooks").json() == N.listing(folder, "http://h:1")
+
+
+def test_surface_refuses_a_hub_that_is_not_http():
+    from quollity.surface.serve import serve
+
+    with pytest.raises(SystemExit, match="http"):
+        serve(host="127.0.0.1", port=0, evalsets_dir=None, allow_remote=False, notebooks_url="javascript:x")
+
+
 @pytest.mark.skipif(os.environ.get("QUOLLITY_RUN_SLOW") != "1", reason="set QUOLLITY_RUN_SLOW=1; needs podman and the built image")
 def test_the_image_sees_the_project_as_the_host_does():
     root = repo_root()

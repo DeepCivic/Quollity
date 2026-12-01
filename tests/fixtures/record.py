@@ -62,6 +62,17 @@ def write_data(root: Path) -> Path:
     return root
 
 
+def write_notebooks(root: Path) -> Path:
+    """A `notebooks/` with one shared notebook, a name that needs quoting, and a checkpoint copy never listed."""
+    (root / "shared").mkdir(parents=True, exist_ok=True)
+    (root / ".ipynb_checkpoints").mkdir(exist_ok=True)
+    nb = '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}\n'
+    (root / "shared" / "explore.ipynb").write_text(nb)
+    (root / "fixture loss curve.ipynb").write_text(nb)
+    (root / ".ipynb_checkpoints" / "explore-checkpoint.ipynb").write_text(nb)
+    return root
+
+
 def _result(set_dir: Path, *, model: str, model_id: str, kind: str, p_ok: float, seed: int, joules: float | None):
     from quollity.eval import contract as K
 
@@ -150,6 +161,7 @@ def seed(tmp: Path) -> dict[str, Any]:
             mlflow.create_experiment(name, artifact_location=(tmp / "artifacts" / name).as_uri())
     set_dir = write_evalsets(tmp / "evalsets")
     write_data(tmp / "data")
+    write_notebooks(tmp / "notebooks")
     ids: dict[str, Any] = {"evalsets_dir": str(tmp / "evalsets"), "data_dir": str(tmp / "data"), "tracking_uri": mlflow.get_tracking_uri()}
 
     mlflow.set_experiment("fixture-train")

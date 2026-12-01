@@ -180,6 +180,19 @@ test("datasets: each sidecar with its hash, whether it is pulled, and the runs t
   await expect(page.getByRole("heading", { name: "fixture-sft" })).toBeVisible();
 });
 
+test("notebooks: the team hub and each notebook link into it, in a new tab", async ({ page }) => {
+  await page.goto("/notebooks");
+  await expect(page.getByRole("heading", { name: "Notebooks", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: /http:\/\/127\.0\.0\.1:4182/ })).toHaveAttribute("href", "http://127.0.0.1:4182/hub/");
+  await expect(page.getByText("uv run quollity notebook")).toBeVisible();
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(2); // the checkpoint copy is not listed
+  const shared = page.getByRole("link", { name: /shared\/explore\.ipynb/ });
+  await expect(shared).toHaveAttribute("href", "http://127.0.0.1:4182/hub/user-redirect/lab/tree/shared/explore.ipynb");
+  await expect(shared).toHaveAttribute("target", "_blank");
+  await shot(page, "notebooks");
+});
+
 test("an unknown run says so instead of showing an empty page", async ({ page }) => {
   await page.goto("/runs/does-not-exist");
   await expect(page.getByRole("alert")).toContainText("Could not load");
@@ -187,7 +200,7 @@ test("an unknown run says so instead of showing an empty page", async ({ page })
 
 test("phone width: the page itself never scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const path of ["/", "/models", "/evaluation", "/quantisation", "/performance", "/adjudication/fixture-set", "/datasets", "/connections"]) {
+  for (const path of ["/", "/models", "/evaluation", "/quantisation", "/performance", "/adjudication/fixture-set", "/datasets", "/notebooks", "/connections"]) {
     await page.goto(path);
     await expect(page.locator("tbody tr").first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -72,6 +72,12 @@ the realm file on first start only. Add `http://localhost:4182/hub/oauth_callbac
 `quollity` client's redirect URIs in Keycloak's admin console. Another provider needs the same URL added on
 its side.
 
+## On the surface
+
+The surface's Notebooks page (docs/surface.md) links to the hub and to each notebook in `notebooks/`. Start
+the surface with `--notebooks-url http://localhost:4182` (or the https address behind TLS), or set
+`QUOLLITY_NOTEBOOKS_URL` in its shell. Without it the page shows the `quollity notebook` command instead.
+
 ## Known limits
 
 - **A team notebook cannot log runs to MLflow yet (R18).** The repository is read-only there, so runs go

@@ -17,7 +17,7 @@ export default defineConfig({
     command:
       `rm -rf ${RECORD} && uv run --no-sync python -m tests.fixtures.record ${RECORD} && ` +
       `printf 'store:\n  url: store\nmissing-creds:\n  url: s3://example-bucket/p\n  env: [QUOLLITY_E2E_UNSET]\n' > ${RECORD}/connections.yaml && mkdir -p ${RECORD}/store && ` +
-      `QUOLLITY_CONNECTIONS=$PWD/${RECORD}/connections.yaml QUOLLITY_JOBS_DIR=$PWD/${RECORD}/jobs MLFLOW_TRACKING_URI=sqlite:///$PWD/${RECORD}/mlflow.db uv run --no-sync quollity surface --port ${PORT} --evalsets-dir ${RECORD}/evalsets --data-dir ${RECORD}/data`,
+      `QUOLLITY_CONNECTIONS=$PWD/${RECORD}/connections.yaml QUOLLITY_JOBS_DIR=$PWD/${RECORD}/jobs MLFLOW_TRACKING_URI=sqlite:///$PWD/${RECORD}/mlflow.db uv run --no-sync quollity surface --port ${PORT} --evalsets-dir ${RECORD}/evalsets --data-dir ${RECORD}/data --notebooks-dir ${RECORD}/notebooks --notebooks-url http://127.0.0.1:4182`,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

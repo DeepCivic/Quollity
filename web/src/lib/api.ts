@@ -263,6 +263,15 @@ export interface Listing {
   }[];
 }
 
+export interface NotebookListing {
+  hub: string | null;
+  folder: string;
+  // built null: podman could not be asked from the machine serving this page.
+  image: { tag: string; built: boolean | null } | null;
+  notebooks: { path: string; size: number; modified: number; url: string | null }[];
+  truncated: boolean;
+}
+
 export const api = {
   health: () => request<Health>("/api/health"),
   runs: (kind?: Kind) => request<RunSummary[]>(`/api/runs${kind ? `?kind=${kind}` : ""}`),
@@ -281,6 +290,7 @@ export const api = {
   projects: () => request<Project[]>("/api/projects"),
   createProject: (name: string) => post<{ experiment_id: string; name: string }>("/api/projects", { name }),
   datasets: () => request<Listing>("/api/datasets"),
+  notebooks: () => request<NotebookListing>("/api/notebooks"),
   connections: () => request<Connection[]>("/api/connections"),
   testConnection: (name: string) => request<ConnectionTest>(`/api/connections/${encodeURIComponent(name)}/test`),
   jobs: () => request<Job[]>("/api/jobs"),

@@ -12,8 +12,10 @@ uv run quollity surface                            # http://127.0.0.1:8600
 
 Without the build step the API still runs (`/api`, interactive docs at `/api/docs`) and the
 command says the pages are missing. `MLFLOW_TRACKING_URI` selects the record as it does for
-every other command; `--evalsets-dir` selects the case sets (default `data/evalsets`) and `--data-dir`
-the datasets' sidecars (default `data/`).
+every other command; `--evalsets-dir` selects the case sets (default `data/evalsets`), `--data-dir`
+the datasets' sidecars (default `data/`) and `--notebooks-dir` the notebooks folder (default `notebooks/`).
+`--notebooks-url` (default `$QUOLLITY_NOTEBOOKS_URL`) is the team's JupyterHub that the Notebooks page links to;
+only an `http://` or `https://` address is accepted.
 
 ## Pages
 
@@ -27,6 +29,7 @@ the datasets' sidecars (default `data/`).
 | Performance | GenAI-Perf runs: TTFT, inter-token latency, p95 latency, throughput, peak server memory, energy | `/api/runs?kind=performance` |
 | Adjudication | Case sets, their checks and verdicts; accept, flag, reject, finalise | `/api/evalsets`, `/api/evalsets/{name}` |
 | Datasets | Each `.dvc` sidecar under `data/`: hash, size, whether its files are in this checkout (present, not whether they match), and the runs that recorded its hash; DVC's default remote; the ingest contracts. The same listing as `quollity data list` (decision 63) | `/api/datasets` |
+| Notebooks | The team's JupyterHub as a link (when `--notebooks-url` is given), the command for one on this machine, whether this checkout's notebook image is built, and each `.ipynb` under `notebooks/` on this machine's disk, linked into the signed-in person's own hub server. A member's own folder is their podman volume and is not listed. Starts nothing (decision 66) | `/api/notebooks` |
 | Connections | Each store in `connections.yaml`: kind, location, which credential variables are set (never their values), and a reachability test on request | `/api/connections`, `/api/connections/{name}/test` |
 
 ## What the pages write
@@ -81,6 +84,7 @@ MLFLOW_TRACKING_URI=sqlite:////tmp/quollity-demo/mlflow.db uv run quollity surfa
 
 | Command | Proves |
 | :--- | :--- |
+| `uv run pytest tests/test_notebook.py` | The Notebooks listing: links into the hub, checkpoints skipped, image built / not built / unknown, a hub address that is not http(s) refused, and `/api/notebooks` giving the same thing |
 | `uv run pytest tests/test_datasets.py` | The dataset listing: sidecars, unreadable ones listed, contracts, runs joined on hash, the CLI and `/api/datasets` giving the same thing |
 | `uv run pytest tests/test_surface.py tests/test_annotate.py` | Every endpoint over a seeded record: shapes, the two writes, 404/400/409/422, path traversal refused, public bind refused |
 | `cd web && npm run e2e` | The built pages in Chromium against the real server over a seeded record: each page, compare, annotate, the adjudicate-finalise-reopen cycle, phone-width overflow, and the keyboard check below |
