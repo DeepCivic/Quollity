@@ -256,3 +256,15 @@ Status is `open`, `done` or `wontfix` (with a reason).
   fails on the old code. `uv run mlops connect list` worked after a plain `uv sync` (run 2026-11-30, before the rename); `quollity --help` did after a plain `uv sync` on 2026-12-01, once ported.
   The surface tests' fixtures still need `inspect_ai`; that part is unchanged.
 - **Status:** done, 8f37a37 (ported from baffb8f)
+
+## R15 The Datasets listing shows a DVC remote's URL with any password in it
+
+- **From:** reconciling claude/zealous-heisenberg-1347g9 into main, 2026-12-01
+- **Gap:** `quollity.datasets.remote` returned the default remote's URL as DVC stores it. DVC accepts
+  a URL with `user:password@` before the host, so `quollity data list` and the Datasets page (decision 63) would
+  show the password, on the team server to every signed-in user. The unmerged branch's own Datasets
+  page dropped `user:password@`; main's did not.
+- **Where:** `remote()`, [src/quollity/datasets.py](../src/quollity/datasets.py).
+- **Fixed:** the URL is shown without its userinfo. `tests/test_datasets.py` writes a `.dvc/config`
+  with credentials in the URL and reads it back through DVC's parser; it fails on the old code.
+- **Status:** done

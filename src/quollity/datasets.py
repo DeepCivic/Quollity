@@ -17,6 +17,7 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from quollity.provenance import repo_root
 
@@ -60,6 +61,15 @@ def sidecars(data_dir: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def _without_userinfo(url: str) -> str:
+    """A remote URL with any `user:password@` dropped. DVC lets a URL carry a password, and this
+    listing is shown to every signed-in user of the team server, so it never carries one on."""
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
 def remote(repo: Path | None) -> dict[str, Any]:
     """DVC's default remote: its name, URL, and whether connections.yaml names it (decision 52)."""
     out: dict[str, Any] = {"name": None, "url": None, "connection": False, "error": None}
@@ -73,7 +83,8 @@ def remote(repo: Path | None) -> dict[str, Any]:
         cfg = Config(dvc_dir=str(dvc_dir))
         name = cfg["core"].get("remote")
         out["name"] = name
-        out["url"] = str(cfg["remote"].get(name, {}).get("url")) if name else None
+        url = cfg["remote"].get(name, {}).get("url") if name else None
+        out["url"] = _without_userinfo(str(url)) if url else None
     except Exception as e:  # noqa: BLE001 - DVC raises its own types for a bad config; the page says why
         out["error"] = f"{type(e).__name__}: {e}"
         return out

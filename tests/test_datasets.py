@@ -46,6 +46,20 @@ def test_remote_without_a_dvc_config_says_so(tmp_path):
     assert D.remote(tmp_path)["error"] == "no .dvc/config" and D.remote(None)["name"] is None
 
 
+@pytest.mark.parametrize(("url", "shown"), [
+    # A made-up password the test must see removed; there is no such host.
+    ("https://alice:hunter2@store.example/dvc", "https://store.example/dvc"),  # pragma: allowlist secret
+    ("ssh://alice@box.example:2222/srv/dvc", "ssh://box.example:2222/srv/dvc"),
+    ("s3://bucket/dvc", "s3://bucket/dvc"),
+])
+def test_remote_url_never_carries_a_password(tmp_path, url, shown):
+    # Read through DVC's own config parser, as the page does, not just the helper.
+    (tmp_path / ".dvc").mkdir()
+    (tmp_path / ".dvc" / "config").write_text(f"[core]\n    remote = team\n['remote \"team\"']\n    url = {url}\n")
+    got = D.remote(tmp_path)
+    assert got["error"] is None and got["url"] == shown and "hunter2" not in json.dumps(got)
+
+
 @pytest.fixture(scope="module")
 def seeded(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("record")
