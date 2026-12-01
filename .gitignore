@@ -28,3 +28,6 @@ tools/llama.cpp/env/
 # API keys for request generation. The owner's file is named `env.`; neither name is ever committed.
 .env
 env.
+
+# The DuckDB MCP server's scratch database (.mcp.json, docs/mcp.md).
+.duckdb/

@@ -58,6 +58,7 @@ uv run quollity surface                                         # the pages, htt
 | `docs/performance.md` | GenAI-Perf, energy instruments, what each number is |
 | `docs/bundle.md` | exporting a run's evidence as files, verifying a bundle, what it leaves out |
 | `docs/surface.md` | the BFF and pages, what they write, how to test them |
+| `docs/mcp.md` | the MCP servers in `.mcp.json`: what each gives, what it can write, what was checked |
 | `docs/boundary.md` | core, adapters, packs and surface; which module is which; the import rule |
 | `docs/schemas/eval-result-v1.json` | the evaluation result contract |
 | `docs/schemas/eval-result-v2.json` | version 2 of it: a pack-neutral core plus facets, written beside v1 |

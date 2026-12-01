@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "mlflow": {
+      "command": "uv",
+      "args": ["run", "--no-sync", "--with", "fastmcp==3.4.11", "mlflow", "mcp", "run"],
+      "env": {
+        "MLFLOW_TRACKING_URI": "${MLFLOW_TRACKING_URI:-sqlite:///mlflow.db}",
+        "MLFLOW_MCP_TOOLS": "all",
+        "MLFLOW_DISABLE_TELEMETRY": "true"
+      }
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2.3.0", "--read-only", "data", "notebooks", "docs"]
+    },
+    "duckdb": {
+      "command": "uvx",
+      "args": ["mcp-server-duckdb==1.1.0", "--db-path", ".duckdb/scratch.duckdb"]
+    }
+  }
+}

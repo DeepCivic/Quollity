@@ -2148,3 +2148,28 @@ decisions:
       - Each member's JupyterLab as a process on the server in the project's .venv, as decision 60 does for jobs - simpler, but no separation between members and no local twin of what a team member gets.
       - marimo - single user (decision 51).
       - Baking src/ into the image - every code change would need a rebuild, and a run would record a commit the code did not come from.
+  - id: 67
+    title: .mcp.json pins three of the proposal's MCP servers - MLflow's own, filesystem read-only, DuckDB - and leaves Jupyter for the owner
+    status: accepted
+    date: "2026-12-01"
+    context: >-
+      Phase 5 of decision 51 (proposal §2) named four existing servers for a committed .mcp.json: MLflow's vendored
+      `mlflow mcp run`, modelcontextprotocol's filesystem, ktanaka101's mcp-server-duckdb and datalayer's
+      jupyter-mcp-server. Decision 66 built the notebooks and left .mcp.json undone; the owner asked for it on
+      2026-12-01. MLflow's server needs fastmcp<4, which is not a project dependency. jupyter-mcp-server needs
+      jupyter-collaboration inside the Jupyter server, which the notebook image does not have.
+    decision: >-
+      .mcp.json runs MLflow's server as `uv run --no-sync --with fastmcp==3.4.11 mlflow mcp run` with
+      MLFLOW_MCP_TOOLS=all and telemetry off; filesystem 2.3.0 through npx with --read-only over data/, notebooks/
+      and docs/; mcp-server-duckdb 1.1.0 through uvx on a git-ignored scratch database. jupyter-mcp-server is left
+      out until the owner decides on jupyter-collaboration in the image. docs/mcp.md is the guide.
+    consequences: >-
+      fastmcp lives in uv's temporary overlay, not uv.lock, and brings mcp 1.30.0 into that one process. Only the
+      top package of each server is pinned; npx and uvx resolve the rest at first start. DuckDB is not read-only, so
+      a query can write files. filesystem 2.3.0 needs Node 24. Only the MLflow server was started here.
+    reason_recorded: true  # owner asked for the phase-5 .mcp.json, 2026-12-01
+    alternatives_considered:
+      - fastmcp as a project extra - puts fastmcp's mcp<2 against the project's mcp==2.3.0 in one lock.
+      - filesystem 1.0.0, which runs on Node 22 - no --read-only flag.
+      - DuckDB --readonly - needs the database file to exist, and nothing in the project's environment can create it.
+      - Each server in a podman container, as decision 20 does for evaluated servers - heavier, and not what §2 planned.
