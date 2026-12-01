@@ -19,7 +19,6 @@ import asyncio
 import hashlib
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -31,6 +30,7 @@ from typing import Any
 
 import yaml
 
+from quollity.containers import podman  # moved to core so the notebook image shares it (decision 66)
 from quollity.eval.contract import ToolEnvironment
 from quollity.provenance import repo_root
 
@@ -129,17 +129,6 @@ class ToolServerSpec:
                        container={k: v for k, v in self.container.items() if k != "secrets"},
                        secrets=sorted((self.container.get("secrets") or {}).values()))
         return rec
-
-
-def podman() -> list[str]:
-    """The host's podman. Inside a Flatpak sandbox (VSCodium's terminal) the sandbox's own
-    podman cannot start, so the host's is reached through flatpak-spawn. QUOLLITY_PODMAN
-    overrides both."""
-    if os.environ.get("QUOLLITY_PODMAN"):
-        return shlex.split(os.environ["QUOLLITY_PODMAN"])
-    if Path("/.flatpak-info").exists():
-        return ["flatpak-spawn", "--host", "podman"]
-    return ["podman"]
 
 
 def image_id(spec: ToolServerSpec) -> str | None:

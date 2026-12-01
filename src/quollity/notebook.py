@@ -24,7 +24,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from quollity.eval.tools import podman
+from quollity.containers import podman
 from quollity.provenance import _git, repo_root
 
 IMAGE = "localhost/quollity-notebook"
