@@ -1,0 +1,12 @@
+# The build context is the repository root, which holds data, records and environments the
+# image must not carry. Everything is left out except what the Containerfile copies.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!NOTICE
+!packages/
+!src/
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,45 @@
+# The notebook image (decision 66): this repository's locked environment with JupyterLab, the way
+# Kaggle's kaggle/python and SageMaker's Distribution image are one environment every notebook
+# starts from. `quollity notebook build` builds it as localhost/quollity-notebook:<content hash>;
+# `quollity notebook` (one person) and the team's JupyterHub (each member) run it.
+#
+# The repository itself is not baked in for running: it is mounted at its own path, and PYTHONPATH
+# puts its src/ first, so our code changes need no rebuild. Only the dependencies live here, in
+# /opt/venv; a change to pyproject.toml, uv.lock or packages/ changes the tag and needs a rebuild.
+
+# Python 3.12.15 on Debian bookworm, slim. Pinned by the digest of its image index, resolved with
+# skopeo on 2026-12-01; built 2026-10-21.
+FROM docker.io/library/python:3.12.15-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70
+
+# git, for the commit and dirtiness every run records (quollity.provenance). Debian packages come
+# from the snapshot archive as it stood on the base image's date, so a rebuild gets the same ones.
+RUN sed -i 's|^URIs: http://deb.debian.org/debian-security|URIs: http://snapshot.debian.org/archive/debian-security/20261021T000000Z|; s|^URIs: http://deb.debian.org/debian|URIs: http://snapshot.debian.org/archive/debian/20261021T000000Z|' \
+        /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+
+# The uv the cloud job backend uses (src/quollity/jobs/cloud.py), so both read the lock the same way.
+RUN pip install --no-cache-dir uv==0.13.8
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    PATH=/opt/venv/bin:$PATH
+WORKDIR /app
+
+# The lock and the vendored DVC and MLflow first, so editing src/ does not reinstall torch.
+COPY pyproject.toml uv.lock README.md LICENSE NOTICE ./
+COPY packages/ packages/
+RUN uv sync --frozen --no-dev --no-install-project --extra train --extra eval --extra notebook
+# Installed too, for its entry points (the MLflow plugins and the `quollity` command); at run time
+# PYTHONPATH puts the mounted repository's src/ ahead of this copy.
+COPY src/ src/
+RUN uv sync --frozen --no-dev --extra train --extra eval --extra notebook
+
+# The repository is mounted from the host and owned by someone else as git sees it; git refuses
+# such a tree unless told it is safe.
+RUN git config --system --add safe.directory '*'
+
+# Datasets, read-only, where a notebook can count on them (Kaggle's /kaggle/input).
+RUN mkdir -p /quollity/input

@@ -59,6 +59,14 @@ eval = [
     "openai==3.42.0",
     "anthropic==2.3.0",
 ]
+# Notebooks (decision 66): what runs inside the notebook image. jupyterlab is the editor and kernel
+# host; jupyterhub provides `jupyterhub-singleuser`, which a team hub starts in each person's
+# container and which must match the hub's own version. Both BSD-3-Clause, each the newest release
+# at least two weeks old on 2026-12-01; added with the owner's approval.
+notebook = [
+    "jupyterlab==4.6.6",
+    "jupyterhub==6.2.0",
+]
 
 [project.scripts]
 quollity = "quollity.cli:main"
