@@ -268,3 +268,30 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Fixed:** the URL is shown without its userinfo. `tests/test_datasets.py` writes a `.dvc/config`
   with credentials in the URL and reads it back through DVC's parser; it fails on the old code.
 - **Status:** done
+
+## R16 Using remote resources, and the platform as a workbench before Kaggle or SageMaker
+
+- **From:** the owner, 2026-11-27, while choosing a GPU design on claude/mlops-next-build-jk207l (its R17);
+  carried to main on 2026-12-01 (decision 65)
+- **Gap:** not designed yet. Two questions. First, what is ideal for using remote compute: the cloud
+  backend through SkyPilot (decision 61) against a rented box run by hand (docs/remote-gpu.md,
+  decision 64), where the box is often itself a container and podman inside it is unverified. Second,
+  how the platform works as a workbench whose experiments then run on Kaggle or SageMaker: what carries
+  over (the config, the dataset by DVC hash, the record), and what each service needs instead.
+- **Where:** not in code. Related: [docs/jobs.md](jobs.md), [docs/remote-gpu.md](remote-gpu.md).
+- **Proposed fix:** a proposal in the style of docs/proposal-platform-hooks.md, written after reading
+  each service's current documentation, before anything is built.
+- **Status:** open
+
+## R17 AMD GPUs are not supported
+
+- **From:** reconciling claude/mlops-next-build-jk207l, 2026-12-01 (decision 65)
+- **Gap:** only the CPU build of torch (locally) and the CUDA 13.2 build (cloud jobs, rented boxes) are
+  installed. The next-build branch had a ROCm 7.14 extra with its device packages pinned, and read the
+  machine's GPU from CDI or AMD's devices. It was built for a container-engine job backend that main did
+  not take (decision 60), so it was not ported. Never run on a GPU.
+- **Where:** the torch swap in `task()`, [src/quollity/jobs/cloud.py](../src/quollity/jobs/cloud.py);
+  the branch's `pyproject.toml` at e8bd8a7 for the pins.
+- **Proposed fix:** owner decision first: whether AMD hardware is a target at all. If so, a ROCm swap
+  beside the CUDA one, keyed on the accelerator SkyPilot is asked for.
+- **Status:** open

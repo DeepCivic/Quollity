@@ -89,4 +89,5 @@ pickle checkpoints fails rather than being deserialised. The adapter is saved as
 
 On a cloud job, `--gpus` installs the CUDA build of torch ([jobs.md](jobs.md)). Add `--device cuda`
 to `quollity train` there: it overrides the config's `device` for that run without editing the file, and
-is tagged `quollity.train.device_override`. Locally, torch is the CPU build (decision 8).
+is tagged `quollity.train.device_override`. Locally, torch is the CPU build (decision 8). Renting a GPU box
+and running the commands by hand: [remote-gpu.md](remote-gpu.md).
