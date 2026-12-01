@@ -19,6 +19,9 @@ Status is `open`, `done` or `wontfix` (with a reason).
   `quollity connect dvc team-s3 --default`, then `dvc push` and `dvc pull` with `AWS_PROFILE` unset.
 - **Proposed fix:** with the owner's go-ahead for the extra, run that round trip against SeaweedFS and
   record the result in connections.md. No code change expected.
+- **Tried 2026-11-30:** the owner said go ahead with the extra. Not run: the cloud session it was
+  tried in has no Docker daemon, and starting the SeaweedFS 4.55 release binary was refused by the
+  session's permissions. Still to run on a machine that can start SeaweedFS.
 - **Status:** open
 
 ## R2 A sub-path can escape a local connection's root folder
@@ -131,6 +134,15 @@ Status is `open`, `done` or `wontfix` (with a reason).
   `podman exec quollity-team-postgres-1 true`.
 - **Proposed fix:** find why API-created containers differ (compare their OCI `config.json` with
   a CLI-created one), or run the stack with `podman kube play`; then restore the health checks.
+- **Proposed 2026-11-30, a third option that needs no exec:** one-shot readiness services on the
+  host network whose own main process is the probe, so nothing ever execs into a running container.
+  `wait-postgres` runs the pinned postgres image with `pg_isready -h 127.0.0.1 -p 5433` in a retry
+  loop; `wait-keycloak` runs the pinned Keycloak image's bash against
+  `/dev/tcp/127.0.0.1/9180` for `GET /health/ready` (`KC_HEALTH_ENABLED` is already on). Dependents
+  use `depends_on: {wait-x: {condition: service_completed_successfully}}` instead of
+  `restart: on-failure`. No new image. Unverified: that docker-compose against podman's API honours
+  `service_completed_successfully`, and that a probe container is not refused the same way. Needs
+  the owner's host to test, since the fault is that host's.
 - **Status:** open
 
 ## R8 MLflow's Assistant runs tools on the host for direct loopback callers
@@ -238,4 +250,48 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Proposed fix:** find which subcommand module imports `quollity.eval.record` at import time and move
   that import into the function that needs it, then add a test that builds the parser with
   `inspect_ai` hidden.
+- **Fixed:** as proposed. It was the only one: `quollity.eval.run` imported `record` at the top; the
+  import is now inside `evaluate()`. `tests/test_cli.py` builds the parser in a fresh interpreter
+  with every package of the `train` and `eval` extras blocked (read from `pyproject.toml`), and
+  fails on the old code. `uv run mlops connect list` worked after a plain `uv sync` (run 2026-11-30, before the rename); `quollity --help` did after a plain `uv sync` on 2026-12-01, once ported.
+  The surface tests' fixtures still need `inspect_ai`; that part is unchanged.
+- **Status:** done, 8f37a37 (ported from baffb8f)
+
+## R15 The Datasets listing shows a DVC remote's URL with any password in it
+
+- **From:** reconciling claude/zealous-heisenberg-1347g9 into main, 2026-12-01
+- **Gap:** `quollity.datasets.remote` returned the default remote's URL as DVC stores it. DVC accepts
+  a URL with `user:password@` before the host, so `quollity data list` and the Datasets page (decision 63) would
+  show the password, on the team server to every signed-in user. The unmerged branch's own Datasets
+  page dropped `user:password@`; main's did not.
+- **Where:** `remote()`, [src/quollity/datasets.py](../src/quollity/datasets.py).
+- **Fixed:** the URL is shown without its userinfo. `tests/test_datasets.py` writes a `.dvc/config`
+  with credentials in the URL and reads it back through DVC's parser; it fails on the old code.
+- **Status:** done
+
+## R16 Using remote resources, and the platform as a workbench before Kaggle or SageMaker
+
+- **From:** the owner, 2026-11-27, while choosing a GPU design on claude/mlops-next-build-jk207l (its R17);
+  carried to main on 2026-12-01 (decision 65)
+- **Gap:** not designed yet. Two questions. First, what is ideal for using remote compute: the cloud
+  backend through SkyPilot (decision 61) against a rented box run by hand (docs/remote-gpu.md,
+  decision 64), where the box is often itself a container and podman inside it is unverified. Second,
+  how the platform works as a workbench whose experiments then run on Kaggle or SageMaker: what carries
+  over (the config, the dataset by DVC hash, the record), and what each service needs instead.
+- **Where:** not in code. Related: [docs/jobs.md](jobs.md), [docs/remote-gpu.md](remote-gpu.md).
+- **Proposed fix:** a proposal in the style of docs/proposal-platform-hooks.md, written after reading
+  each service's current documentation, before anything is built.
+- **Status:** open
+
+## R17 AMD GPUs are not supported
+
+- **From:** reconciling claude/mlops-next-build-jk207l, 2026-12-01 (decision 65)
+- **Gap:** only the CPU build of torch (locally) and the CUDA 13.2 build (cloud jobs, rented boxes) are
+  installed. The next-build branch had a ROCm 7.14 extra with its device packages pinned, and read the
+  machine's GPU from CDI or AMD's devices. It was built for a container-engine job backend that main did
+  not take (decision 60), so it was not ported. Never run on a GPU.
+- **Where:** the torch swap in `task()`, [src/quollity/jobs/cloud.py](../src/quollity/jobs/cloud.py);
+  the branch's `pyproject.toml` at e8bd8a7 for the pins.
+- **Proposed fix:** owner decision first: whether AMD hardware is a target at all. If so, a ROCm swap
+  beside the CUDA one, keyed on the accelerator SkyPilot is asked for.
 - **Status:** open

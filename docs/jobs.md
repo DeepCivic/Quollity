@@ -58,8 +58,12 @@ others), removed when the job ends (decision 61). It is a SkyPilot managed job, 
 is taken back it is restarted on another, and the state shows `running` with "restarting on another".
 
 ```sh
-quollity job submit --backend cloud --gpus A100:1 --infra runpod --spot train -- --config <config>
+quollity job submit --backend cloud --gpus A100:1 --infra runpod --spot train -- --config <config> --device cuda
 ```
+
+`--gpus` gets a machine with a GPU and the CUDA build of torch; `--device cuda` is what makes training use it.
+Without it the run takes `device` from the config, which defaults to `cpu`. The override is tagged
+`quollity.train.device_override`, so the record says it was not the config's value.
 
 `--gpus` takes SkyPilot's form (`A100:1`, `H100:8`, `L4`); `--infra` names the provider, optionally
 with a region (`aws/us-east-1`); leave it out for the cheapest that fits. `--cpus` and `--memory`

@@ -90,8 +90,9 @@ def _flatten(d: dict[str, Any], prefix: str = "") -> dict[str, str]:
     return out
 
 
-def run(config_path: str | Path, max_steps: int | None = None) -> str:
-    """Train per *config_path*; return the MLflow run id. *max_steps* overrides the config (a short proof run)."""
+def run(config_path: str | Path, max_steps: int | None = None, device: str | None = None) -> str:
+    """Train per *config_path*; return the MLflow run id. *max_steps* overrides the config (a short proof run);
+    *device* overrides `device`, so one committed config serves the CPU host and a cloud GPU job."""
     # Heavy imports stay here so `quollity --versions` works without the train extra.
     import torch
     from datasets import load_dataset
@@ -103,6 +104,10 @@ def run(config_path: str | Path, max_steps: int | None = None) -> str:
     if max_steps is not None:
         # Recorded in cfg.* and as a tag, so a proof run is never mistaken for the configured one.
         cfg["training"]["max_steps"] = max_steps
+    device_override = device  # `device` is rebound to the resolved value below
+    if device_override is not None:
+        # Same rule: cfg.device in the record is what ran, the tag says it was not the file's value.
+        cfg["device"] = device_override
     tracking.configure()
     mlflow.set_experiment(cfg["experiment"])
 
@@ -184,6 +189,7 @@ def run(config_path: str | Path, max_steps: int | None = None) -> str:
             "quollity.train.assistant_only_loss": str(bool(tr.get("assistant_only_loss", False))).lower(),
             "quollity.train.method": "qlora-nf4" if quant is not None else "lora",
             "quollity.train.max_steps_override": str(max_steps) if max_steps is not None else "none",
+            "quollity.train.device_override": device_override or "none",
         })
         if weights:
             mlflow.log_dict(weights, "model/weights_sha256.json")
@@ -243,4 +249,5 @@ def register(subparsers: argparse._SubParsersAction, name: str) -> None:
     p = subparsers.add_parser(name, help="LoRA fine-tune per a YAML config; records to MLflow")
     p.add_argument("--config", required=True, help="path to a training config (see train/configs/example.yaml)")
     p.add_argument("--max-steps", type=int, default=None, help="override training.max_steps (a short proof run); the config is unchanged")
-    p.set_defaults(func=lambda a: run(a.config, max_steps=a.max_steps))
+    p.add_argument("--device", default=None, help="override `device` (e.g. cuda in a cloud GPU job); the config is unchanged")
+    p.set_defaults(func=lambda a: run(a.config, max_steps=a.max_steps, device=a.device))

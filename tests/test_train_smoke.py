@@ -15,9 +15,11 @@ def test_sft_smoke_leaves_a_complete_record(tmp_path, monkeypatch):
     from quollity.train import sft
 
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
-    run_id = sft.run("tests/fixtures/sft/smoke.yaml")
+    # The override path a cloud GPU job uses (`--device cuda`), exercised with the device this host has.
+    run_id = sft.run("tests/fixtures/sft/smoke.yaml", device="cpu")
     run = mlflow.get_run(run_id)
     t = run.data.tags
+    assert t["quollity.train.device_override"] == "cpu" and run.data.params["cfg.device"] == "cpu"
     assert t["quollity.dataset.tracking"] == "none" and t["quollity.dataset.hash"].startswith("sha256:")
     assert t["quollity.energy_measured"] in {"true", "false"}
     assert len(t["quollity.env.code.commit"]) == 40

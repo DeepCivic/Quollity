@@ -2054,3 +2054,62 @@ decisions:
       - Check each dataset against its sidecar with `dvc status` - slow on large data, and a page load should not
         hash gigabytes.
       - Page only, no CLI command - not chosen by the owner.
+  - id: 64
+    title: A rented box gets its data by copying the local DVC remote, and keeps its own MLflow record, copied home to the same path
+    status: accepted
+    date: "2026-11-17"
+    context: >-
+      Recorded on main on 2026-12-01. The owner made this choice on 2026-11-17, and it was recorded then as decision 47
+      on the remote-gpu-setup branch, which was never pushed; main later gave 47 to another decision. The owner asked
+      for a rented-GPU setup (docs/remote-gpu.md). The DVC remote is a local directory (.dvc/config: url = ../.dvcstore,
+      decision 8), which a rented box cannot reach, and the MLflow record is a local SQLite file whose experiments hold
+      absolute artifact paths on the owner's machine; `quollity merge` reads the adapter back from that record.
+      data/datasets/assemble-v1 is 12 MB (14 files) and the sanctions snapshots, which DVC does not track, are 8 MB.
+      The vendored MLflow has no client-side setting for the default artifact root.
+    decision: >-
+      (1) .dvc/config is unchanged. The owner rsyncs .dvcstore/ to the repository root on the box, where ../.dvcstore
+      already resolves, and the box runs `dvc pull`. The repository goes over as a git bundle of the current branch,
+      so the box records the same commit. (2) The box writes its own mlflow.db and mlruns/. The repository sits on the
+      box at a path the owner can also create locally without root ($HOME/quollity-remote/<box>/Quollity, expanded on
+      the owner's machine), and the record is rsynced back to that same path, so its absolute artifact paths stay
+      valid. It is read with MLFLOW_TRACKING_URI and is not merged into the main record. (3) The surface is reached
+      through `ssh -L` to its loopback default, never --allow-remote.
+    consequences: >-
+      No credentials and no configuration change. The data on the box is only as new as the last copy. Each box leaves
+      a separate record beside the main one. This is the by-hand route; the cloud job backend (decision 61) is the
+      other, and needs a cloud DVC remote and an MLflow server instead. Checked on 2026-11-17 on the owner's machine:
+      bundle clone, copied .dvcstore, `dvc pull` (14 files added, status up to date). Not checked: the round trip of a
+      record from a real box.
+    reason_recorded: true  # owner's choices, 2026-11-17
+    alternatives_considered:
+      - An S3-compatible DVC remote (R2, B2 or S3, via the existing `s3` extra) - not chosen then; it suits several boxes or a larger dataset, at the cost of a bucket and keys.
+      - The box logging to the owner's MLflow through a reverse SSH tunnel - not chosen; the existing experiments point at local file paths, and the route was not verified.
+  - id: 65
+    title: Reconciling the branches main never took - what was ported, and what main's own decisions superseded
+    status: accepted
+    date: "2026-12-01"
+    context: >-
+      The owner is moving the repository to a new remote and deleting the old one, and asked for every branch to be
+      reconciled into main locally first. Three branches held work main lacked, all from before the rename (decision
+      62): remote-gpu-setup (local, never pushed; decisions 46 and 47 there), claude/mlops-next-build-jk207l
+      (decisions 57-59 there) and claude/zealous-heisenberg-1347g9 (decision 62 there). Their decision numbers clash
+      with main's, and main had since built the same features another way (decisions 60, 61, 63).
+    decision: >-
+      Ported: the R14 base-install fix and its test; the password-free remote URL from the second Datasets page (R15);
+      `quollity train --device`; docs/remote-gpu.md, renamed; the owner's rented-box choice as decision 64; the open
+      backlog questions as R16 and R17. Not ported, because main settled the same question: the container-engine job
+      backend with per-job CPU and memory limits and a cap on running jobs (decision 60 runs local jobs as host
+      processes, one at a time, and refuses limits locally); the second Datasets page (decision 63). The `cpu` and
+      `gpu` extras of the remote-gpu-setup branch's decision 46, the owner's choice of 2026-11-17, are replaced by the
+      torch swap a cloud GPU job already does: same version, same CUDA 13.2 build, one mechanism. The cpu, cuda and
+      rocm extras of the next-build branch are not ported either.
+    consequences: >-
+      The unported work is kept on local branches cloud/next-build, cloud/zealous-heisenberg, remote-gpu-setup and
+      main-before-ff-20261201, which go to the new remote with the rest. AMD GPUs are not supported (R17). A rented
+      box's torch reverts to the CPU build on the next `uv sync`, which the guide says. If the owner wants the
+      decision-46 extras back, they return as a new decision with a regenerated uv.lock.
+    reason_recorded: true
+    alternatives_considered:
+      - Merging each branch as it stood - nine conflicting files on remote-gpu-setup alone, two Jobs designs and two Datasets pages side by side, and decision numbers that mean two things.
+      - Porting the decision-46 extras - a regenerated lock and every install command changed, for the same torch build the swap gives; cloud jobs would then need to move to it too.
+      - Leaving the branches unmerged - they would be lost with the old remote.
