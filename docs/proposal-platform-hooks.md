@@ -231,7 +231,9 @@ Each new dependency is ask-first under `AGENTS.md`.
 4. Datasets and Leaderboard pages. Datasets built 2026-11-30 with `quollity data list`; the Leaderboard is
    descoped (decision 63): when it returns, the ranking measure is set by whoever designs the task, and the
    page is a simple report.
-5. JupyterHub with shared project mounts; `.mcp.json` with the §2 servers.
+5. JupyterHub with shared project mounts; `.mcp.json` with the §2 servers. Notebooks built 2026-12-01
+   (decision 66) as one image per checkout, run by `quollity notebook` or the team hub; see
+   `docs/notebooks.md`. `.mcp.json` not started.
 6. The platform MCP server, in its own repository, against the functions phases 1–4 add.
 
 ## Still open

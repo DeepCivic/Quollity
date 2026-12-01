@@ -36,6 +36,7 @@ services:
       # Substituted into the realm's redirect URIs at import (first start only; docs/team.md).
       QUOLLITY_MLFLOW_URL: https://${QUOLLITY_DOMAIN:?set QUOLLITY_DOMAIN}:8443
       QUOLLITY_SURFACE_URL: https://${QUOLLITY_DOMAIN:?set QUOLLITY_DOMAIN}
+      QUOLLITY_NOTEBOOKS_URL: https://${QUOLLITY_DOMAIN:?set QUOLLITY_DOMAIN}:7443
 
   # compose replaces a command list rather than merging it, so each proxy's is given in full; only
   # the issuer, redirect URL, reverse-proxy and cookie-secure lines differ from compose.yaml.

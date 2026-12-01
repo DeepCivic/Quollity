@@ -4,6 +4,7 @@
 #   https://<domain>        the surface        -> oauth2-proxy 127.0.0.1:4181
 #   https://<domain>:8443   MLflow             -> oauth2-proxy 127.0.0.1:4180
 #   https://<domain>:9443   sign-in (Keycloak) -> 127.0.0.1:8180
+#   https://<domain>:7443   notebooks (JupyterHub, deploy/notebooks) -> 127.0.0.1:4182
 #
 # QUOLLITY_TLS is the argument to Caddy's tls directive: an email address gets certificates from a
 # public ACME CA (the domain must resolve to this host and port 443 be reachable from the
@@ -27,4 +28,9 @@
 {$QUOLLITY_DOMAIN}:9443 {
 	tls {$QUOLLITY_TLS}
 	reverse_proxy 127.0.0.1:8180
+}
+
+{$QUOLLITY_DOMAIN}:7443 {
+	tls {$QUOLLITY_TLS}
+	reverse_proxy 127.0.0.1:4182
 }

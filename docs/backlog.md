@@ -295,3 +295,26 @@ Status is `open`, `done` or `wontfix` (with a reason).
 - **Proposed fix:** owner decision first: whether AMD hardware is a target at all. If so, a ROCm swap
   beside the CUDA one, keyed on the accelerator SkyPilot is asked for.
 - **Status:** open
+
+## R18 A team notebook cannot log runs to MLflow
+
+- **From:** phase 5, Notebooks (decision 66)
+- **Gap:** in a member's container the repository is read-only, so runs must go to the team MLflow
+  server, which needs the member's sign-in on each request. A person's ID token lasts five minutes and
+  nothing passes it into the container.
+- **Where:** `c.DockerSpawner.environment`, [deploy/notebooks/jupyterhub_config.py](../deploy/notebooks/jupyterhub_config.py).
+- **Proposed fix:** turn on OAuthenticator's `enable_auth_state` (needs `JUPYTERHUB_CRYPT_KEY`) with a
+  refresh age under five minutes, grant each server the scope to read its own user's auth state, and add an
+  MLflow request header provider that asks the hub for the current ID token, like
+  `quollity.jobs.signin` does for cloud jobs. Unverified that the hub refreshes on an API request.
+- **Status:** open
+
+## R19 No GPU in a notebook
+
+- **From:** phase 5, Notebooks (decision 66)
+- **Gap:** the notebook image has the CPU build of torch, and no GPU is passed into the container.
+- **Where:** [deploy/notebooks/Containerfile](../deploy/notebooks/Containerfile), `run_command()` in
+  [src/quollity/notebook.py](../src/quollity/notebook.py).
+- **Proposed fix:** a CUDA variant of the image using the swap cloud jobs use, and `--device
+  nvidia.com/gpu=all` (CDI) when asked. Needs a machine with an NVIDIA GPU to check.
+- **Status:** open

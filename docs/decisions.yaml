@@ -2113,3 +2113,38 @@ decisions:
       - Merging each branch as it stood - nine conflicting files on remote-gpu-setup alone, two Jobs designs and two Datasets pages side by side, and decision numbers that mean two things.
       - Porting the decision-46 extras - a regenerated lock and every install command changed, for the same torch build the swap gives; cloud jobs would then need to move to it too.
       - Leaving the branches unmerged - they would be lost with the old remote.
+  - id: 66
+    title: Notebooks are one image per checkout, run per person in a container - by `quollity notebook` on one machine, by JupyterHub for a team
+    status: accepted
+    date: "2026-12-01"
+    supersedes: 51  # in part: phase 5's notebooks; the .mcp.json half of phase 5 is not built here
+    context: >-
+      Phase 5 of decision 51 planned JupyterHub with DockerSpawner and shared project mounts. Decision 60 later ran
+      local jobs as host processes, because a container cut a job off from the project's environment, data and model
+      cache. Asked where a member's notebook should run, the owner asked what Kaggle or SageMaker do, with a local
+      equivalent (2026-12-01). Both start each person's session from one standard image (kaggle/python, SageMaker
+      Distribution), mount data read-only (/kaggle/input) and keep the person's work on storage that outlives the
+      session (/kaggle/working, a space's EBS volume); Kaggle's image also runs locally. The owner approved that
+      design and the dependencies on 2026-12-01.
+    decision: >-
+      deploy/notebooks/Containerfile builds the project's locked train, eval and notebook dependencies into
+      localhost/quollity-notebook:<hash of the Containerfile, pyproject.toml, uv.lock and packages/>. Each container
+      mounts the repository at its own path (decision 64's rule, so the SQLite record's artifact paths and the
+      recorded commit hold), data/ read-only at /quollity/input, and the model cache; PYTHONPATH puts the mounted
+      src/ first. `quollity notebook` runs it on loopback for one person with the repository read-write. A team's
+      JupyterHub 6.2.0 (deploy/notebooks/compose.yaml) signs members in through the team's OpenID Connect provider
+      (OAuthenticator 17.5.0's generic authenticator) and starts each one's container through podman's
+      Docker-compatible API (DockerSpawner 14.0.0, host network, a free port each), with the repository read-only,
+      notebooks/shared read-write and notebooks/<member> on the member's own volume. The `notebook` extra adds
+      jupyterlab 4.6.6 and jupyterhub 6.2.0 (for jupyterhub-singleuser).
+    consequences: >-
+      A dependency change means a rebuild of about 5 GB. Team notebooks cannot log to MLflow until a member's sign-in
+      reaches the container (R18), and no notebook has a GPU (R19). The hub holds podman's socket, so it is as trusted
+      as the server's user. Realms imported before this change need the hub's redirect URI added by hand. JupyterLab's
+      bundled JavaScript was read for licences: all permissive except elkjs (EPL-2.0, weak copyleft) and Font Awesome
+      (CC-BY-4.0 for its icons); docs/notebooks.md lists them.
+    reason_recorded: true  # owner's choices, 2026-12-01
+    alternatives_considered:
+      - Each member's JupyterLab as a process on the server in the project's .venv, as decision 60 does for jobs - simpler, but no separation between members and no local twin of what a team member gets.
+      - marimo - single user (decision 51).
+      - Baking src/ into the image - every code change would need a rebuild, and a run would record a commit the code did not come from.

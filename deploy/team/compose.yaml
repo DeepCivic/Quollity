@@ -72,6 +72,8 @@ services:
       # Where the two proxies are reached, for the realm's redirect URIs; compose.tls.yaml sets the https ones.
       QUOLLITY_MLFLOW_URL: http://localhost:4180
       QUOLLITY_SURFACE_URL: http://localhost:4181
+      # The team's JupyterHub (deploy/notebooks/compose.yaml, decision 66).
+      QUOLLITY_NOTEBOOKS_URL: http://localhost:4182
     volumes:
       - ./realm:/opt/keycloak/data/import:ro,z
 

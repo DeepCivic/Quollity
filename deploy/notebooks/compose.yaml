@@ -1,0 +1,43 @@
+# The team's JupyterHub (decision 66), beside the team services in deploy/team/compose.yaml, which
+# must be up first (sign-in). From the repository root:
+#
+#   export QUOLLITY_NOTEBOOK_IMAGE=$(uv run quollity notebook build | tail -1)
+#   podman compose -f deploy/notebooks/compose.yaml up -d --build
+#
+# then http://localhost:4182. Every setting is an environment variable; docs/notebooks.md lists them.
+# On the host network and loopback only, like the team services; compose.tls.yaml in deploy/team
+# serves it to other machines on port 7443.
+
+name: quollity-notebooks
+
+services:
+  jupyterhub:
+    build:
+      context: .
+      dockerfile: hub.Containerfile
+    image: localhost/quollity-jupyterhub:6.2.0
+    network_mode: host
+    # Exits while the sign-in provider is not answering discovery yet; restarted until it is.
+    restart: on-failure
+    # The hub starts each member's container through podman's Docker-compatible API. Whoever can
+    # reach this socket can run anything as the host user, so the hub is as trusted as that user.
+    security_opt: [label=disable]
+    volumes:
+      - ${XDG_RUNTIME_DIR:?set XDG_RUNTIME_DIR}/podman/podman.sock:/var/run/docker.sock
+      # The hub's own database and cookie secret.
+      - hubdata:/srv/jupyterhub
+      # Only so the hub can create notebooks/shared and each member's folder before a start: podman
+      # cannot create them inside the read-only repository a member's container sees.
+      - ${QUOLLITY_REPO:?set QUOLLITY_REPO}/notebooks:${QUOLLITY_REPO:?set QUOLLITY_REPO}/notebooks
+    environment:
+      QUOLLITY_REPO: ${QUOLLITY_REPO:?set QUOLLITY_REPO to the repository's absolute path on this server}
+      QUOLLITY_NOTEBOOK_IMAGE: ${QUOLLITY_NOTEBOOK_IMAGE:?set QUOLLITY_NOTEBOOK_IMAGE to the tag `quollity notebook build` prints}
+      QUOLLITY_HF_CACHE: ${QUOLLITY_HF_CACHE:?set QUOLLITY_HF_CACHE to the model cache folder, e.g. ~/.cache/huggingface}
+      QUOLLITY_NOTEBOOKS_URL: ${QUOLLITY_NOTEBOOKS_URL:-http://localhost:4182}
+      QUOLLITY_OIDC_ISSUER: ${QUOLLITY_OIDC_ISSUER:-http://localhost:8180/realms/quollity}
+      QUOLLITY_OIDC_CLIENT_ID: ${QUOLLITY_OIDC_CLIENT_ID:-quollity}
+      QUOLLITY_OIDC_CLIENT_SECRET: ${QUOLLITY_OIDC_CLIENT_SECRET:?set QUOLLITY_OIDC_CLIENT_SECRET}
+      QUOLLITY_MLFLOW_URL: ${QUOLLITY_MLFLOW_URL:-http://127.0.0.1:4180}
+
+volumes:
+  hubdata:

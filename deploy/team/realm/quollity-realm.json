@@ -25,12 +25,13 @@
       "serviceAccountsEnabled": false,
       "redirectUris": [
         "${QUOLLITY_MLFLOW_URL}/oauth2/callback",
-        "${QUOLLITY_SURFACE_URL}/oauth2/callback"
+        "${QUOLLITY_SURFACE_URL}/oauth2/callback",
+        "${QUOLLITY_NOTEBOOKS_URL}/hub/oauth_callback"
       ],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "${QUOLLITY_MLFLOW_URL}/*##${QUOLLITY_SURFACE_URL}/*"
+        "post.logout.redirect.uris": "${QUOLLITY_MLFLOW_URL}/*##${QUOLLITY_SURFACE_URL}/*##${QUOLLITY_NOTEBOOKS_URL}/*"
       },
       "protocolMappers": [
         {
