@@ -87,6 +87,6 @@ pickle checkpoints fails rather than being deserialised. The adapter is saved as
 
 ## GPU
 
-`device: cuda` in the config plus CUDA wheels: change the `pytorch-cpu` index in
-`pyproject.toml` to the matching CUDA index and re-run `uv lock && uv sync --extra train`.
-Nothing in `src/` changes.
+On a cloud job, `--gpus` installs the CUDA build of torch ([jobs.md](jobs.md)). Add `--device cuda`
+to `quollity train` there: it overrides the config's `device` for that run without editing the file, and
+is tagged `quollity.train.device_override`. Locally, torch is the CPU build (decision 8).
