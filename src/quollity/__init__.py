@@ -1,4 +1,4 @@
-"""Quollity: a private combined distribution of DVC and MLflow.
+"""Quollity: a combined distribution of DVC and MLflow.
 
 Both projects keep their original import names (``import dvc``, ``import mlflow``)
 so their CLIs, plugins and entry points keep working. This module just exposes

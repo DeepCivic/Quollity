@@ -1,6 +1,6 @@
 # Quollity — guide for AI agents
 
-A private combined distribution of [DVC](https://github.com/iterative/dvc) and
+A combined distribution of [DVC](https://github.com/iterative/dvc) and
 [MLflow](https://github.com/mlflow/mlflow), vendored as plain source under `packages/`.
 Our own code is only `src/quollity/` (a thin package exposing versions and upstream commits)
 plus the packaging and docs at the root. Everything else is someone else's code.
